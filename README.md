@@ -1,6 +1,6 @@
 # Finger Podium (PoC)
 
-Pixel-art Olympic games in 22 events (judo and sailing are coming next), controlled with a phone (touch and motion sensors) or a
+Pixel-art Olympic games in 23 events (judo is coming next), controlled with a phone (touch and motion sensors) or a
 computer (trackpad, mouse and keyboard). Vanilla JavaScript and Canvas 2D. No dependencies,
 no build step.
 
@@ -8,7 +8,7 @@ no build step.
 |---|---|
 | Classics | 400 m hurdles, long jump, shot put, archery, boxing, weightlifting |
 | Track and field | 100 m dash, javelin, high jump, pole vault, track cycling, speed climbing |
-| On the water | 100 m freestyle, diving, rowing, canoe slalom, surfing, sailing (soon) |
+| On the water | 100 m freestyle, diving, rowing, canoe slalom, surfing, sailing |
 | Skill and duels | Balance beam, trap shooting, table tennis, penalty kicks, judo (soon), fencing |
 
 The goal of the career is a gold medal in every playable event, which opens the final.
@@ -170,11 +170,12 @@ All of them are one attempt at a time; javelin throws have three and heights end
 
 | Event | Phone | Computer |
 |---|---|---|
-| 100 m freestyle | Swipe or circle, left and right; tilt to breathe; flick up at the wall | A / L stroke; arrows breathe; Space turns |
+| 100 m freestyle | Hold an arm and let go when its ring is full, left then right; tilt to breathe; swipe up at the wall | Hold A / L; arrows breathe; Space turns |
 | Diving | The diver jumps on the "go" and spins; tap once while his head is in the green. Each full spin adds difficulty | Space once |
 | Rowing | One finger on each oar, swipe both down together. Longer swipe, stronger oar: steer against the wind and keep off the buoys. Strokes cost energy | Space both oars; A / L one oar to steer |
-| Canoe slalom | Tap left and right to paddle; tilt to steer through the gates | A / L paddle; arrows steer |
-| Surfing | Tilt to ride; flick up at the lip; circles spin in the air | Arrows ride; Space jumps; A / L spin |
+| Canoe slalom | Swipe down, left then right; tilt to steer through the gates, a missed one adds 2 s | A / L in turn; arrows steer |
+| Sailing | Tilt to steer and balance against the gusts; red buoys on their right, yellow on their left; good ones fill the power arrows | Left / Right arrows |
+| Surfing | Side view: every crest throws the board up; tilt to land it along the slope; full spins score | Arrows turn the board |
 | Track cycling | Tap the pedals in turn; keep the cadence in the green, too fast burns the legs | A / L (or Left / Right) in turn |
 
 ## Skill and duels
@@ -198,7 +199,7 @@ tuned on real phones.
 - Duels (table tennis, penalties, fencing): winning is gold, losing by 1 silver, by 2 or 3 bronze.
 - Boxing: winning is gold, a draw silver, losing on points bronze.
 - Any level counts. The best medal of each event shows on its card and on the runner setup.
-- Gold in all 22 playable events opens the final: the champion's podium.
+- Gold in all 23 playable events opens the final: the champion's podium.
 
 ## Training and form
 
@@ -212,7 +213,7 @@ bar (70%) and a second one (30%); the runner setup shows both.
 | Jump | Long jump, high jump, pole vault |
 | Stamina | 400 m hurdles, swimming, rowing, canoe, cycling |
 | Aim | Archery, trap, penalty kicks |
-| Balance | Diving, surfing, balance beam |
+| Balance | Diving, surfing, sailing, balance beam |
 | Reflexes | Boxing, table tennis, fencing |
 
 **An event is locked while either of its two bars is below 50.** Its card shows a padlock and the
@@ -241,7 +242,7 @@ Training is free: run, jump rope, lift weights, box jumps, target shooting, yoga
 and rest. **Doping** fills one random bar and takes 5 points from every other. After any session
 the athlete rests, and a see-through window with a countdown covers the buttons. The rest starts
 at **5 minutes** and grows by about 2 minutes with every event that has a medal (any colour), up
-to **1 hour** with all 22: `5 + 55 × medals / 22`, in whole minutes. Its length is set when
+to **1 hour** with all 23: `5 + 55 × medals / 23`, in whole minutes. Its length is set when
 training, so a medal won meanwhile does not extend it. A session that changes nothing (the bar is
 already full) needs no rest.
 

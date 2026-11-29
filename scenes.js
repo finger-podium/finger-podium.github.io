@@ -224,40 +224,104 @@
         portrait ? y - 14 : h - bottom - 12, portrait ? 150 : 110);
     }
 
+    // A swimmer seen from behind. `arm(side)` says where that arm is: 0 reaching ahead,
+    // 1 at the hip, and whether it is coming back over the water.
+    function swimmer(who, x, z, arm, breathing) {
+      const at = (dx, dz, y = 0.1) => space.project(x + dx, y, z + dz);
+      const o = at(0, 0);
+      if (!o) return;
+      const k = (o.s / 40) * (stage().portrait ? 1.5 : 1.15);
+      for (let i = 0; i < 9; i++) { // the kick
+        const f = at(((i % 3) - 1) * 0.3 + Math.sin(i * 7 + z * 3) * 0.1, -1 - i * 0.12);
+        if (f) disc(f.x, f.y, Math.max(1, Math.round(2.5 * k)), '#e8f6ff');
+      }
+      for (const side of [-1, 1]) {
+        const { pull, over } = arm(side);
+        const hand = over ? at(side * (0.75 + Math.sin(Math.PI * pull) * 0.3), lerp(-0.4, 1.1, pull), Math.sin(Math.PI * pull) * 0.55)
+          : at(side * (0.55 + Math.sin(Math.PI * pull) * 0.35), lerp(1.2, -0.5, pull), 0.05);
+        if (!hand) continue;
+        line(o.x + side * 10 * k, o.y - 7 * k, hand.x, hand.y, Math.max(1, 5 * k), who.skin);
+        if (!over) disc(hand.x, hand.y, Math.max(1, Math.round(4 * k)), '#e8f6ff');
+      }
+      rect(o.x - 10 * k, o.y - 10 * k, 20 * k, 22 * k, who.skin);
+      rect(o.x - 10 * k, o.y + 6 * k, 20 * k, 6 * k, who.kit.short);
+      const hx = o.x + breathing * 5 * k;
+      rect(hx - 6 * k, o.y - 20 * k, 12 * k, 11 * k, who.kit.shirt);
+      if (breathing) rect(hx + (breathing > 0 ? 1 : -6) * k, o.y - 17 * k, 5 * k, 7 * k, who.skin); // the face
+    }
+
+    // The two arm buttons, with the ring that fills while one is held.
+    function armButtons(s, spec) {
+      const { w, h, bottom, portrait } = stage();
+      const r = portrait ? 32 : 21;
+      const y = h - bottom - r - (portrait ? 16 : 9);
+      ['left', 'right'].forEach((side, i) => {
+        const x = portrait ? (i ? w - 50 : 50) : i ? w - r - 12 : r + 12;
+        const held = s.hold && s.hold.side === side;
+        const next = !s.hold && s.last !== side;
+        disc(x, y, r + 3, '#10101c');
+        disc(x, y, r, held || next ? '#f9d56e' : '#8a8aa8');
+        text(held ? 'HOLD' : say(side.toUpperCase(), i ? 'L' : 'A'), x, y - 5, '#10101c', portrait ? 2 : 1, 'center');
+        if (!held) return;
+        const fill = spec.fill(s), full = fill >= spec.FULL[0] && fill <= spec.FULL[1];
+        const color = full ? '#5be37d' : fill > 1 ? '#e8505b' : '#fff';
+        for (let a = 0; a < 1; a += 0.0125) {
+          const turn = a * TAU - Math.PI / 2;
+          const done = a <= fill;
+          const goal = a >= spec.FULL[0]; // where to let go
+          const size = done ? 6 : goal ? 5 : 2;
+          rect(x + Math.cos(turn) * (r + 8) - size / 2, y + Math.sin(turn) * (r + 8) - size / 2, size, size,
+            done ? color : goal ? '#1f6f3a' : '#cfeaff');
+        }
+      });
+      return y - r;
+    }
+
     function swimming(m, look) {
-      const s = m.state, { w, h, ground, scale, horizon } = stage();
-      const surface = ground - 20, ppm = 30 * scale;
-      const at = (metres) => w * 0.4 + (metres - s.s) * ppm;
-      outdoors(horizon + 10, s.s * 8);
-      water(horizon + 10, h, s.s * ppm);
-      const rope = (y) => {
-        for (let x = -wrap(s.s * ppm, 12); x < w; x += 12) rect(x, y, 8, 3, '#e8505b');
-        for (let x = 8 - wrap(s.s * ppm, 12); x < w; x += 12) rect(x, y, 4, 3, '#f4f4f4');
-      };
-      const swimmer = (who, metres, y, size, arms, breathing) => {
-        const x = at(metres), move = kinds.swim(arms, breathing);
-        person(who, move, x, y + 34 * size, size); // the middle of the body at the surface
-        ctx.globalAlpha = 0.55;
-        rect(x - 44 * size, y + 2, 88 * size, 14 * size, '#2b7fc9');
-        ctx.globalAlpha = 1;
-        for (let i = 0; i < 6; i++) rect(x - (34 + wrap(metres * 31 + i * 9, 22)) * size, y - 4 + wrap(i * 7 + metres * 11, 9), 2, 2, '#e8f8ff');
-      };
-      rope(surface - 52);
-      for (const [i, dy] of [[1, -70], [2, -32]]) {
-        const metres = ahead(m, i, 100);
-        swimmer(lookOf(m.athletes[i], i), metres, surface + dy, scale * 0.6, metres * 0.45, 0);
+      const s = m.state, spec = m.spec, { w, h, bottom, portrait, hud } = stage();
+      const { camera, poly, project, backdrop } = space;
+      Object.assign(camera, { x: 0, h: portrait ? 3 : 2.1, z: -4.2, focal: portrait ? 168 : 150 });
+      backdrop();
+      strip(-40, 40, '#2a86c8');
+      for (let z = -3 - wrap(s.s * 0.9, 3); z < 60; z += 3) strip(-12, 12, '#3396d8', z, z + 0.7);
+      for (const x of [-5.5, -3.3, -1.1, 1.1, 3.3, 5.5]) {
+        for (let z = -2 - wrap(s.s * 0.9, 1.2), n = Math.floor(s.s * 0.75); z < 40; z += 1.2, n++) {
+          const p = project(x, 0.05, z);
+          if (p) disc(p.x, p.y, Math.max(1, Math.round(0.09 * p.s)), wrap(n, 6) < 3 ? '#fff' : '#d9283c');
+        }
       }
-      rope(surface - 18);
-      swimmer(look, s.s, surface + 12, scale, s.arms * 0.5 + s.time * 0.1, s.breathing);
-      rope(surface + 44);
-      for (const wall of [0, 50]) {
-        const here = wall === 50 ? (s.turned ? null : 50) : s.turned ? 100 : 0;
-        if (here !== null) rect(at(here) + (wall === 50 ? 30 : 0), horizon + 10, 5, h, '#c9c9d6');
+      // The walls: the turn at 50 m and the finish.
+      for (const wall of [50, 100]) {
+        const z = (wall - s.s) * 0.9 + 0.8;
+        if ((wall === 50 && s.turned) || z > 45) continue;
+        poly([[-9, 0, z], [9, 0, z], [9, 0.7, z], [-9, 0.7, z]], '#c9c9d6');
+        poly([[-9, 0.55, z], [9, 0.55, z], [9, 0.7, z], [-9, 0.7, z]], '#f4f4f4');
       }
+      field(m, 100, 2.2, (i, x, z) => {
+        if (i) {
+          const phase = ahead(m, i, 100) * 0.55 + i * 0.3;
+          swimmer(lookOf(m.athletes[i], i), x, z, (side) => {
+            const t = wrap(phase + (side > 0 ? 0.5 : 0), 1) * 2;
+            return t < 1 ? { pull: t, over: false } : { pull: 2 - t < 0 ? 0 : t - 1, over: true };
+          }, 0);
+          return;
+        }
+        // Your arms follow the buttons: the held one pulls, the other comes back.
+        const k = clamp(spec.fill(s));
+        swimmer(look, x, z, (side) => {
+          const name = side < 0 ? 'left' : 'right';
+          if (s.hold) return s.hold.side === name ? { pull: k, over: false } : { pull: k, over: true };
+          return s.last === name ? { pull: 1, over: false } : { pull: 0, over: false };
+        }, s.breathing);
+      });
       course(m, 100);
-      gauge(say('AIR - TILT TO BREATHE', 'AIR - ARROWS: BREATHE'), s.air, ...slot(0), null, s.air < 0.3 ? '#e8505b' : '#74acdf');
-      if (!s.turned && s.s > 44) banner(say('FLICK UP: TURN!', 'SPACE: TURN!'), '#f9d56e');
-      else if (s.air < 0.2) banner('BREATHE!', '#e8505b');
+      const top = armButtons(s, spec);
+      const width = portrait ? 150 : 110, gx = Math.round((w - width) / 2);
+      if (m.phase === 'play') gauge(say('AIR - TILT TO BREATHE', 'AIR - ARROWS: BREATHE'), s.air, gx,
+        portrait ? hud + 48 : hud + 14, width, null, s.air < 0.3 ? '#e8505b' : '#74acdf');
+      if (!s.turned && s.s > 44) banner(say('SWIPE UP: TURN!', 'SPACE: TURN!'), '#f9d56e', 2, portrait ? 0 : 20);
+      else if (s.air < 0.2) banner('BREATHE!', '#e8505b', 2, portrait ? 0 : 20);
+      return top;
     }
 
     // A boat and its rower, `z` metres ahead of the camera's reference. k: 0 reach, 1 pulled.
@@ -288,7 +352,7 @@
     }
 
     // Which way the wind blows, large: one to three arrow heads, blinking when it turns.
-    function windSign(s) {
+    function windSign(s, below = 0) {
       const { w, hud, portrait } = stage();
       const dir = Math.sign(s.windTo), count = 1 + Math.min(2, Math.floor((Math.abs(s.windTo) - 0.5) * 6));
       const color = s.since < 1.4 && Math.floor(s.since * 7) % 2 === 0 ? '#fff' : '#f9d56e';
@@ -296,7 +360,7 @@
       const thick = portrait ? 6 : 4, size = portrait ? 3 : 2;
       const arrows = (count - 1) * gap + deep, word = 15 * size; // "WIND" is 4 letters
       // Upright the word sits over the arrows; lying, on the side the wind comes from.
-      const cy = portrait ? hud + 74 : 33;
+      const cy = (portrait ? hud + 74 : 33) + below;
       const middle = portrait ? w / 2 : w / 2 + (dir * (word + 8)) / 2;
       if (portrait) text('WIND', w / 2, cy - tall / 2 - 21, color, size, 'center');
       else text('WIND', w / 2 - (dir * (arrows + 8)) / 2, cy - 5, color, size, 'center');
@@ -472,39 +536,168 @@
     }
 
     function canoe(m, look) {
-      const s = m.state, { w, h, ground, scale } = stage();
-      const ppm = 17 * scale, river = Math.min(w * 0.86, 190), centre = w / 2, mine = ground;
-      const across = (x) => centre + x * (river / 2 - 16);
-      rect(0, 0, w, h, '#3f9e45');
-      for (let i = 0; i < 60; i++) {
-        const y = wrap(i * 47 + s.s * ppm, h + 10) - 5;
-        disc(i % 2 ? wrap(i * 13, (w - river) / 2 + 1) : w - wrap(i * 13, (w - river) / 2 + 1), y, 4, '#2c7a33');
+      const s = m.state, spec = m.spec, { w, h, bottom, portrait, hud } = stage();
+      const { camera, poly, project, line: bar, backdrop } = space;
+      const REACH = 3.6; // metres of river each way for x = -1..1
+      const mine = s.x * REACH;
+      Object.assign(camera, { x: mine * (portrait ? 0.72 : 0.6), h: 3, z: -4.4, focal: portrait ? 200 : 150 });
+      backdrop();
+      strip(-60, 60, '#3f9e45');
+      strip(-5, 5, '#2a86c8');
+      const flow = s.s * 0.9;
+      for (let i = 0; i < 40; i++) {
+        const z = wrap(i * 7 - flow, 40) - 2, x = wrap(i * 37, 90) / 10 - 4.5;
+        const p = project(x, 0, z);
+        if (p) rect(p.x - 0.3 * p.s, p.y, 0.6 * p.s, Math.max(1, 0.06 * p.s), '#cfeeff');
       }
-      rect(centre - river / 2, 0, river, h, '#2b7fc9');
-      for (let i = 0; i < 70; i++) {
-        rect(centre - river / 2 + wrap(i * 37, river - 8), wrap(i * 29 + s.s * ppm * 1.1, h), 2, 7, '#8fd0f4');
+      // Rocks along both banks.
+      for (let n = 11; n >= 0; n--) {
+        const z = wrap(n * 6.5 - flow, 78) - 3;
+        const p = project(n % 2 ? 5.2 : -5.2, 0, z);
+        if (p) disc(p.x, p.y, Math.max(1, Math.round((0.45 + (n % 3) * 0.15) * p.s)), '#6a6a80');
       }
-      for (const g of s.gates) {
-        const y = mine - (g.at - s.s) * ppm;
-        if (y < -10 || y > h + 10) continue;
-        const color = g.passed === null ? '#1f9d45' : g.passed ? '#5be37d' : '#e8505b';
+      const half = spec.gap(s) * REACH;
+      const next = s.gates.find((g) => g.passed === null);
+      for (const g of s.gates.slice().reverse()) {
+        const z = (g.at - s.s) * 0.9;
+        if (z < -2 || z > 45) continue;
+        const color = g.passed === null ? '#2fae52' : g.passed ? '#5be37d' : '#d9283c';
+        const gx = g.x * REACH;
         for (const side of [-1, 1]) {
-          const x = across(g.x) + side * 24;
-          disc(x, y, 6, '#14101c'); disc(x, y, 5, color); disc(x, y, 2, '#f4f4f4');
+          for (let step = 0; step < 4; step++) {
+            const x = gx + side * (half + 0.1), y = 0.4 + step * 0.35;
+            poly([[x - 0.09, y, z], [x + 0.09, y, z], [x + 0.09, y + 0.35, z], [x - 0.09, y + 0.35, z]], step % 2 ? '#fff' : color);
+          }
         }
-        for (let d = -17; d <= 17; d += 6) rect(across(g.x) + d, y, 3, 1, color);
+        const a = project(gx - half - 0.4, 1.9, z), b = project(gx + half + 0.4, 1.9, z);
+        if (a && b) {
+          bar(a.x, a.y, b.x, b.y, 1, '#333');
+          if (g === next) {
+            const c = project(gx, 2.5, z);
+            if (c) poly([[gx - 0.35, 2.7, z], [gx + 0.35, 2.7, z], [gx, 2.2, z]], '#f9d56e');
+          }
+        }
       }
-      const y = mine - (150 - s.s) * ppm;
-      if (y > -10) for (let x = 0; x < river; x += 12) rect(centre - river / 2 + x, y, 6, 4, '#fff');
-      const x = across(s.x);
-      poly([[x, mine - 30], [x + 10, mine - 8], [x + 8, mine + 18], [x, mine + 28], [x - 8, mine + 18], [x - 10, mine - 8]], '#14101c');
-      poly([[x, mine - 27], [x + 8, mine - 7], [x + 6, mine + 17], [x, mine + 25], [x - 6, mine + 17], [x - 8, mine - 7]], '#f9d71c');
-      const dip = s.paddle > 0 ? (s.last === 'left' ? -1 : 1) : 0;
-      line(x - 24, mine + dip * -7, x + 24, mine + dip * 7, 2, '#222');
-      for (const side of [-1, 1]) disc(x + side * 25, mine + side * dip * 7, 4, '#e8505b');
-      if (dip) disc(x + dip * 29, mine + 9, 3, '#e8f8ff');
-      disc(x, mine + 2, 7, look.kit.shirt); disc(x, mine - 1, 5, look.kit.stripe === look.kit.shirt ? look.kit.short : look.kit.stripe);
+      const finish = (150 - s.s) * 0.9;
+      if (finish < 45) across(finish, '#fff', 5, 0.5);
+      // The kayak and its paddler.
+      poly([[mine - 0.45, 0.15, 0], [mine + 0.45, 0.15, 0], [mine + 0.4, 0.15, 2], [mine, 0.15, 3.2], [mine - 0.4, 0.15, 2]], '#14101c');
+      poly([[mine - 0.38, 0.17, 0.08], [mine + 0.38, 0.17, 0.08], [mine + 0.33, 0.17, 1.95], [mine, 0.17, 3], [mine - 0.33, 0.17, 1.95]], '#f9d56e');
+      const seat = project(mine, 0.17, 1);
+      if (seat) {
+        const k = seat.s / 40;
+        const pose = kinds.row(0.5);
+        pose.props = [];
+        ctx.save();
+        ctx.beginPath(); // the legs are inside the boat
+        ctx.rect(0, 0, w, seat.y + 1);
+        ctx.clip();
+        person(look, pose, seat.x, seat.y + 18 * k, k, 0);
+        ctx.restore();
+        const dip = s.paddle > 0 ? (s.last === 'left' ? -1 : 1) : 0;
+        const cy = seat.y - 22 * k, ends = [-1, 1].map((side) => [seat.x + side * 36 * k, cy + (dip === side ? 22 : dip ? -20 : 0) * k]);
+        line(...ends[0], ...ends[1], Math.max(2, 2 * k), '#e8e8f0');
+        for (const [ex, ey] of ends) disc(ex, ey, Math.max(2, Math.round(5 * k)), '#d9283c');
+        if (dip) for (let i = 0; i < 4; i++) rect(ends[(dip + 1) / 2][0] - 7 + i * 5, ends[(dip + 1) / 2][1] + 4 + (i % 2) * 3, 3, 2, '#e8f8ff');
+      }
       course(m, 150);
+      const done = s.gates.filter((g) => g.passed !== null).length;
+      if (m.phase === 'play') text(`GATE ${done}/${spec.GATES}  +${s.penalty}S`, w / 2, hud + (portrait ? 44 : 10), s.penalty ? '#ff8890' : '#fff', 1, 'center');
+      const pads = oarPads(), width = portrait ? 150 : 110, gx = Math.round((w - width) / 2);
+      gauge('SPEED', s.speed / 6, gx, h - bottom - 12, width);
+      pads.forEach(([x, y, wide, tall], i) => {
+        const side = i ? 'right' : 'left', lit = s.last !== side, cx = x + wide / 2;
+        shade(x, y, wide, tall, 0.55);
+        const color = lit ? '#f9d56e' : '#9ab';
+        for (const edge of [y, y + tall - 1]) rect(x, edge, wide, 1, color);
+        for (const edge of [x, x + wide - 1]) rect(edge, y, 1, tall, color);
+        text(say(i ? 'RIGHT' : 'LEFT', i ? 'L' : 'A'), cx, y + 4, '#fff', 1, 'center');
+        arrow('down', cx, y + tall / 2 + 2, color);
+      });
+    }
+
+    // A sailing boat seen from behind, leaning by `lean` radians around its keel.
+    function dinghy(who, x, z, lean, color, crew) {
+      const p = space.project(x, 0, z);
+      if (!p) return;
+      const k = p.s / 40;
+      ctx.save();
+      ctx.translate(Math.round(p.x), Math.round(p.y));
+      ctx.rotate(lean);
+      rect(-1 * k, -104 * k, Math.max(1, 2 * k), 100 * k, '#8a5a2a');
+      ctx.globalAlpha = crew ? 0.78 : 1; // buoys ahead show through your sails
+      poly([[2 * k, -102 * k], [38 * k, -30 * k], [2 * k, -30 * k]], color);
+      poly([[-2 * k, -88 * k], [-24 * k, -32 * k], [-2 * k, -32 * k]], '#fff');
+      ctx.globalAlpha = 1;
+      if (crew) person(who, kinds.surf(0.7), -11 * k, -3 * k, k * 0.72, 0);
+      poly([[-24 * k, -9 * k], [24 * k, -9 * k], [13 * k, 5 * k], [-13 * k, 5 * k]], '#14101c');
+      poly([[-22 * k, -8 * k], [22 * k, -8 * k], [12 * k, 4 * k], [-12 * k, 4 * k]], '#f4f4f4');
+      ctx.restore();
+    }
+
+    function sailing(m, look) {
+      const s = m.state, spec = m.spec, { w, h, bottom, portrait } = stage();
+      const { camera, project, backdrop } = space;
+      Object.assign(camera, { x: s.x * 0.75, h: portrait ? 3.7 : 2.3, z: portrait ? -4.2 : -5.2, focal: portrait ? 170 : 150 });
+      backdrop();
+      strip(-90, 90, '#1f6fc0', camera.z + 0.4);
+      const run = s.s * 0.9;
+      for (let z = 58 - wrap(run, 3.5); z > -3; z -= 3.5) {
+        for (let x = -25; x < 25; x += 5) {
+          const roll = Math.sin(s.time * 3 + x + z + run) * 0.12;
+          const a = project(x, 0, z), b = project(x + 2, 0.2 + roll, z);
+          if (a && b) line(a.x, a.y, b.x, b.y, Math.max(1, 0.07 * a.s), '#7fc4f0');
+        }
+      }
+      const finish = (spec.distance - s.s) * 0.9;
+      if (finish < 50) across(finish, '#fff', 8, 0.6);
+      const next = s.buoys.find((b) => b.passed === null);
+      // Buoys and rivals, farthest first.
+      const things = s.buoys.map((b) => ({ z: (b.at - s.s) * 0.9, buoy: b }))
+        .concat([1, 2, 3, 4, 5].map((i) => ({ z: (ahead(m, i, spec.distance) - s.s) * 0.9, rival: i })))
+        .filter((t) => t.z > -2.5 && t.z < 50)
+        .sort((a, b) => b.z - a.z);
+      for (const t of things) {
+        if (t.rival) {
+          const i = t.rival;
+          if (t.z > 1.5) dinghy(null, [0, -9, 9, -13, 13, 17][i], t.z, Math.sin(s.time * 1.5 + i) * 0.15, ['#d9283c', '#f9d56e', '#5be37d', '#8a5cc4', '#f4a13c'][i - 1]);
+          continue;
+        }
+        const b = t.buoy, p = project(b.x, 0, t.z);
+        if (!p) continue;
+        const r = Math.max(2, Math.round(0.55 * p.s));
+        disc(p.x, p.y - r, r + 1, '#14101c');
+        disc(p.x, p.y - r, r, b.red ? '#d9283c' : '#f9d56e');
+        if (r > 6) text(b.red ? 'R' : 'L', p.x, p.y - r - 5, b.red ? '#fff' : '#10101c', 2, 'center');
+        if (b === next) { // which way round
+          const side = b.red ? 1 : -1;
+          const y = p.y - 2 * r - Math.max(8, 0.5 * p.s), reach = Math.max(8, 0.7 * p.s);
+          line(p.x, y, p.x + side * reach, y, 4, '#fff');
+          for (const dy of [-1, 1]) line(p.x + side * (reach + 3), y, p.x + side * (reach - 5), y + dy * 7, 4, '#fff');
+        }
+      }
+      const lean = s.down > 0 ? (s.heel >= 0 ? 1 : -1) * 1.35 : s.heel * 0.55;
+      dinghy(look, s.x, 0, lean, '#74acdf', true);
+      for (let i = 0; i < 8; i++) {
+        const p = project(s.x + ((i % 4) - 1.5) * 0.25, 0, -0.6 - (i % 3) * 0.4);
+        if (p) rect(p.x, p.y, 4, 2, '#e8f8ff');
+      }
+      course(m, spec.distance);
+      if (m.phase === 'play') windSign(s, portrait ? -3 : 0);
+      // Power arrows and how far the boat leans.
+      const base = h - bottom - (portrait ? 40 : 28);
+      const mid = portrait ? w / 2 : 50, low = portrait ? 0 : 20; // in a corner on wide screens
+      text('POWER', mid, base - 20 + low, '#fff', 1, 'center');
+      for (let i = 0; i < spec.ARROWS; i++) {
+        const x = mid + (i - 2) * 17, color = i < s.power ? '#f9d56e' : '#2b2b4a';
+        poly([[x, base + low - 12], [x + 7, base + low - 4], [x - 7, base + low - 4]], color);
+        rect(x - 3, base + low - 4, 6, 8, color);
+      }
+      const width = portrait ? 150 : 110, gx = Math.round((w - width) / 2), gy = h - bottom - 12;
+      needle('LEAN', s.heel, gx, gy, width);
+      for (const side of [0, width - 12]) rect(gx + side, gy + 2, 12, 3, '#d9283c');
+      rect(gx + ((clamp(s.heel, -1, 1) + 1) / 2) * width - 1, gy - 1, 3, 9, '#f9d56e');
+      if (Math.abs(s.heel) > 0.82 && s.down <= 0) banner(say('TILT BACK!', 'LEAN BACK!'), '#e8505b', 2, portrait ? 0 : 22);
     }
 
     // ---------- Field ----------
@@ -767,41 +960,61 @@
     // ---------- Balance, aim and duels ----------
 
     function surfing(m, look) {
-      const s = m.state, { w, h, ground, scale, horizon } = stage();
-      outdoors(horizon + 6, s.time * 5);
-      const base = ground + 24, crest = horizon - 14;
-      const foam = 18;
-      const faceY = (x) => crest + (base - crest) * clamp((x - foam) / (w * 0.95)) ** 0.7;
-      water(horizon + 6, h, s.time * 40);
+      const s = m.state, spec = m.spec, { w, h, portrait, horizon } = stage();
+      const ppm = portrait ? 11 : 12, size = portrait ? 0.85 : 0.7;
+      const left = w * 0.24, sea = portrait ? h * 0.66 : 134;
+      const lift = Math.max(0, s.y - (portrait ? 5 : 3)); // the camera follows a big air up
+      const sx = (x) => left + (x - s.x) * ppm;
+      const sy = (y) => sea - (y - lift) * ppm;
+      const at = (x) => spec.water(s.crests, x);
+      rect(0, 0, w, h, '#f6b26b');
+      rect(0, horizon - 40, w, 46, '#f9d59e');
+      disc(w * 0.78, horizon - 52, portrait ? 18 : 13, '#fff2c0');
+      rect(0, horizon + 6, w, h, '#e89a62');
       const points = [[0, h]];
-      for (let x = 0; x <= w; x += 4) points.push([x, faceY(x) + Math.sin(x / 11 + s.time * 6) * 2]);
+      for (let x = -4; x <= w + 4; x += 4) points.push([x, sy(at(s.x + (x - left) / ppm).y)]);
       points.push([w, h]);
-      poly(points, '#1f66a8');
-      for (let x = foam; x < w; x += 9) {
-        const y = faceY(x) + 12 + wrap(x * 3 + s.time * 80, Math.max(4, base - faceY(x)));
-        rect(x, y, 6, 1, '#6fc0ee');
+      poly(points, '#1f7fc4');
+      for (let x = 0; x <= w; x += 4) {
+        const y = sy(at(s.x + (x - left) / ppm).y);
+        rect(x, y, 4, 3, '#e8f8ff');
+        rect(x, y + 14 + wrap(x * 7 + Math.floor(s.x * ppm) * 3, 40), 3, 1, '#6fc0ee');
       }
-      for (let i = 0; i < 70; i++) {
-        const x = wrap(i * 17, foam + 34) - 6 + Math.sin(s.time * 5 + i) * 3;
-        disc(x, crest - 6 + wrap(i * 29, base - crest + 20), 3 + (i % 3), i % 4 ? '#ffffff' : '#cfeaff');
+      // The foam that chases.
+      for (let i = 0; i < 34; i++) {
+        const x = wrap(i * 13, 34) - 8 + Math.sin(s.time * 5 + i) * 3;
+        disc(x, sy(at(s.x + (x - left) / ppm).y) - (i % 5) * 6 + 4, 3 + (i % 3), i % 4 ? '#fff' : '#cfeaff');
       }
-      const x = foam + 30 + s.x * (w - foam - 60);
-      const low = base + 6, high = faceY(x) + 8;
-      let y = low + (high - low) * s.h;
-      if (s.air) y -= Math.sin((Math.PI * s.air.t) / 1.1) * 60 * scale;
+      // Where it will come down, and whether the board matches it.
+      if (s.air && m.level.name !== 'hard') {
+        let x = s.x, y = s.y, vy = s.vy;
+        for (let i = 0; i < 150 && (vy > 0 || y > at(x).y); i++) {
+          x += s.vx / 40;
+          vy -= 10 / 40;
+          y += vy / 40;
+          if (i % 4 === 0) rect(sx(x), sy(y) - 2, 2, 2, '#fff');
+        }
+        const slope = at(x).slope;
+        const off = Math.abs(Math.atan2(Math.sin(s.angle - slope), Math.cos(s.angle - slope)));
+        const dx = Math.cos(slope) * 22, dy = Math.sin(slope) * 22, py = sy(at(x).y) - 3;
+        line(sx(x) - dx, py + dy, sx(x) + dx, py - dy, 3, off < 0.55 * s.ease ? '#3fff7f' : '#d9283c');
+      }
+      const x = sx(s.x), y = sy(s.y);
       if (s.down > 0) {
-        for (let i = 0; i < 26; i++) disc(x + Math.cos(i * 2.4) * (i % 7) * 4, low - 10 + Math.sin(i * 1.7) * 18, 4, '#fff');
+        for (let i = 0; i < 26; i++) disc(x + Math.cos(i * 2.4) * (i % 7) * 4, y - 6 + Math.sin(i * 1.7) * 14, 3, '#fff');
       } else {
-        const spin = s.air ? s.air.angle : 0;
-        const half = 26 * scale * Math.max(0.15, Math.abs(Math.cos(spin)));
-        line(x - half, y + 3, x + half, y - 3, 4, '#f9d56e');
-        person(look, kinds.surf(s.air ? 1 : 1 - s.h, clamp(s.vx * 8, -4, 4)), x, y, scale, FRONT + spin);
-        if (s.pocket && !s.air) for (let i = 0; i < 5; i++) rect(x - 30 - i * 5, y + 4 + (i % 2) * 3, 4, 2, '#fff');
+        ctx.save();
+        ctx.translate(Math.round(x), Math.round(y));
+        ctx.rotate(-s.angle);
+        rect(-24 * size, -3, 48 * size, 6, '#14101c');
+        rect(-22 * size, -2, 44 * size, 4, '#f9d56e');
+        person(look, kinds.surf(s.air ? 0.8 : 0.4), 0, -2, size, FRONT);
+        ctx.restore();
       }
-      text(`${Math.round(s.points)} PTS`, w / 2, stage().hud, '#f9d56e', 2, 'center');
-      text(`${Math.max(0, Math.ceil(m.spec.WAVE - s.time))}S`, w / 2, stage().hud + 13, '#fff', 1, 'center');
-      if (s.pocket && !s.air) text('IN THE POCKET', w / 2, stage().hud + 23, '#5be37d', 1, 'center');
-      if (s.air) text(say('DRAW CIRCLES: SPIN', 'A AND L: SPIN'), w / 2, stage().hud + 23, '#f9d56e', 1, 'center');
+      const yy = stage().hud, cx = portrait ? w / 2 : w * 0.34; // clear of the instructions
+      text(`${Math.round(s.points)} PTS`, cx, yy, '#10101c', 2, 'center');
+      text(`DIST ${Math.round(s.x)}M - ${Math.max(0, Math.ceil(spec.WAVE - s.time))}S`, cx, yy + 14, '#10101c', 1, 'center');
+      if (s.air && s.time > 4) banner('MATCH THE SLOPE!', '#fff', 1, portrait ? -40 : 14);
     }
 
     function beam(m, look) {
@@ -1053,7 +1266,7 @@
     }
 
     const scenes = {
-      sprint100, swimming, rowing, cycling, climbing, canoe, javelin, highJump, poleVault, diving,
+      sprint100, swimming, rowing, cycling, climbing, canoe, sailing, javelin, highJump, poleVault, diving,
       surfing, beam, trap, tableTennis, penalty, fencing,
     };
 

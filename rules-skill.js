@@ -22,67 +22,123 @@
 
   // ---------- Surfing ----------
 
+  // Seen from the side: the board rides the swell on its own and takes off from every
+  // crest. In the air, tilting turns it; it has to come down along the slope of the water.
   const WAVE = 35;
+  const GRAVITY = 10;
+  const CRUISE = 9;          // m/s on the water
+  const TURNING = 6.5;       // radians per second with the phone at full tilt
+  const FORGIVE = 0.65;      // radians off the slope a landing can be
+  const TAU = Math.PI * 2;
+  const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+  // The next crest of the swell: where, how high, and how hard it throws the board.
+  function crest(s) {
+    const last = s.crests[s.crests.length - 1];
+    s.crests.push({ x: last.x + 20 + s.rng() * 9, h: 1.4 + s.rng() * 1.8 });
+  }
+  // Height and slope of the water at x: from each crest down to a trough and up again.
+  function water(crests, x) {
+    let i = 0;
+    while (i < crests.length - 2 && x >= crests[i + 1].x) i++;
+    const a = crests[i], b = crests[i + 1] || a;
+    const trough = a.x + (b.x - a.x) * 0.55;
+    const down = x < trough;
+    const from = down ? a.x : trough, span = Math.max(1, (down ? trough : b.x) - from);
+    const h = down ? a.h : b.h, u = clamp((x - from) / span);
+    const swing = Math.cos(Math.PI * u);
+    return {
+      y: (h * (down ? 1 + swing : 1 - swing)) / 2,
+      slope: Math.atan(((down ? -1 : 1) * h * Math.PI * Math.sin(Math.PI * u)) / (2 * span)),
+    };
+  }
+
   define({
-    id: 'surfing', name: 'SURFING', kind: 'score', attempts: 1, WAVE,
-    rival: scores(250, 80),
-    // x: distance ahead of the foam (0 caught, 1 far out). h: height on the wave 0..1.
-    create: (env) => base(env, {
-      x: 0.35, h: 0.45, vx: 0, points: 0, air: null, trick: 0, combo: 0, falls: 0, down: 0,
-    }),
+    id: 'surfing', name: 'SURFING', kind: 'score', attempts: 1, WAVE, water,
+    rival: scores(900, 200),
+    create(env) {
+      const s = base(env, {
+        x: 0, y: 0, vx: CRUISE, vy: 0, angle: 0, air: null, down: 0, points: 0, falls: 0,
+        crests: [{ x: -14, h: 1.6 }, { x: 14, h: 1.8 }],
+      });
+      for (let i = 0; i < 4; i++) crest(s);
+      s.y = water(s.crests, 0).y;
+      return s;
+    },
+    // How far the board is from the slope of the water below it, in radians.
+    off: (s) => wrapAngle(s.angle - water(s.crests, s.x).slope),
     step(s, dt, input) {
       tick(s, dt);
-      if (s.down > 0) {
-        s.down -= dt;
-        if (s.down <= 0) { s.x = 0.4; s.h = 0.4; s.vx = 0; }
-      } else if (s.air) {
+      while (s.crests[s.crests.length - 1].x < s.x + 60) crest(s);
+      if (s.crests[1].x < s.x - 30) s.crests.shift();
+      const before = s.x;
+      if (s.air) {
         s.air.t += dt;
-        s.air.angle += (input.spin || 0) + s.air.rate * dt;
-        s.air.rate *= Math.exp(-0.4 * dt);
-        if (s.air.t >= 1.1) {
-          // Land with the board back where it started.
-          const turns = Math.round(s.air.angle / (Math.PI * 2));
-          const off = Math.abs(s.air.angle - turns * Math.PI * 2);
-          if (off < 0.9 * s.ease) {
-            const points = Math.round(15 + 25 * Math.min(2, Math.abs(turns)) + 10 * near(off, 0, 0.9));
-            s.points += points;
-            say(s, `${turns ? `${Math.abs(turns) * 360} ` : ''}AIR +${points}`);
-            s.air = null;
-            s.h = 0.7;
-          } else this.wipeout(s);
-        }
+        s.vy -= GRAVITY * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        const turn = -clamp((input.tiltX || 0) / 20, -1, 1) * TURNING * dt; // right: nose down
+        s.angle += turn;
+        s.air.turned += turn;
+        if (s.air.t > 0.25 && s.vy < 0 && s.y <= water(s.crests, s.x).y) this.land(s);
       } else {
-        const lean = (input.tiltX || 0) / 22, rise = (input.tiltY || 0) / 22;
-        s.vx += (lean * 0.9 + (s.h - 0.5) * 0.35 - 0.22) * dt; // the foam keeps coming
-        s.vx *= Math.exp(-1.4 * dt);
-        s.x = clamp(s.x + s.vx * dt, 0, 1);
-        s.h = clamp(s.h - rise * 0.8 * dt + Math.sin(s.time * 1.7) * 0.05 * dt, 0.05, 1);
-        // The pocket, close to the foam, is worth the most.
-        s.pocket = s.x < 0.42 && s.h > 0.3 && s.h < 0.85;
-        s.points += (s.pocket ? 4.5 : 1) * dt;
-        if (s.x <= 0.02) this.wipeout(s);
+        const cruise = s.down > 0 ? 5 : CRUISE;
+        s.vx += (cruise - s.vx) * Math.min(1, dt * 0.8);
+        s.x += s.vx * dt;
+        const here = water(s.crests, s.x);
+        s.y = here.y;
+        s.angle = here.slope;
+        if (s.down > 0) s.down -= dt;
+        else {
+          // Over a crest: up into the air, nose still up the way it climbed.
+          const top = s.crests.find((c) => c.x > before && c.x <= s.x);
+          if (top) {
+            s.vy = 3 + top.h * 1.4;
+            s.angle = Math.atan(s.vy / s.vx);
+            s.air = { t: 0, turned: 0 };
+          }
+        }
+        s.points += s.down > 0 ? 0 : s.vx * dt;
       }
       if (s.time >= WAVE) end(s, round(s.points));
     },
-    wipeout(s) {
+    land(s) {
+      const { air } = s;
+      const here = water(s.crests, s.x);
+      const off = Math.abs(this.off(s));
       s.air = null;
-      s.down = 2;
+      s.y = here.y;
+      s.vy = 0;
+      s.angle = here.slope;
+      if (off > FORGIVE * s.ease) { this.wipeout(s); return; }
+      const spins = Math.floor((Math.abs(air.turned) + 1.2) / TAU);
+      const clean = near(off, 0, FORGIVE * s.ease);
+      const points = Math.round(20 + 10 * air.t + 80 * spins + 30 * clean);
+      s.points += points;
+      s.vx = Math.min(CRUISE + 4, s.vx + 1 + 2 * clean);
+      s.buzz = 40;
+      say(s, `${spins ? `${spins * 360} ` : clean > 0.6 ? 'CLEAN ' : ''}AIR +${points}`);
+    },
+    wipeout(s) {
+      s.down = 1.8;
       s.falls++;
+      s.vx = 4;
       s.buzz = 400;
       say(s, 'WIPEOUT!', false);
     },
-    act(s, a) {
-      if (s.down > 0) return;
-      if ((a.type === 'flick' || a.type === 'jump') && !s.air) {
-        if (s.h < 0.62) say(s, 'CLIMB TO THE LIP', false);
-        else s.air = { t: 0, angle: 0, rate: 0 };
-      } else if (a.type === 'trick' && s.air) s.air.rate += a.dir * 6.6;
-    },
+    act() {}, // the sensor does it all
+    // Turns the board to the slope it is going to land on.
     bot(s) {
-      const actions = [];
-      if (!s.air && s.down <= 0 && s.h > 0.72 && s.x > 0.25 && Math.floor(s.time) % 4 === 0) actions.push({ type: 'jump' });
-      const rise = s.air ? 0 : Math.floor(s.time) % 4 === 3 || Math.floor(s.time) % 4 === 0 ? 0.8 : 0.6;
-      return { input: { tiltX: clamp((0.3 - s.x) * 90 + 6, -22, 22), tiltY: clamp((s.h - rise) * 80, -20, 20) }, actions };
+      if (!s.air) return { input: { tiltX: 0 }, actions: [] };
+      // Where it comes down.
+      let x = s.x, y = s.y, vy = s.vy;
+      for (let i = 0; i < 200 && (vy > 0 || y > water(s.crests, x).y); i++) {
+        x += s.vx / 60;
+        vy -= GRAVITY / 60;
+        y += vy / 60;
+      }
+      const off = wrapAngle(s.angle - water(s.crests, x).slope);
+      return { input: { tiltX: clamp(off * 60, -20, 20) }, actions: [] };
     },
   });
 

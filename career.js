@@ -40,6 +40,7 @@
     rowing: ['ROWING', 'stamina', 'strength'],
     canoe: ['CANOE', 'stamina', 'reflexes'],
     surfing: ['SURF', 'balance', 'reflexes'],
+    sailing: ['SAILING', 'balance', 'reflexes'],
     cycling: ['CYCLING', 'stamina', 'speed'],
     climbing: ['CLIMB', 'speed', 'strength'],
     beam: ['BEAM', 'balance', 'jump'],

@@ -33,7 +33,7 @@ function play(id, { idle = false, seed = 1, difficulty = 'normal' } = {}) {
   throw new Error(`${id} never ends`);
 }
 
-test('there are sixteen newer events', () => assert.strictEqual(ids.length, 16));
+test('there are seventeen newer events', () => assert.strictEqual(ids.length, 17));
 
 for (const id of ids) {
   test(`${id}: a player can finish it and get a mark`, () => {
@@ -276,4 +276,112 @@ test('high jump: angle and distance to the bar decide the height', () => {
   assert.ok(Math.max(...peaks) > 2.3, `${peaks}`);
   assert.ok(Math.max(...peaks) - Math.min(...peaks) > 0.25, `${peaks}`);
   assert.strictEqual(runUp('highJump', JUMP_AT - 7, 3).state.note, 'RAN PAST');
+});
+
+// Runs a match with the phone held a certain way.
+const tilted = (m, seconds, tiltX) => {
+  for (let t = 0; t < seconds; t += DT) Events.step(m, DT, { ...IDLE, tiltX });
+};
+// A started race of one of the events, past the "go".
+function underway(id, difficulty = 'normal') {
+  return Events.createMatch(id, { rng: seeded(5), starter: false, difficulty });
+}
+
+// Swimming: holds an arm until its ring reaches `fill`.
+function arm(m, side, fill) {
+  Events.act(m, { type: 'press', side });
+  while (m.state.hold && m.spec.fill(m.state) < fill) Events.step(m, DT, IDLE);
+  Events.act(m, { type: 'release', side });
+}
+
+test('swimming: letting go with the ring full pushes more than too soon', () => {
+  const full = underway('swimming'), soon = underway('swimming');
+  arm(full, 'left', 1);
+  arm(soon, 'left', 0.4);
+  assert.strictEqual(full.state.flash.text, 'FULL STROKE');
+  assert.strictEqual(soon.state.flash.text, 'TOO SOON');
+  assert.ok(full.state.speed > soon.state.speed + 0.3);
+});
+
+test('swimming: the same arm twice hardly pulls, and an arm held on slips', () => {
+  const m = underway('swimming');
+  arm(m, 'left', 1);
+  arm(m, 'left', 1);
+  assert.strictEqual(m.state.flash.text, 'USE THE OTHER ARM');
+  Events.act(m, { type: 'press', side: 'right' });
+  runFor(m, 1.5);
+  assert.strictEqual(m.state.hold, null);
+});
+
+test('swimming: tilting to breathe fills the lungs', () => {
+  const m = underway('swimming');
+  runFor(m, 4);
+  const air = m.state.air;
+  tilted(m, 0.5, 30);
+  assert.ok(m.state.air > air + 0.3);
+});
+
+test('canoe: alternate strokes go faster than the same side', () => {
+  const paddle = (sides) => {
+    const m = underway('canoe');
+    for (let i = 0; i < 8; i++) {
+      Events.act(m, { type: 'swipe', dir: 'down', side: sides[i % 2] });
+      runFor(m, 0.3);
+    }
+    return m.state.s;
+  };
+  assert.ok(paddle(['left', 'right']) > paddle(['left', 'left']) + 2);
+});
+
+test('canoe: a missed gate adds two seconds', () => {
+  const m = underway('canoe');
+  const [gate] = m.state.gates;
+  m.state.s = gate.at - 0.01;
+  m.state.x = -gate.x;
+  runFor(m, 0.1);
+  assert.strictEqual(gate.passed, false);
+  assert.strictEqual(m.state.penalty, m.spec.MISS);
+});
+
+test('sailing: the right side of a buoy adds an arrow and the wrong one empties them', () => {
+  const m = underway('sailing');
+  const [first, second] = m.state.buoys;
+  for (const [buoy, side] of [[first, 1], [second, -1]]) {
+    m.state.s = buoy.at - 0.01;
+    m.state.speed = 5;
+    m.state.heel = m.state.wind = m.state.windTo = 0;
+    m.state.x = buoy.x + side * (buoy.red ? 1 : -1);
+    Events.step(m, DT, IDLE);
+    assert.strictEqual(m.state.power, side > 0 ? 1 : 0);
+  }
+});
+
+test('sailing: leaning too far capsizes the boat', () => {
+  const m = underway('sailing');
+  m.state.windTo = m.state.wind = 1;
+  m.state.change = 100;
+  tilted(m, 1, 30);
+  assert.ok(m.state.down > 0);
+  assert.strictEqual(m.state.flash.text, 'CAPSIZE!');
+});
+
+// Surfing: brings the board down `off` radians away from the slope.
+function landing(off) {
+  const m = underway('surfing');
+  const s = m.state;
+  const under = m.spec.water(s.crests, s.x);
+  s.air = { t: 1, turned: 0 };
+  s.y = under.y + 0.01;
+  s.vy = -3;
+  s.angle = m.spec.water(s.crests, s.x + s.vx * DT).slope + off;
+  Events.step(m, DT, IDLE);
+  return s;
+}
+
+test('surfing: landing along the slope scores and landing crooked is a fall', () => {
+  const clean = landing(0), crooked = landing(1.4);
+  assert.strictEqual(clean.falls, 0);
+  assert.ok(clean.points > 20);
+  assert.strictEqual(crooked.falls, 1);
+  assert.strictEqual(crooked.flash.text, 'WIPEOUT!');
 });

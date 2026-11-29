@@ -314,6 +314,7 @@
     poleVault: (t) => plant(smooth(Math.abs(cycleOf(t, 2.4) * 2 - 1))),
     diving: (t) => dive(Math.sin(Math.PI * cycleOf(t, 2.6)) ** 2, smooth(cycleOf(t, 2.6)) * Math.PI * 2),
     surfing: (t) => surf(0.5 + wave(t * 0.7) * 0.4, wave(t * 0.45) * 3),
+    sailing: (t) => surf(0.7, wave(t * 0.35) * 3),
     beam: (t) => {
       const u = t % 4;
       return balance(wave(t * 0.7) * 0.25, 'right', smooth((u - 1) / 0.6) * (1 - smooth((u - 2.6) / 0.6)));

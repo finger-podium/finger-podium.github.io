@@ -16,6 +16,7 @@
   const tap = (side) => ({ type: 'press', side });
   const stroke = (side) => ({ type: 'stroke', side });
   const move = (dir) => ({ type: 'move', dir });
+  const lift = (side) => ({ type: 'release', side });
 
   const GUIDES = {
     sprint100: {
@@ -24,9 +25,10 @@
       press: { KeyA: tap('left'), KeyL: tap('right'), ArrowLeft: tap('left'), ArrowRight: tap('right') },
     },
     swimming: {
-      touch: ['SWIPE OR CIRCLE: LEFT - RIGHT', 'TILT SIDEWAYS: BREATHE', 'AT THE WALL: FLICK UP'],
-      keys: ['A AND L: ARMS', 'ARROWS: BREATHE', 'SPACE: TURN'], tilt: true,
-      press: { KeyA: stroke('left'), KeyL: stroke('right'), Space: { type: 'flick' } },
+      touch: ['HOLD AN ARM - LET GO WHEN FULL', 'LEFT THEN RIGHT', 'TILT: BREATHE - WALL: SWIPE UP'],
+      keys: ['HOLD A OR L - LET GO WHEN FULL', 'ARROWS: BREATHE', 'SPACE: TURN'], tilt: true,
+      press: { KeyA: tap('left'), KeyL: tap('right'), Space: { type: 'flick' } },
+      release: { KeyA: lift('left'), KeyL: lift('right') },
     },
     rowing: {
       touch: ['SWIPE BOTH OARS DOWN', 'LONGER SWIPE: STRONGER OAR', 'STEER IN LANE - SAVE ENERGY'],
@@ -44,9 +46,14 @@
       press: { KeyA: tap('left'), KeyL: tap('right'), ArrowLeft: tap('left'), ArrowRight: tap('right'), Space: { type: 'both' } },
     },
     canoe: {
-      touch: ['TAP LEFT AND RIGHT: PADDLE', 'TILT: STEER THROUGH THE GATES'],
-      keys: ['A AND L: PADDLE', 'ARROWS: STEER'], tilt: true,
-      press: { KeyA: stroke('left'), KeyL: stroke('right') },
+      touch: ['SWIPE DOWN: LEFT THEN RIGHT', 'TILT: STEER THROUGH THE GATES'],
+      keys: ['A AND L IN TURN: PADDLE', 'ARROWS: STEER'], tilt: true,
+      press: { KeyA: { ...stroke('left'), key: true }, KeyL: { ...stroke('right'), key: true } },
+    },
+    sailing: {
+      touch: ['TILT: STEER AND BALANCE', 'RED BUOY: PASS ON ITS RIGHT', 'YELLOW: PASS ON ITS LEFT'],
+      keys: ['ARROWS: STEER AND BALANCE', 'RED BUOY: PASS ON ITS RIGHT', 'YELLOW: PASS ON ITS LEFT'],
+      tilt: true, press: {},
     },
     javelin: {
       touch: ['SWIPE DOWN: RUN', 'HOLD A FINGER: THE ANGLE RISES', 'RELEASE BEFORE THE LINE'],
@@ -71,9 +78,9 @@
       press: { Space: { type: 'press' } },
     },
     surfing: {
-      touch: ['TILT: RIDE THE WAVE', 'AT THE TOP: FLICK UP', 'IN THE AIR: DRAW CIRCLES'],
-      keys: ['ARROWS: RIDE', 'SPACE: JUMP', 'A AND L: SPIN'], tilt: true,
-      press: { Space: { type: 'jump' }, KeyA: { type: 'trick', dir: -1 }, KeyL: { type: 'trick', dir: 1 } },
+      touch: ['TILT: TURN THE BOARD IN THE AIR', 'LAND ALONG THE SLOPE OF THE WAVE', 'FULL SPINS SCORE MORE'],
+      keys: ['ARROWS: TURN THE BOARD IN THE AIR', 'LAND ALONG THE SLOPE OF THE WAVE', 'FULL SPINS SCORE MORE'],
+      tilt: true, press: {},
     },
     beam: {
       touch: ['TILT TO KEEP YOUR BALANCE', 'SWIPE WHERE THE ARROW POINTS'],
@@ -168,7 +175,8 @@
       if (!match || resultsShown()) return;
       if (match.phase === 'start') {
         // Running events count strides; the others any touch.
-        if (!spec.run && (a.type === 'press' || a.type === 'stroke' || a.type === 'both')) jumpTheGun();
+        // Where only the sensor plays, touching early gains nothing.
+        if (!spec.run && !spec.free && (a.type === 'press' || a.type === 'stroke' || a.type === 'both')) jumpTheGun();
         else if (spec.run && a.type === 'flick') jumpTheGun();
         return;
       }
@@ -233,7 +241,10 @@
           (match.phase === 'start' || match.state.phase === undefined || match.state.phase === 'run')) {
         shell.arrowStroke(e.code === guide.runKeys[0] ? 'ArrowLeft' : 'ArrowRight');
       }
-      if (match.phase === 'start' && !spec.run) { jumpTheGun(); return; }
+      if (match.phase === 'start' && !spec.run) {
+        if (!spec.free) jumpTheGun();
+        return;
+      }
       let action = guide.press && guide.press[e.code];
       if (typeof action === 'function') action = action(match.state, keyTilt());
       if (!action) return;
