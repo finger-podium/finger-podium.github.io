@@ -1,4 +1,4 @@
-// Javelin, discus, hammer, high jump, pole vault and diving. No DOM access.
+// Javelin, high jump, pole vault and diving. No DOM access.
 (function (root) {
   'use strict';
 
@@ -79,82 +79,6 @@
       if (s.phase === 'run' && s.s > LINE - 12) actions.push({ type: 'arm' });
       if (s.phase === 'armed' && s.s > LINE - 3) actions.push({ type: 'throw' });
       return { input: { charge: 0.85, tiltY: 18, held: 0 }, actions };
-    },
-  });
-
-  // ---------- Discus ----------
-
-  const SECTOR = Math.PI * 0.28; // half width of the throwing sector
-  const aimError = (turn) => Math.atan2(Math.sin(turn), Math.cos(turn)); // 0: facing the field
-  // Spin shared by discus and hammer: `work` is the effort of this step.
-  function whirl(s, dt, work) {
-    s.rate = clamp(s.rate + work - dt * (0.05 + s.rate * 0.12), 0, 1);
-    if (s.rate > 0.04) s.turn += dt * (1.6 + s.rate * 7 / (0.7 + 0.3 * s.ease));
-  }
-  function sling(s, reach) {
-    const off = Math.abs(aimError(s.turn));
-    if (off > SECTOR) { go(s, 'flight'); s.flight = { mark: 0, off }; say(s, 'OUT OF SECTOR', false); s.foul = true; return; }
-    const q = 1 - (off / SECTOR) * 0.28;
-    s.flight = { mark: round(4 + reach * s.rate * q), off };
-    go(s, 'flight');
-  }
-  const thrown = (s, dt) => {
-    s.turn += dt * 2 * Math.max(0, 1 - s.time);
-    if (s.time >= 2) end(s, s.foul ? null : s.flight.mark, s.foul ? 'FOUL' : null);
-  };
-
-  define({
-    id: 'discus', name: 'DISCUS', kind: 'distance', attempts: 3, SECTOR, twist: true,
-    rival: marks(53, 8),
-    create: (env) => attempt(env, { phase: 'spin', rate: 0, turn: Math.PI, flight: null, foul: false }),
-    step(s, dt, input) {
-      tick(s, dt);
-      if (s.phase === 'spin') {
-        // Twisting the wrist, or circles on the screen.
-        const work = Math.min(0.03, (input.twist || 0) / 1500 + Math.abs(input.spin || 0) / 75);
-        whirl(s, dt, work);
-        if (s.total > 25) end(s, null, 'NO THROW');
-      } else thrown(s, dt);
-    },
-    act(s, a) {
-      if (s.phase === 'spin' && (a.type === 'flick' || a.type === 'throw') && s.rate > 0.1) sling(s, 68);
-      if (s.phase === 'spin' && a.type === 'wind') s.rate = clamp(s.rate + 0.07);
-    },
-    bot(s, dt) {
-      const ready = s.rate > 0.8 && Math.abs(aimError(s.turn)) < 0.15;
-      return { input: { twist: 2200 * dt }, actions: ready ? [{ type: 'throw' }] : [] };
-    },
-  });
-
-  // ---------- Hammer ----------
-
-  define({
-    id: 'hammer', name: 'HAMMER', kind: 'distance', attempts: 3, SECTOR,
-    rival: marks(62, 11),
-    create: (env) => attempt(env, { phase: 'spin', rate: 0, turn: Math.PI, roll: null, flight: null, foul: false }),
-    step(s, dt, input) {
-      tick(s, dt);
-      if (s.phase !== 'spin') return thrown(s, dt);
-      // Rolling the phone: its tilt goes around like a marble on a plate.
-      let work = Math.abs(input.spin || 0) / 75;
-      if (input.tiltX !== null && Math.hypot(input.tiltX, input.tiltY) > 9) {
-        const at = Math.atan2(input.tiltY, input.tiltX);
-        if (s.roll !== null) {
-          const moved = Math.abs(Math.atan2(Math.sin(at - s.roll), Math.cos(at - s.roll)));
-          if (moved < 2) work += moved / 48;
-        }
-        s.roll = at;
-      } else s.roll = null;
-      whirl(s, dt, Math.min(0.035, work));
-      if (s.total > 25) end(s, null, 'NO THROW');
-    },
-    act(s, a) {
-      if (s.phase === 'spin' && (a.type === 'tap' || a.type === 'throw') && s.rate > 0.15) sling(s, 84);
-      if (s.phase === 'spin' && a.type === 'wind') s.rate = clamp(s.rate + 0.07);
-    },
-    bot(s, dt) {
-      const ready = s.rate > 0.8 && Math.abs(aimError(s.turn)) < 0.15;
-      return { input: { spin: 3 * dt * Math.PI * 2, tiltX: null }, actions: ready ? [{ type: 'throw' }] : [] };
     },
   });
 
@@ -289,65 +213,68 @@
 
   // ---------- Diving ----------
 
-  const FALL = 2.1; // seconds from the board to the water
+  const FALL = 2.1;       // seconds from the board to the water
+  const SPIN_GAIN = 1.1;  // body radians per radian drawn by the finger
+  const MAX_SPIN = 15;    // radians per second
+  const BRAKE = 6;        // how fast the spin dies once the finger stops
+  const COAST = 0.1;      // seconds without movement before it counts as stopped
   define({
     id: 'diving', name: 'DIVING', kind: 'score', attempts: 3,
     FALL,
     rival: (rng, level) => round((53 + (rng() - 0.5) * 22) * level.rivals),
-    create: (env) => attempt(env, { angle: 0, rate: 0, open: false, jump: 0, twists: 0, splash: 0 }),
+    // angle: 0 is feet down, PI is head down.
+    create: (env) => attempt(env, { angle: 0, rate: 0, finger: 0, still: 1, splash: 0, score: null }),
+    // Half width of the green entry wedge, in radians.
+    zone: (s) => 0.45 * s.ease,
     step(s, dt, input) {
       tick(s, dt);
       if (s.phase === 'ready') {
         if (s.total > 20) end(s, null, 'NO DIVE');
       } else if (s.phase === 'air') {
-        // Holding opens the body: the spin almost stops and the phone corrects the angle.
-        s.open = input.held > 0.12 || s.opened;
-        if (s.open) {
-          s.rate += (0 - s.rate) * Math.min(1, dt * 7);
-          s.angle += ((input.tiltX || 0) / 20) * 1.6 * dt + s.nudge * dt;
-        } else {
-          // Straightened out, a half turn enters head first.
-          s.angle += s.rate * dt;
-        }
-        if (s.time >= FALL) {
-          const halves = Math.max(1, Math.round((s.angle - Math.PI) / (Math.PI * 2)) * 2 + 1);
-          const target = halves * Math.PI;
-          const off = Math.abs(s.angle - target);
-          const entry = near(off, 0, 0.9 * s.ease);
-          const somersaults = (halves - 1) / 2;
-          const difficulty = 1.6 + 0.55 * somersaults;
-          const judges = clamp(3.5 + 6.2 * entry + 0.3 * s.jump, 0, 10);
-          s.score = { somersaults, difficulty: round(difficulty), judges: round(judges), entry };
-          s.splash = 1 - entry;
-          s.buzz = off > 0.6 ? 300 : 60;
-          say(s, entry > 0.8 ? 'RIP ENTRY!' : entry > 0.4 ? 'OK ENTRY' : 'BIG SPLASH', entry > 0.4);
-          go(s, 'water');
-        }
-      } else if (s.time >= 1.6) end(s, round(s.score.judges * 3 * s.score.difficulty));
+        // Circles on the screen spin the body, with a little inertia.
+        // Touches arrive unevenly, so the finger speed is averaged over a few frames.
+        s.still = input.spin ? 0 : s.still + dt;
+        s.finger += ((input.spin || 0) / dt - s.finger) * Math.min(1, dt * 8);
+        if (s.still < COAST) {
+          const target = clamp(s.finger * SPIN_GAIN, -MAX_SPIN, MAX_SPIN);
+          s.rate += (target - s.rate) * Math.min(1, dt * 7);
+        } else s.rate *= Math.exp(-BRAKE * dt);
+        s.angle += s.rate * dt;
+        if (s.time >= FALL) this.enter(s);
+      } else if (s.time >= 1.6) {
+        if (s.score.ok) end(s, round(s.score.judges * 3 * s.score.difficulty));
+        else end(s, null, 'BAD ENTRY');
+      }
+    },
+    // Head first inside the wedge, or the dive does not count.
+    enter(s) {
+      const off = Math.abs(Math.atan2(Math.sin(s.angle - Math.PI), Math.cos(s.angle - Math.PI)));
+      const zone = this.zone(s);
+      const ok = off <= zone;
+      const somersaults = Math.max(0, Math.round((Math.abs(s.angle) - Math.PI) / (Math.PI * 2)));
+      const entry = ok ? 1 - off / zone : 0;
+      s.score = {
+        ok, somersaults, entry,
+        difficulty: round(1.6 + 0.55 * somersaults),
+        judges: ok ? round(clamp(6 + 4 * entry, 0, 10)) : 0,
+      };
+      s.splash = 1 - entry;
+      s.buzz = ok ? 60 : 300;
+      say(s, !ok ? 'NULL DIVE!' : entry > 0.7 ? 'RIP ENTRY!' : 'GOOD ENTRY', ok);
+      go(s, 'water');
     },
     act(s, a) {
-      if (s.phase === 'ready' && (a.type === 'flick' || a.type === 'jump')) {
-        s.jump = 1;
-        s.nudge = 0;
-        go(s, 'air');
-      } else if (s.phase === 'air') {
-        if ((a.type === 'swipe' && !s.opened && s.time > 0.2) || a.type === 'spin') s.rate = Math.min(13, s.rate + 4.2);
-        if (a.type === 'open') s.opened = true;
-        if (a.type === 'nudge') s.nudge = a.dir * 1.4;
-      }
+      if (s.phase === 'ready' && (a.type === 'flick' || a.type === 'jump')) go(s, 'air');
     },
-    bot(s) {
-      const actions = [];
-      if (s.phase === 'ready' && s.total > 0.3) actions.push({ type: 'jump' });
-      if (s.phase === 'air') {
-        if (s.rate === 0 && s.time < 0.1) actions.push({ type: 'spin' }, { type: 'spin' });
-        if (s.angle >= Math.PI * 3 - 0.45) actions.push({ type: 'open' });
-      }
-      return { input: { tiltX: s.phase === 'air' && s.opened ? clamp((Math.PI * 3 - s.angle) * 40, -20, 20) : 0 }, actions };
+    bot(s, dt) {
+      const actions = s.phase === 'ready' && s.total > 0.3 ? [{ type: 'jump' }] : [];
+      // Draws until the inertia alone will carry it to two and a half turns.
+      const spin = s.phase === 'air' && s.angle + s.rate * (COAST + 1 / BRAKE) < Math.PI * 5 ? 9 * dt : 0;
+      return { input: { spin }, actions };
     },
   });
 
-  const api = { aimError, sweep };
+  const api = { sweep };
   if (typeof module !== 'undefined') module.exports = api;
   else root.FieldRules = api;
 })(this);

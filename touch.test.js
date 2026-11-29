@@ -50,5 +50,4 @@ test('tilt is measured from the first reading and survives the wrap', () => {
   m.reading({ alpha: 359, beta: 40, gamma: 2 });
   m.reading({ alpha: 5, beta: 30, gamma: 17 });
   assert.deepStrictEqual(m.tilt(), { x: 15, y: -10 });
-  assert.strictEqual(m.twist(), 6 + 15);
 });

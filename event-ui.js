@@ -29,8 +29,9 @@
       press: { KeyA: stroke('left'), KeyL: stroke('right'), Space: { type: 'flick' } },
     },
     rowing: {
-      touch: ['SWIPE DOWN WITH TWO FINGERS', 'ONE PULL ON EVERY BEAT'],
-      keys: ['SPACE ON EVERY BEAT'], press: { Space: { type: 'both' } },
+      touch: ['ONE FINGER ON EACH OAR', 'SWIPE BOTH DOWN TOGETHER'],
+      keys: ['SPACE: BOTH OARS', 'A AND L: ONE OAR'],
+      press: { Space: { type: 'both' }, KeyA: { ...stroke('left'), key: true }, KeyL: { ...stroke('right'), key: true } },
     },
     cycling: {
       touch: ['DRAW CIRCLES: PEDAL', 'TILT: CHANGE LANE', 'STAY BEHIND A RIVAL TO REST'],
@@ -53,16 +54,6 @@
       runKeys: arrows, tilt: true,
       press: { Space: { type: 'arm' } }, release: { Space: { type: 'release' } },
     },
-    discus: {
-      touch: ['TWIST YOUR WRIST - HOLD TIGHT!', 'OR DRAW CIRCLES', 'FLICK UP: THROW IN THE GREEN'],
-      keys: ['ARROWS ALTERNATE: SPIN', 'SPACE: THROW'],
-      press: { ArrowLeft: { type: 'wind' }, ArrowRight: { type: 'wind' }, Space: { type: 'throw' } },
-    },
-    hammer: {
-      touch: ['ROLL THE PHONE - HOLD TIGHT!', 'OR DRAW CIRCLES', 'TAP: THROW IN THE GREEN'],
-      keys: ['ARROWS ALTERNATE: SPIN', 'SPACE: THROW'],
-      press: { ArrowLeft: { type: 'wind' }, ArrowRight: { type: 'wind' }, Space: { type: 'throw' } },
-    },
     highJump: {
       touch: ['SWIPE DOWN: RUN', 'TILT: FOLLOW THE CURVE', 'FLICK UP: JUMP - THEN TILT BACK'],
       keys: ['A AND D ALTERNATE: RUN', 'ARROWS: CURVE', 'SPACE: JUMP - THEN ARCH'],
@@ -77,10 +68,9 @@
       release: { Space: { type: 'let' } },
     },
     diving: {
-      touch: ['FLICK UP: DIVE', 'SWIPE: SOMERSAULTS', 'HOLD: OPEN - TILT: STRAIGHTEN'],
-      keys: ['SPACE: DIVE', 'UP: SOMERSAULT', 'DOWN: OPEN - SIDES: ADJUST'], tilt: true,
-      press: { Space: { type: 'jump' }, ArrowUp: { type: 'spin' }, ArrowDown: { type: 'open' },
-        ArrowLeft: { type: 'nudge', dir: -1 }, ArrowRight: { type: 'nudge', dir: 1 } },
+      touch: ['FLICK UP: JUMP', 'DRAW CIRCLES: SPIN', 'ENTER HEAD FIRST IN THE GREEN'],
+      keys: ['SPACE: JUMP', 'HOLD LEFT OR RIGHT: SPIN', 'ENTER HEAD FIRST IN THE GREEN'],
+      press: { Space: { type: 'jump' } }, spinKeys: { ArrowLeft: -1, ArrowRight: 1, ArrowUp: 1 },
     },
     surfing: {
       touch: ['TILT: RIDE THE WAVE', 'AT THE TOP: FLICK UP', 'IN THE AIR: DRAW CIRCLES'],
@@ -103,12 +93,11 @@
       press: { Space: (s, tilt) => ({ type: 'hit', aim: tilt.x, power: 0.65, spin: 0 }) },
     },
     penalty: {
-      touch: ['SHOOT: SWIPE - CURVE IT', 'SAVE: TILT OR SWIPE SIDEWAYS'],
-      keys: ['SHOOT: HOLD ARROWS + SPACE', 'SAVE: LEFT OR RIGHT'], tilt: true,
+      touch: ['SHOOT: TAP A SPOT - THEN THE GREEN', 'SAVE: TAP WHERE TO DIVE'],
+      keys: ['ARROWS: CHOOSE A SPOT', 'SPACE: CONFIRM AND KICK'],
       press: {
-        Space: (s, tilt) => ({ type: 'kick', x: tilt.x * 0.9, y: 0.45 - tilt.y * 0.35, power: 0.75, curve: 0 }),
-        ArrowLeft: (s) => (s.turn === 'keep' ? { type: 'dive', side: -1 } : null),
-        ArrowRight: (s) => (s.turn === 'keep' ? { type: 'dive', side: 1 } : null),
+        Space: { type: 'confirm' }, ArrowLeft: { type: 'move', dir: -1 }, ArrowDown: { type: 'move', dir: -1 },
+        ArrowRight: { type: 'move', dir: 1 }, ArrowUp: { type: 'move', dir: 1 },
       },
     },
     fencing: {
@@ -137,7 +126,6 @@
       touch.reset();
       keys.clear();
       motion.calibrate();
-      motion.twist();
       pointer = null;
     }
 
@@ -191,6 +179,7 @@
         const t = motion.tilt();
         a.spin = t ? t.x / 25 : a.curve;
       }
+      if (spec.id === 'penalty' && a.type === 'press') a.spot = scenes.spotAt(a.x, a.y);
       if (spec.aims && a.type === 'tap' && !motion.tilt()) match.state.aim = onField(a.x, a.y);
       Events.act(match, a);
     }
@@ -277,7 +266,8 @@
 
     // What the player is doing this frame.
     function gather(dt, now) {
-      const spin = touch.spin();
+      let spin = touch.spin();
+      for (const [code, dir] of Object.entries(guide.spinKeys || {})) if (keys.has(code)) spin += dir * 9 * dt;
       let tilt = motion.tilt();
       if (guide.tilt && usedKeys) {
         const k = keyTilt();
@@ -306,7 +296,7 @@
         charge: detector.charge,
         tiltX: tilt ? tilt.x : null,
         tiltY: tilt ? tilt.y : null,
-        spin, twist: motion.twist(), held: touch.held(now), aim,
+        spin, held: touch.held(now), aim,
       };
     }
 
@@ -350,7 +340,7 @@
       const many = match.attempts > 1;
       const first = spec.kind === 'time' ? `TIME ${(s.done && s.mark !== null ? s.mark : s.time).toFixed(2)}`
         : spec.kind === 'height' ? `TRY ${match.misses + 1}/3`
-          : many ? `TRY ${match.attempt + 1}/${match.attempts}` : spec.kind === 'duel' ? `FIRST TO ${spec.TOUCHES || spec.POINTS || spec.KICKS}` : 'ONE GO';
+          : many ? `TRY ${match.attempt + 1}/${match.attempts}` : spec.kind !== 'duel' ? 'ONE GO' : spec.KICKS ? `${spec.KICKS} KICKS EACH` : `FIRST TO ${spec.TOUCHES || spec.POINTS}`;
       field.topLeft(first, spec.kind === 'duel' ? '' : `BEST ${fmt(record)}`);
       if (spec.kind === 'time') {
         const rivals = match.athletes.slice(1);
@@ -368,16 +358,17 @@
       const lines = mobile.isTouch() ? guide.touch : guide.keys;
       const { horizon, portrait } = view.layout;
       if (!portrait) {
-        // The throwers have their compass on the right.
-        const left = spec.id === 'discus' || spec.id === 'hammer';
         // Duels show the score, and its dots, in the middle of the top.
-        // Penalties keep the goal in view, so theirs goes down to the grass.
-        const y = spec.id === 'penalty' ? Math.round(view.H * 0.66) : early ? 62 : spec.kind === 'duel' ? 52 : 30;
-        field.lines(lines, y, (w) => (left ? 5 + w / 2 : view.W - 5 - w / 2));
+        // Penalties keep the goal and its spots in view: theirs go to the top corner.
+        const y = spec.id === 'penalty' ? 6 : early ? 62 : spec.kind === 'duel' ? 52 : 30;
+        field.lines(lines, y, (w) => view.W - 5 - w / 2);
         return;
       }
-      const above = spec.aims || ['discus', 'hammer', 'diving'].includes(spec.id);
-      field.lines(lines, early ? horizon + 4 : above ? horizon + 30 : horizon - 66);
+      const above = spec.aims || spec.id === 'diving';
+      // Penalties keep the goal and the kicker in view: theirs sit between the two.
+      const y = spec.id === 'penalty' ? scenes.goal().mouth + 16
+        : early ? horizon + 4 : above ? horizon + 30 : horizon - 66;
+      field.lines(lines, y);
     }
 
     // The controls leave as soon as the player gets going.

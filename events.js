@@ -9,8 +9,8 @@
 //   act(s, action)      a press, release, tap, swipe or flick
 //   rival(rng, level)   the mark of one rival attempt
 //   bot(s, dt)          plays by itself: {input, actions}; used by the tests
-// input: {tiltX, tiltY (degrees or null), charge (power bar 0..1), spin (radians),
-//         twist (degrees), held (seconds a finger is still)}
+// input: {tiltX, tiltY (degrees or null), charge (power bar 0..1), spin (radians drawn
+//         in circles), held (seconds a finger is still)}
 (function (root) {
   'use strict';
 
@@ -70,7 +70,7 @@
     });
   }
 
-  const idle = { tiltX: null, tiltY: null, charge: 0, spin: 0, twist: 0, held: 0 };
+  const idle = { tiltX: null, tiltY: null, charge: 0, spin: 0, held: 0 };
 
   function step(m, dt, input = idle) {
     m.call = null;

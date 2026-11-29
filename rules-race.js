@@ -106,46 +106,46 @@
 
   // ---------- Rowing ----------
 
-  const BEAT = 1.15; // seconds between strokes
+  const PARTNER = 0.25; // seconds a hand waits for the other one
+  const CATCH = 0.45;   // seconds the blades need to be ready for a full stroke
   define({
     id: 'rowing', name: 'ROWING', kind: 'time', start: true, distance: 200,
     rival: times(39.4, 3),
-    beat: BEAT,
-    create: (env) => racer(env, { clock: 0, hands: {}, pulled: -1, stroke: 9, streak: 0 }),
-    // One pull of both oars, `both` when the two hands came together.
-    pull(s, both) {
-      const beat = Math.round(s.clock / BEAT);
-      if (beat === s.pulled) return; // one stroke per beat
-      s.pulled = beat;
+    create: (env) => racer(env, { clock: 0, hands: {}, stroke: 9, streak: 0 }),
+    // One stroke. sync: 0..1, how together the hands came; power: 0..1, their length.
+    pull(s, sync, power, both) {
+      const ready = clamp(s.stroke / CATCH, 0.3, 1);
       s.stroke = 0;
-      const timing = near(s.clock - beat * BEAT, 0, 0.32 * s.ease);
-      s.streak = timing > 0.6 ? s.streak + 1 : 0;
-      s.speed = Math.min(7.2, s.speed + (0.5 + 2.1 * timing) * (both ? 1 : 0.6) +
-        Math.min(0.3, s.streak * 0.04));
-      say(s, timing > 0.75 ? 'PERFECT' : timing > 0.35 ? 'GOOD' : 'OFF BEAT', timing > 0.35);
-      if (timing > 0.75) s.buzz = 25;
+      const even = both && sync > 0.7;
+      s.streak = even ? s.streak + 1 : 0;
+      const gain = 1.2 * power * ready * (both ? 0.55 + 0.45 * sync : 0.4);
+      s.speed = Math.min(7.2, s.speed + gain + Math.min(0.25, s.streak * 0.03));
+      say(s, !both ? 'ONE OAR ONLY' : even ? 'IN SYNC!' : 'UNEVEN', even);
+      if (even) s.buzz = 25;
     },
     step(s, dt) {
       s.clock += dt;
       s.stroke += dt;
-      // A single hand waits a moment for the other one.
       const { left, right } = s.hands;
-      const first = left !== undefined ? left : right;
-      if (first !== undefined && ((left !== undefined && right !== undefined) || s.clock - first > 0.12)) {
-        this.pull(s, left !== undefined && right !== undefined);
+      if (left && right) {
+        const apart = Math.abs(left.at - right.at);
+        const sync = clamp(1 - Math.max(0, apart - 0.07) / (0.2 * s.ease));
+        this.pull(s, sync, (left.power + right.power) / 2, true);
+        s.hands = {};
+      } else if ((left || right) && s.clock - (left || right).at > PARTNER) {
+        this.pull(s, 0, (left || right).power, false);
         s.hands = {};
       }
       s.speed = Math.max(0, s.speed - (0.25 + s.speed * s.speed * 0.045) * dt);
       advance(s, dt, 200);
     },
     act(s, a) {
-      if (a.type === 'swipe' && a.dir === 'down') s.hands[a.side] = s.clock;
-      if (a.type === 'both') { s.hands = {}; this.pull(s, true); }
+      if (a.type === 'swipe' && a.dir === 'down') {
+        s.hands[a.side] = { at: s.clock, power: clamp((a.length || 70) / 70, 0.4, 1) };
+      } else if (a.type === 'stroke' && a.key) s.hands[a.side] = { at: s.clock, power: 1 };
+      else if (a.type === 'both') { s.hands = {}; this.pull(s, 1, 1, true); }
     },
-    bot: (s) => ({
-      input: {},
-      actions: Math.abs(s.clock - Math.round(s.clock / BEAT) * BEAT) < 0.05 ? [{ type: 'both' }] : [],
-    }),
+    bot: (s) => ({ input: {}, actions: s.stroke > 0.55 ? [{ type: 'both' }] : [] }),
   });
 
   // ---------- Track cycling ----------

@@ -5,7 +5,7 @@ const Home = require('./home.js');
 const Font = require('./font.js');
 
 test('every event has bars and every bar helps some event', () => {
-  assert.deepStrictEqual(Object.keys(Career.EVENTS).sort(), Home.EVENTS.map((e) => e.id).sort());
+  assert.deepStrictEqual(Object.keys(Career.EVENTS).sort(), Home.EVENTS.filter((e) => e.available).map((e) => e.id).sort());
   const stats = Career.STATS.map((s) => s.id);
   const main = new Set(Object.values(Career.EVENTS).map((e) => e[1]));
   assert.deepStrictEqual([...main].sort(), stats.slice().sort());

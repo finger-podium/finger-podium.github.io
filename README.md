@@ -1,17 +1,17 @@
 # Finger Podium (PoC)
 
-Pixel-art Olympic games in 24 events, controlled with a phone (touch and motion sensors) or a
+Pixel-art Olympic games in 22 events (judo and sailing are coming next), controlled with a phone (touch and motion sensors) or a
 computer (trackpad, mouse and keyboard). Vanilla JavaScript and Canvas 2D. No dependencies,
 no build step.
 
 | Group | Events |
 |---|---|
 | Classics | 400 m hurdles, long jump, shot put, archery, boxing, weightlifting |
-| Track and field | 100 m dash, javelin, high jump, pole vault, discus, hammer |
-| Water and wheels | 100 m freestyle, diving, rowing, canoe slalom, surfing, track cycling |
-| Skill and duels | Speed climbing, balance beam, trap shooting, table tennis, penalty kicks, fencing |
+| Track and field | 100 m dash, javelin, high jump, pole vault, track cycling, speed climbing |
+| On the water | 100 m freestyle, diving, rowing, canoe slalom, surfing, sailing (soon) |
+| Skill and duels | Balance beam, trap shooting, table tennis, penalty kicks, judo (soon), fencing |
 
-The goal of the career is a gold medal in every event, which opens the final.
+The goal of the career is a gold medal in every playable event, which opens the final.
 
 ## The start
 
@@ -157,7 +157,7 @@ Android phones vibrate with the effort. iPhone Safari and computers do not vibra
 
 ## Track and field
 
-All of them are one attempt at a time; throws have three and heights end after three misses.
+All of them are one attempt at a time; javelin throws have three and heights end after three misses.
 
 | Event | Phone | Computer |
 |---|---|---|
@@ -165,16 +165,14 @@ All of them are one attempt at a time; throws have three and heights end after t
 | Javelin | Swipe down to run; hold a finger still to draw the arm back; tilt for the angle; lift to throw | Arrows run; hold and release Space; Up / Down for the angle |
 | High jump | Run; tilt along the curve; flick up; tilt back or tap to arch | A / D run; arrows for the curve; Space jumps, then arches |
 | Pole vault | Run; hold a finger to plant; lift it in the green; tilt or tap to clear | Arrows run; hold and release Space; Space again |
-| Discus | Twist the wrist or draw circles; flick up while facing the sector | Alternate arrows; Space |
-| Hammer | Roll the phone or draw circles; tap while facing the sector | Alternate arrows; Space |
 
-## Water and wheels
+## Water, wheels and walls
 
 | Event | Phone | Computer |
 |---|---|---|
 | 100 m freestyle | Swipe or circle, left and right; tilt to breathe; flick up at the wall | A / L stroke; arrows breathe; Space turns |
-| Diving | Flick up; swipe to somersault; hold to open; tilt to straighten | Space; Up somersaults; Down opens; Left / Right adjust |
-| Rowing | Swipe down with two fingers on the beat | Space on the beat |
+| Diving | Flick up; draw circles to spin; the head must enter the water inside the green | Space; hold an arrow to spin |
+| Rowing | One finger on each oar; swipe both down together, again and again | Space both oars; A / L one oar |
 | Canoe slalom | Tap left and right to paddle; tilt to steer through the gates | A / L paddle; arrows steer |
 | Surfing | Tilt to ride; flick up at the lip; circles spin in the air | Arrows ride; Space jumps; A / L spin |
 | Track cycling | Draw circles to pedal; tilt to change lane; ride in a slipstream to rest | A / L pedal; arrows steer |
@@ -183,11 +181,11 @@ All of them are one attempt at a time; throws have three and heights end after t
 
 | Event | Phone | Computer |
 |---|---|---|
-| Speed climbing | Tap the side of the lit hold; both sides for red holds | A / L; Space for both |
+| Speed climbing | Tap the side of the lit hold, both sides for red holds; the rival climbs the next wall | A / L; Space for both |
 | Balance beam | Tilt to balance; swipe where the arrow points | A / D balance; arrows for the moves |
 | Trap shooting | Move the phone to aim; tap to shoot | Mouse or arrows aim; click or Space |
 | Table tennis | Swipe up as the ball arrives, sideways to place it; tilt for spin | Space; arrows place it |
-| Penalty kicks | Swipe to shoot, curved if wanted; tilt or swipe sideways to save | Arrows and Space shoot; Left / Right save |
+| Penalty kicks | Tap one of 8 spots, then tap while the power is in the green; in goal, tap where to dive | Arrows choose; Space confirms and kicks |
 | Fencing | Tilt or tap to parry high or low; flick up to lunge | Up / Down guard; Space lunges |
 
 Without a motion sensor (or without permission to use it), dragging a finger tilts instead; trap
@@ -200,7 +198,7 @@ tuned on real phones.
 - Duels (table tennis, penalties, fencing): winning is gold, losing by 1 silver, by 2 or 3 bronze.
 - Boxing: winning is gold, a draw silver, losing on points bronze.
 - Any level counts. The best medal of each event shows on its card and on the runner setup.
-- Gold in all 24 events opens the final: the champion's podium.
+- Gold in all 22 playable events opens the final: the champion's podium.
 
 ## Training and form
 
@@ -210,7 +208,7 @@ bar (70%) and a second one (30%); the runner setup shows both.
 | Bar | Main bar of |
 |---|---|
 | Speed | 100 m, speed climbing |
-| Strength | Shot put, weightlifting, javelin, discus, hammer |
+| Strength | Shot put, weightlifting, javelin |
 | Jump | Long jump, high jump, pole vault |
 | Stamina | 400 m hurdles, swimming, rowing, canoe, cycling |
 | Aim | Archery, trap, penalty kicks |
@@ -243,7 +241,7 @@ Training is free: run, jump rope, lift weights, box jumps, target shooting, yoga
 and rest. **Doping** fills one random bar and takes 5 points from every other. After any session
 the athlete rests, and a see-through window with a countdown covers the buttons. The rest starts
 at **5 minutes** and grows by about 2 minutes with every event that has a medal (any colour), up
-to **1 hour** with all 24: `5 + 55 × medals / 24`, in whole minutes. Its length is set when
+to **1 hour** with all 22: `5 + 55 × medals / 22`, in whole minutes. Its length is set when
 training, so a medal won meanwhile does not extend it. A session that changes nothing (the bar is
 already full) needs no rest.
 
@@ -373,7 +371,6 @@ An OS momentum tail never adds swipes. All thresholds live in `DEFAULTS` in `inp
 ## Known limitations
 
 - Motion sensors need HTTPS (or `localhost`); iPhone asks for permission on the first tap.
-- Rotating or twisting events can make a phone slip: hold it tight.
 
 - Individual fingers are invisible to the browser; overlapping swipes may merge into one.
 - Natural scrolling is assumed (Safari auto-detects it). Press `I` if two fingers do not charge.

@@ -21,25 +21,27 @@
       ['javelin', 'JAVELIN', 'SWIPE: RUN - HOLD AND TILT'],
       ['highJump', 'HIGH JUMP', 'RUN - TILT THE CURVE - FLICK'],
       ['poleVault', 'POLE VAULT', 'RUN - HOLD: PLANT - LIFT'],
-      ['discus', 'DISCUS', 'TWIST OR CIRCLES - FLICK'],
-      ['hammer', 'HAMMER', 'ROLL OR CIRCLES - TAP'],
-      ['swimming', '100M FREESTYLE', 'STROKES - TILT: BREATHE'],
-      ['diving', 'DIVING', 'FLICK - SWIPE - HOLD TO OPEN'],
-      ['rowing', 'ROWING', 'TWO FINGERS DOWN ON THE BEAT'],
-      ['canoe', 'CANOE SLALOM', 'TAP SIDES - TILT: STEER'],
-      ['surfing', 'SURFING', 'TILT: RIDE - FLICK: JUMP'],
       ['cycling', 'TRACK CYCLING', 'CIRCLES: PEDAL - TILT: LANE'],
       ['climbing', 'SPEED CLIMBING', 'TAP THE SIDE OF THE HOLD'],
+      ['swimming', '100M FREESTYLE', 'STROKES - TILT: BREATHE'],
+      ['diving', 'DIVING', 'FLICK: JUMP - CIRCLES: SPIN'],
+      ['rowing', 'ROWING', 'SWIPE TWO FINGERS DOWN'],
+      ['canoe', 'CANOE SLALOM', 'TAP SIDES - TILT: STEER'],
+      ['surfing', 'SURFING', 'TILT: RIDE - FLICK: JUMP'],
+      ['sailing', 'SAILING', 'COMING SOON', false],
       ['beam', 'BALANCE BEAM', 'TILT: BALANCE - SWIPE: MOVES'],
       ['trap', 'TRAP SHOOTING', 'MOVE THE PHONE - TAP: SHOOT'],
       ['tableTennis', 'TABLE TENNIS', 'SWIPE: HIT - TILT: SPIN'],
-      ['penalty', 'PENALTY KICKS', 'SWIPE: SHOOT - TILT: SAVE'],
+      ['penalty', 'PENALTY KICKS', 'TAP A SPOT - TAP THE POWER'],
+      ['judo', 'JUDO', 'COMING SOON', false],
       ['fencing', 'FENCING', 'TILT: PARRY - FLICK: LUNGE'],
-    ].map(([id, name, hint]) => ({ id, name, available: true, hint })),
+    ].map(([id, name, hint, available = true]) => ({ id, name, available, hint })),
   ];
   // The event grid shows one group at a time, six events each.
   const PAGE = 6;
-  const PAGES = ['CLASSICS', 'TRACK AND FIELD', 'WATER AND WHEELS', 'SKILL AND DUELS'];
+  const PAGES = ['CLASSICS', 'TRACK AND FIELD', 'ON THE WATER', 'SKILL AND DUELS'];
+  // Those that can be played: the ones that count for medals and the final.
+  const playable = () => EVENTS.filter((e) => e.available).length;
 
   const inside = (b, x, y) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
   const box = (x, y, w, h) => ({ x, y, w, h });
@@ -159,7 +161,7 @@
     }
 
     const golds = () => Object.values(medals()).filter((m) => m === 'gold').length;
-    const champion = () => golds() === EVENTS.length; // the final is open
+    const champion = () => golds() === playable(); // the final is open
 
     // Actions: {type: 'mode', id}, {type: 'event', id}, {type: 'screen', id},
     // {type: 'back'}, {type: 'changed'} or null.
@@ -259,7 +261,7 @@
         rect(t.x, t.y, t.w, t.h, Math.floor(now / 400) % 2 ? '#f9d56e' : '#ffffff');
         text('PLAY THE FINAL!', t.x + t.w / 2, middle(t), '#14142a', 1, 'center');
       } else {
-        text(`GOLD ${golds()}/${EVENTS.length} - WIN ALL FOR THE FINAL`, t.x + t.w / 2, middle(t), '#f9d56e', 1, 'center');
+        text(`GOLD ${golds()}/${playable()} - WIN ALL FOR THE FINAL`, t.x + t.w / 2, middle(t), '#f9d56e', 1, 'center');
       }
       if (!touch) text('ENTER: PLAY - A: ATHLETE - T: TRAINING', boxes.hint.x, boxes.hint.y, '#667', 1, 'center');
     }
@@ -271,7 +273,7 @@
       Back.drawBack(view, boxes.back);
       text('CHOOSE YOUR EVENT', boxes.title.x, boxes.title.y, '#f9d56e', boxes.title.size, 'center');
       const { portrait, top } = view.layout;
-      const tally = `GOLD ${golds()}/${EVENTS.length}`;
+      const tally = `GOLD ${golds()}/${playable()}`;
       if (portrait) text(tally, boxes.title.x, top + 17, '#fff', 1, 'center');
       else text(tally, view.W - 6, 8, '#fff', 1, 'right');
 

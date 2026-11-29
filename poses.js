@@ -49,27 +49,6 @@
     return p;
   }
 
-  // Discus and hammer: whirling; `turn` in radians.
-  function discus(turn, release = 0) {
-    const p = make({ spin: turn, lift: -4 });
-    p.legs = sides((s) => limb([s * 9, 11, 2], [s * 10, 2, s * 3]));
-    p.arms[1] = arm([19, lerp(42, 53, release), 0], [28, lerp(40, 62, release), release * 6]);
-    p.arms[0] = arm([-15, 44, 7], [-9, 46, 15]);
-    if (!release) p.props.push({ type: 'shot', at: [30, p.arms[1].hand[1] - 4, 0] });
-    return p;
-  }
-  function hammer(turn, release = 0) {
-    const p = make({ spin: turn, lift: -4, lean: -3 });
-    p.legs = sides((s) => limb([s * 8, 11, 3], [s * 9, 2, s * 3]));
-    const y = lerp(40, 60, release);
-    p.arms = sides((s) => arm([s * 8, y, 9], [s * 2, y - 1, 18]));
-    if (!release) {
-      p.props.push(stick([0, y - 1, 18], [0, y - 5, 38], '#cfd3dc', 0.8));
-      p.props.push({ type: 'shot', at: [0, y - 9, 40] });
-    }
-    return p;
-  }
-
   // High jump and vault flights: `arch` 0..1 bends the back over the bar.
   function flop(arch, roll) {
     const p = make({ roll });
@@ -294,7 +273,7 @@
   }
 
   const kinds = {
-    run, javelin, discus, hammer, flop, plant, dive, swim, row, cycle, climb, surf, balance,
+    run, javelin, flop, plant, dive, swim, row, cycle, climb, surf, balance,
     shoot, paddle, kick, keeper, fence, press, lotus, juggle, rifle,
   };
 
@@ -318,8 +297,6 @@
       const u = t % 3, rest = 1 - smooth((u - 2.4) / 0.6);
       return javelin(t * 2.6, smooth((u - 0.8) / 0.7) * rest, smooth((u - 1.7) / 0.45) * rest, 25);
     },
-    discus: (t) => discus((t % 3) < 2.2 ? smooth((t % 3) / 2.2) * Math.PI * 4 : 0, smooth(((t % 3) - 2) / 0.3) * (1 - smooth(((t % 3) - 2.6) / 0.4))),
-    hammer: (t) => hammer((t % 3) < 2.4 ? smooth((t % 3) / 2.4) * Math.PI * 6 : 0, 0),
     highJump: (t) => {
       const k = Math.sin(Math.PI * cycleOf(t, 2.4)) ** 2;
       const p = flop(k, -k * 1.3);

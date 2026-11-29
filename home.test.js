@@ -30,7 +30,8 @@ test('only the finished events can be chosen', () => {
   const { next } = Home.eventBoxes(view.layout);
   Home.EVENTS.forEach((event, i) => {
     if (i && i % Home.PAGE === 0) home.events.click(...centre(next));
-    assert.deepStrictEqual(home.events.click(...centre(card(i))), { type: 'event', id: event.id });
+    assert.deepStrictEqual(home.events.click(...centre(card(i))),
+      event.available ? { type: 'event', id: event.id } : null);
   });
 });
 
@@ -53,7 +54,7 @@ test('the pages turn both ways', () => {
   const { view, home } = make();
   const { previous, card } = Home.eventBoxes(view.layout);
   home.events.click(...centre(previous));
-  assert.deepStrictEqual(home.events.click(...centre(card(0))), { type: 'event', id: 'climbing' });
+  assert.deepStrictEqual(home.events.click(...centre(card(0))), { type: 'event', id: 'beam' });
   home.events.key({ key: 'PageDown' });
   assert.deepStrictEqual(home.events.key({ key: 'Enter' }), { type: 'event', id: 'hurdles400' });
 });
@@ -93,7 +94,7 @@ test('the final opens only with every gold', () => {
   const home = Home.createHome(view, null, () => medals);
   const { tally } = Home.titleBoxes(view.layout);
   assert.strictEqual(home.title.click(...centre(tally)), null);
-  for (const event of Home.EVENTS) medals[event.id] = 'gold';
+  for (const event of Home.EVENTS.filter((e) => e.available)) medals[event.id] = 'gold';
   assert.deepStrictEqual(home.title.click(...centre(tally)), { type: 'screen', id: 'champion' });
 });
 

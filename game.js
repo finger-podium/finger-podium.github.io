@@ -15,7 +15,7 @@
   try { store.career = Career.create(JSON.parse(localStorage.getItem('career'))); } catch (_) {}
   if (!store.career) store.career = Career.create();
   const home = Home.createHome(view, art, () => store.career.medals,
-    (id) => Career.needs(store.career, id).map((n) => ({ ...n, min: Career.MIN })));
+    (id) => (Career.EVENTS[id] ? Career.needs(store.career, id) : []).map((n) => ({ ...n, min: Career.MIN })));
   const careerUi = CareerUi.create({
     view, store, avatar: Avatar.createAvatar(Countries, Font, 4),
     look: () => ({

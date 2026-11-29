@@ -8,7 +8,7 @@ require('./rules-skill.js');
 
 const ids = Object.keys(Events.specs);
 const DT = 1 / 60;
-const IDLE = { tiltX: null, tiltY: null, charge: 0, spin: 0, twist: 0, held: 0 };
+const IDLE = { tiltX: null, tiltY: null, charge: 0, spin: 0, held: 0 };
 
 // A repeatable random source.
 const seeded = (seed) => () => {
@@ -33,7 +33,7 @@ function play(id, { idle = false, seed = 1, difficulty = 'normal' } = {}) {
   throw new Error(`${id} never ends`);
 }
 
-test('there are eighteen new events', () => assert.strictEqual(ids.length, 18));
+test('there are sixteen newer events', () => assert.strictEqual(ids.length, 16));
 
 for (const id of ids) {
   test(`${id}: a player can finish it and get a mark`, () => {
@@ -68,4 +68,95 @@ test('races allow one false start', () => {
 test('three misses in a row end a high jump', () => {
   const m = play('highJump', { idle: true });
   assert.strictEqual(m.misses, 3);
+});
+
+// Penalties.
+function penalty() {
+  const m = Events.createMatch('penalty', { rng: seeded(4), difficulty: 'normal' });
+  Events.step(m, 0.5);
+  return m;
+}
+const runFor = (m, seconds) => { for (let t = 0; t < seconds; t += DT) Events.step(m, DT); };
+
+test('penalties: a touch outside the spots does nothing; a spot arms the power bar', () => {
+  const m = penalty();
+  Events.act(m, { type: 'press', spot: null });
+  assert.strictEqual(m.state.spot, null);
+  Events.act(m, { type: 'press', spot: 2 });
+  assert.strictEqual(m.state.spot, 2);
+  assert.strictEqual(m.state.shot, null);
+});
+
+test('penalties: weak is saved, too strong goes out, the green can score', () => {
+  const [from, to] = Events.specs.penalty.green(penalty().state);
+  const shoot = (power, luck = 0.9) => {
+    const m = penalty();
+    m.state.rng = () => luck;
+    Events.specs.penalty.kick(m.state, 2, power);
+    return m.state.shot;
+  };
+  assert.strictEqual(shoot(from - 0.05).result, 'saved');
+  assert.strictEqual(shoot(to + 0.05).result, 'out');
+  assert.strictEqual(shoot((from + to) / 2).result, 'goal');
+  assert.notStrictEqual(shoot((from + to) / 2).keeper, 2);
+  assert.strictEqual(shoot((from + to) / 2, 0.01).result, 'saved'); // the keeper guessed
+});
+
+test('penalties: diving to the rival spot saves; the choice is final', () => {
+  const m = penalty();
+  Events.specs.penalty.kick(m.state, 2, 0.1);
+  runFor(m, 3);
+  assert.strictEqual(m.state.turn, 'keep');
+  runFor(m, 0.5);
+  m.state.rng = () => 0.99;
+  Events.act(m, { type: 'press', spot: m.state.incoming.spot });
+  Events.act(m, { type: 'press', spot: (m.state.incoming.spot + 4) % 8 });
+  assert.strictEqual(m.state.dive.spot, m.state.incoming.spot);
+  runFor(m, 2.5);
+  assert.deepStrictEqual(m.state.log.theirs, [false]);
+});
+
+// Rowing.
+function stroke(apart) {
+  const m = Events.createMatch('rowing', { rng: seeded(5), starter: false });
+  runFor(m, 1);
+  Events.act(m, { type: 'swipe', dir: 'down', side: 'left', length: 80 });
+  runFor(m, apart);
+  if (apart < 1) Events.act(m, { type: 'swipe', dir: 'down', side: 'right', length: 80 });
+  runFor(m, 0.4);
+  return m.state;
+}
+
+test('rowing: both oars together push most, one oar least', () => {
+  const together = stroke(0), uneven = stroke(0.2), alone = stroke(2);
+  assert.ok(together.speed > uneven.speed, `${together.speed} ${uneven.speed}`);
+  assert.ok(uneven.speed > alone.speed, `${uneven.speed} ${alone.speed}`);
+  assert.strictEqual(together.streak, 1);
+});
+
+// Diving: spins at `turn` radians per second until `until` seconds into the fall.
+function dive(turn, until) {
+  const m = Events.createMatch('diving', { rng: seeded(6) });
+  Events.act(m, { type: 'flick' });
+  for (let t = 0; m.state.phase === 'air'; t += DT) {
+    Events.step(m, DT, { ...IDLE, spin: t < until ? turn * DT : 0 });
+  }
+  return m;
+}
+
+test('diving: landing feet first is a null dive', () => {
+  const m = dive(0, 0);
+  assert.strictEqual(m.state.score.ok, false);
+  for (let t = 0; t < 2; t += DT) Events.step(m, DT);
+  assert.strictEqual(m.state.mark, null);
+});
+
+test('diving: more somersaults inside the green are worth more', () => {
+  const best = {};
+  for (let until = 0.1; until < 2.1; until += 0.01) {
+    const { score } = dive(10, until).state;
+    if (score.ok) best[score.somersaults] = Math.max(best[score.somersaults] || 0, score.judges * score.difficulty);
+  }
+  assert.ok(best[0] && best[1] && best[2], JSON.stringify(best));
+  assert.ok(best[2] > best[0]);
 });

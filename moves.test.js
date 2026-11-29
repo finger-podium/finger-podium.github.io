@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const Moves = require('./moves.js');
 const Home = require('./home.js');
 
-const events = Home.EVENTS.map((e) => e.id);
+const events = Home.EVENTS.filter((e) => e.available).map((e) => e.id);
 const numbers = (value) => (typeof value === 'number' ? [value]
   : value && typeof value === 'object' ? Object.values(value).flatMap(numbers) : []);
 

@@ -284,64 +284,79 @@
   // ---------- Penalty kicks ----------
 
   const KICKS = 5;
-  // The goal is -1..1 wide and 0..1 high (0 on the grass).
+  // The goal is -1..1 wide and 0..1 high (0 on the grass). The eight spots a ball can be
+  // sent to, or a keeper can dive to, clockwise from the top left corner.
+  const SPOTS = [[-0.8, 0.82], [0, 0.82], [0.8, 0.82], [0.8, 0.49], [0.8, 0.16], [0, 0.16], [-0.8, 0.16], [-0.8, 0.49]];
+  const RUN_UP = 1.7;   // seconds the rival takes to kick
+  const SETTLE = 0.35;  // seconds a new turn ignores touches
+  const nextTo = (a, b) => [1, SPOTS.length - 1].includes(Math.abs(a - b));
   define({
-    id: 'penalty', name: 'PENALTY KICKS', kind: 'duel', KICKS,
+    id: 'penalty', name: 'PENALTY KICKS', kind: 'duel', KICKS, SPOTS,
     create: (env) => base(env, {
-      mine: 0, theirs: 0, turn: 'shoot', round: 0, shot: null, keeper: { x: 0, y: 0.3 },
-      wait: 1, dive: null, clock: 0, log: { mine: [], theirs: [] },
+      mine: 0, theirs: 0, turn: 'shoot', round: 0, shot: null, spot: null, cursor: 1, aim: 0,
+      dive: null, incoming: null, clock: 0, log: { mine: [], theirs: [] },
     }),
+    // The green part of the power bar, as [from, to].
+    green(s) {
+      const half = 0.18 * s.ease;
+      return [0.63 - half, 0.63 + half];
+    },
+    // Where the marker of the power bar is: it goes up and down once a spot is chosen.
+    power(s) {
+      const t = (s.aim * 0.85 * s.strength / s.ease) % 2;
+      return t < 1 ? t : 2 - t;
+    },
+    kick(s, spot, power) {
+      const [from, to] = this.green(s);
+      const [x, y] = SPOTS[spot];
+      const result = power < from ? 'saved' : power > to ? 'out'
+        : s.rng() < clamp(s.strength - 0.85) ? 'saved' : 'goal';
+      // A beaten keeper dives somewhere else.
+      const others = SPOTS.map((_, i) => i).filter((i) => i !== spot);
+      const keeper = result === 'saved' ? spot : others[Math.floor(s.rng() * others.length)];
+      s.shot = { spot, x, y, power, result, keeper, t: 0, time: power < from ? 0.9 : 0.45 };
+    },
     // The rival telegraphs a side with the body, and sometimes lies.
     prepare(s) {
-      const x = (s.rng() < 0.5 ? -1 : 1) * (0.35 + s.rng() * 0.55);
-      s.incoming = { x, y: 0.15 + s.rng() * 0.6, hint: s.rng() < 0.75 ? Math.sign(x) : -Math.sign(x), t: 0 };
+      const spot = Math.floor(s.rng() * SPOTS.length);
+      const side = Math.sign(SPOTS[spot][0]);
+      const lie = [-1, 0, 1].filter((v) => v !== side)[Math.floor(s.rng() * 2)];
+      s.incoming = { spot, hint: s.rng() < 0.75 ? side : lie, t: 0 };
     },
-    step(s, dt, input) {
+    // The rival's kick leaves: a miss, a save or a goal.
+    release(s) {
+      const { spot } = s.incoming;
+      const [x, y] = SPOTS[spot];
+      const dive = s.dive ? s.dive.spot : null;
+      const result = s.rng() < clamp(1.2 - s.strength, 0.08, 0.3) ? 'out'
+        : dive === spot || (dive !== null && nextTo(dive, spot) && s.rng() < 0.5 * s.ease) ? 'saved' : 'goal';
+      s.shot = { spot, x, y, result, keeper: dive, t: 0, time: 0.55 * s.ease / s.strength };
+    },
+    step(s, dt) {
       tick(s, dt);
-      // Tilting the phone leans; passing the mark commits to the dive.
-      if (s.turn === 'keep' && input.tiltX !== null && Math.abs(input.tiltX) > 16) {
-        this.diveTo(s, Math.sign(input.tiltX));
-      }
+      s.clock += dt;
       if (s.shot) {
         s.shot.t += dt;
-        const p = clamp(s.shot.t / s.shot.time);
-        if (s.turn === 'shoot') {
-          s.keeper.x += (s.shot.keeper * p - s.keeper.x) * Math.min(1, dt * 7);
-        }
-        if (p >= 1 && !s.shot.judged) this.judge(s);
+        if (s.shot.t >= s.shot.time && !s.shot.judged) this.judge(s);
         if (s.shot.t >= s.shot.time + 1.2) this.change(s);
-        return;
-      }
-      if (s.turn === 'keep') {
+      } else if (s.turn === 'keep') {
         s.incoming.t += dt;
-        if (s.incoming.t >= 1.7) {
-          s.shot = { x: s.incoming.x, y: s.incoming.y, t: 0, time: 0.55 * s.ease / s.strength, curve: 0 };
-        }
-      } else if ((s.clock += dt) > 9) { // taking too long: a weak shot
-        s.shot = { x: 0, y: 0.1, power: 0, curve: 0, keeper: 0, t: 0, time: 0.9 };
-      }
-    },
-    diveTo(s, side, y = 0.35) {
-      if (s.turn !== 'keep' || s.dive || (s.shot && s.shot.judged)) return;
-      s.dive = { side, y, early: !s.shot && s.incoming && s.incoming.t < 1.2 };
+        if (s.incoming.t >= RUN_UP) this.release(s);
+      } else if (s.spot !== null) {
+        s.aim += dt;
+        if (s.aim > 6) this.kick(s, s.spot, this.power(s));
+      } else if (s.clock > 9) this.kick(s, 5, 0); // taking too long: a weak shot
     },
     judge(s) {
       const shot = s.shot;
       shot.judged = true;
-      let goal;
+      const goal = shot.result === 'goal';
       if (s.turn === 'shoot') {
-        const wide = Math.abs(shot.x) > 1 || shot.y > 1;
-        const saved = !wide && Math.abs(shot.keeper - shot.x) < 0.26 && shot.y < 0.8 && shot.power < 0.92;
-        goal = !wide && !saved;
-        say(s, goal ? 'GOAL!' : wide ? 'WIDE!' : 'SAVED!', goal);
+        say(s, goal ? 'GOAL!' : shot.result === 'out' ? 'OUT!' : 'SAVED!', goal);
         if (goal) s.mine++;
         s.log.mine.push(goal);
       } else {
-        // Diving too soon lets the shooter change side.
-        const covers = s.dive && s.dive.side === Math.sign(shot.x) && !s.dive.early;
-        const saved = covers && (Math.abs(shot.x) < 0.78 || s.rng() < 0.5);
-        goal = !saved;
-        say(s, saved ? 'GREAT SAVE!' : 'GOAL AGAINST', saved);
+        say(s, goal ? 'GOAL AGAINST' : shot.result === 'out' ? 'HE MISSED!' : 'GREAT SAVE!', !goal);
         if (goal) s.theirs++;
         s.log.theirs.push(goal);
       }
@@ -350,8 +365,9 @@
     change(s) {
       s.shot = null;
       s.dive = null;
+      s.spot = null;
+      s.aim = 0;
       s.clock = 0;
-      s.keeper = { x: 0, y: 0.3 };
       if (s.turn === 'shoot') {
         s.turn = 'keep';
         this.prepare(s);
@@ -368,34 +384,24 @@
         : m === t && s.mine !== s.theirs;
       if (settled || s.round >= 15) duelEnd(s);
     },
+    // press: a touch, with `spot` when it landed on one. move and confirm: keyboard.
     act(s, a) {
-      if (s.shot && s.turn === 'shoot') return;
-      if (s.turn === 'shoot' && (a.type === 'swipe' || a.type === 'kick')) {
-        let x, y, power, curve;
-        if (a.type === 'kick') ({ x, y, power, curve } = a);
-        else {
-          if (a.dy > -20) return;
-          x = clamp((a.dx / -a.dy) * 1.5, -1.5, 1.5);
-          y = clamp((-a.dy - 25) / 100, 0.05, 1.3);
-          power = clamp(a.speed / 1.8);
-          curve = a.curve;
-          x = clamp(x + curve * 0.25, -1.5, 1.5);
-        }
-        // The keeper guesses; he reads soft shots, and a curve fools him.
-        const reads = s.rng() < clamp((0.3 + (1 - power) * 0.45 - Math.abs(curve) * 0.25) * s.strength);
-        const keeper = reads ? x : [-0.65, 0, 0.65][Math.floor(s.rng() * 3)];
-        s.shot = { x, y, power, curve, keeper, t: 0, time: 0.9 - 0.45 * power };
-      } else if (s.turn === 'keep') {
-        if (a.type === 'swipe' && (a.dir === 'left' || a.dir === 'right')) this.diveTo(s, a.dir === 'left' ? -1 : 1);
-        if (a.type === 'dive') this.diveTo(s, a.side);
-      }
+      if (a.type === 'move') s.cursor = (s.cursor + a.dir + SPOTS.length) % SPOTS.length;
+      if ((a.type !== 'press' && a.type !== 'confirm') || s.shot || s.clock < SETTLE) return;
+      const spot = a.type === 'confirm' ? s.cursor : a.spot ?? null;
+      if (s.turn === 'keep') {
+        if (spot !== null && !s.dive) s.dive = { spot };
+      } else if (s.spot !== null) this.kick(s, s.spot, this.power(s));
+      else if (spot !== null) { s.spot = spot; s.cursor = spot; }
     },
     bot(s) {
-      if (s.turn === 'shoot') {
-        return { input: {}, actions: !s.shot && s.time % 1 < 0.05 ? [{ type: 'kick', x: s.round % 2 ? 0.8 : -0.8, y: 0.6, power: 0.8, curve: 0.5 }] : [] };
-      }
-      const diving = s.shot && !s.dive;
-      return { input: {}, actions: diving ? [{ type: 'dive', side: Math.sign(s.shot.x) }] : [] };
+      const press = (spot) => ({ input: {}, actions: [{ type: 'press', spot }] });
+      const wait = { input: {}, actions: [] };
+      if (s.shot || s.clock < 0.5) return wait;
+      if (s.turn === 'keep') return s.dive ? wait : press(s.incoming.spot);
+      if (s.spot === null) return press(s.round % 2 ? 2 : 6);
+      const [from, to] = this.green(s), p = this.power(s);
+      return p > from + 0.05 && p < to - 0.05 ? press(null) : wait;
     },
   });
 

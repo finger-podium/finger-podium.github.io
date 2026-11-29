@@ -35,8 +35,6 @@
     javelin: ['JAVELIN', 'strength', 'speed'],
     highJump: ['HIGH JUMP', 'jump', 'balance'],
     poleVault: ['POLE', 'jump', 'strength'],
-    discus: ['DISCUS', 'strength', 'balance'],
-    hammer: ['HAMMER', 'strength', 'balance'],
     swimming: ['SWIM', 'stamina', 'speed'],
     diving: ['DIVING', 'balance', 'jump'],
     rowing: ['ROWING', 'stamina', 'strength'],

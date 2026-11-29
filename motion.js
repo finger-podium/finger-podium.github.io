@@ -1,6 +1,5 @@
 // Phone orientation as a game input: sideways and front-back tilt from a neutral
-// position, and how much the phone turned around each axis. No DOM access besides
-// the window it is given.
+// position. No DOM access besides the window it is given.
 (function (root) {
   'use strict';
 
@@ -16,19 +15,13 @@
   }
 
   function create(win) {
-    let value = null, zero = null, last = null, asked = false;
-    let turned = 0; // degrees twisted around the screen axis and the vertical since read
+    let value = null, zero = null, asked = false;
 
     function reading(e) {
       if (e.gamma === null || e.gamma === undefined || e.beta === null) return;
       const screen = win && win.screen && win.screen.orientation ? win.screen.orientation.angle
         : win && win.orientation;
       value = upright(e, screen || 0);
-      const alpha = e.alpha || 0;
-      if (last) {
-        turned += Math.abs(delta(alpha, last.alpha)) + Math.abs(delta(value.x, last.x));
-      }
-      last = { alpha, x: value.x };
       if (!zero) zero = value;
     }
     if (win) win.addEventListener('deviceorientation', reading);
@@ -43,16 +36,10 @@
         api.requestPermission().catch(() => { asked = false; });
       },
       // The way the phone is held now becomes the neutral position.
-      calibrate() { zero = value; turned = 0; },
+      calibrate() { zero = value; },
       // Degrees from the neutral position, or null without a sensor.
       tilt() {
         return value ? { x: delta(value.x, zero.x), y: delta(value.y, zero.y) } : null;
-      },
-      // Degrees twisted since the last call.
-      twist() {
-        const total = turned;
-        turned = 0;
-        return total;
       },
     };
   }
