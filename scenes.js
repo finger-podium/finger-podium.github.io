@@ -261,17 +261,20 @@
     }
 
     // A boat and its rower, `z` metres ahead of the camera's reference. k: 0 reach, 1 pulled.
-    function shell(who, x, z, k, color) {
+    function shell(who, x, z, k, color, heading = 0) {
       const { project, poly, disc: dot, line: oar } = space;
-      poly([[x - 0.35, 0.2, z - 1.5], [x + 0.35, 0.2, z - 1.5], [x + 0.3, 0.2, z + 1.8], [x, 0.2, z + 3.4], [x - 0.3, 0.2, z + 1.8]], color);
+      // A point of the boat, `dx` to the right of its middle and `dz` ahead of it.
+      const cos = Math.cos(heading), sin = Math.sin(heading);
+      const on = (dx, y, dz) => [x + dx * cos + dz * sin, y, z + dz * cos - dx * sin];
+      poly([[-0.35, -1.5], [0.35, -1.5], [0.3, 1.8], [0, 3.4], [-0.3, 1.8]].map(([dx, dz]) => on(dx, 0.2, dz)), color);
       for (const side of [-1, 1]) {
-        const a = project(x + side * 0.35, 0.55, z), b = project(x + side * 1.55, 0.05, z + 0.7 - 1.6 * k);
+        const a = project(...on(side * 0.35, 0.55, 0)), b = project(...on(side * 1.55, 0.05, 0.7 - 1.6 * k));
         if (a && b) {
           oar(a.x, a.y, b.x, b.y, 2, '#e8e8f0');
           dot(b.x, b.y, Math.max(2, 0.17 * b.s), color);
         }
       }
-      const p = project(x, -0.3, z - 0.2);
+      const p = project(...on(0, -0.3, -0.2));
       if (p) person(who, kinds.row(k), p.x, p.y, p.s / 40, FRONT);
     }
 
@@ -284,17 +287,50 @@
         : [[6, y, wide, tall], [w - wide - 6, y, wide, tall]];
     }
 
+    // Which way the wind blows, large: one to three arrow heads, blinking when it turns.
+    function windSign(s) {
+      const { w, hud, portrait } = stage();
+      const dir = Math.sign(s.windTo), count = 1 + Math.min(2, Math.floor((Math.abs(s.windTo) - 0.5) * 6));
+      const color = s.since < 1.4 && Math.floor(s.since * 7) % 2 === 0 ? '#fff' : '#f9d56e';
+      const tall = portrait ? 30 : 18, deep = tall * 0.45, gap = deep + (portrait ? 9 : 6);
+      const thick = portrait ? 6 : 4, size = portrait ? 3 : 2;
+      const arrows = (count - 1) * gap + deep, word = 15 * size; // "WIND" is 4 letters
+      // Upright the word sits over the arrows; lying, on the side the wind comes from.
+      const cy = portrait ? hud + 74 : 33;
+      const middle = portrait ? w / 2 : w / 2 + (dir * (word + 8)) / 2;
+      if (portrait) text('WIND', w / 2, cy - tall / 2 - 21, color, size, 'center');
+      else text('WIND', w / 2 - (dir * (arrows + 8)) / 2, cy - 5, color, size, 'center');
+      const drift = dir * (Math.floor(s.time * 10) % 4); // they creep the way it blows
+      for (let i = 0; i < count; i++) {
+        const x = middle - (dir * arrows) / 2 + dir * i * gap + drift;
+        for (const [extra, ink] of [[3, '#10101c'], [0, color]]) {
+          line(x, cy - tall / 2, x + dir * deep, cy, thick + extra, ink);
+          line(x + dir * deep, cy, x, cy + tall / 2, thick + extra, ink);
+        }
+      }
+    }
+
     function rowing(m, look) {
-      const s = m.state, { w, h, horizon, portrait } = stage();
+      const s = m.state, spec = m.spec, { w, h, bottom, portrait } = stage();
       const { camera, project, poly, disc: dot, backdrop } = space;
-      Object.assign(camera, { x: 0, h: 3, z: -8.5, focal: portrait ? 210 : 220 });
+      // The camera follows only half way, so the drift in the lane shows.
+      Object.assign(camera, { x: s.x * 0.45, h: 3, z: -8.5, focal: portrait ? 210 : 220 });
       backdrop();
       poly([[-80, 0, -7], [80, 0, -7], [80, 0, 120], [-80, 0, 120]], '#2f6fc4');
       for (let z = -6 - wrap(s.s, 4); z < 60; z += 4) poly([[-80, 0, z], [80, 0, z], [80, 0, z + 1.4], [-80, 0, z + 1.4]], '#2a64b4');
-      for (const x of [-5.6, -1.9, 1.9, 5.6]) {
+      // Ripples running with the wind.
+      for (let i = 0; i < 26; i++) {
+        const x = wrap(i * 3.7 + s.time * s.wind * 3.5, 14) - 7, z = wrap(i * 5.3 - s.s, 30) - 3;
+        const a = project(x, 0.02, z), b = project(x + s.wind * 0.8, 0.02, z);
+        if (a && b) line(a.x, a.y, b.x, b.y, 1, '#8fd0f4');
+      }
+      const edge = spec.LANE + 0.55;
+      for (const x of [-5.6, -edge, edge, 5.6]) {
+        const near = Math.abs(x) === edge && Math.sign(x) * s.x > spec.LANE - 0.45;
         for (let n = 0, z = -4 - wrap(s.s, 2.5); z < 55; z += 2.5, n++) {
           const p = project(x, 0.05, z);
-          if (p) dot(p.x, p.y, Math.max(1, 0.1 * p.s), (n + Math.floor(s.s / 2.5)) % 3 ? '#f4f4f4' : '#d9283c');
+          const red = (n + Math.floor(s.s / 2.5)) % 3 === 0;
+          if (p) dot(p.x, p.y, Math.max(1, (near ? 0.15 : 0.1) * p.s), near ? '#f9d56e' : red ? '#d9283c' : '#f4f4f4');
         }
       }
       const k = s.stroke < 0.35 ? s.stroke / 0.35 : Math.max(0, 1 - (s.stroke - 0.35) / 0.5);
@@ -307,17 +343,29 @@
             shell(lookOf(m.athletes[i], i), x, gap * 0.9, 0.5 - 0.5 * Math.cos(ahead(m, i, 200) * 1.7), color);
           }
         });
-      shell(look, 0, 0, k, '#f4f4f4');
+      shell(look, s.x, 0, k, '#f4f4f4', s.heading * 1.8); // the turn drawn larger than it is
       course(m, 200);
-      gauge('SPEED', s.speed / 7.2, portrait ? (w - 150) / 2 : (w - 110) / 2,
-        portrait ? h - stage().bottom - 12 : h - 12, portrait ? 150 : 110);
-      oarPads().forEach(([x, y, wide, tall], i) => {
-        const hot = s.stroke < 0.25, cx = x + wide / 2;
+      if (m.phase === 'play') windSign(s);
+      const pads = oarPads(), width = portrait ? 150 : 110, gx = Math.round((w - width) / 2);
+      const tired = s.energy < spec.TIRED;
+      // Upright: above and below the oars. Lying: side by side, under the boat.
+      gauge('ENERGY', s.energy, portrait ? gx : 64, portrait ? pads[0][1] - 12 : h - 12, portrait ? width : 92,
+        null, tired ? '#e8505b' : '#5be37d');
+      gauge('SPEED', s.speed / 7.2, portrait ? gx : 164, portrait ? h - bottom - 12 : h - 12, portrait ? width : 92);
+      pads.forEach(([x, y, wide, tall], i) => {
+        const hot = s.stroke < 0.25, cx = x + wide / 2, power = i ? s.oars.right : s.oars.left;
         shade(x, y, wide, tall, 0.55);
-        for (const edge of [y, y + tall - 1]) rect(x, edge, wide, 1, hot ? '#f9d56e' : '#9ab');
-        for (const edge of [x, x + wide - 1]) rect(edge, y, 1, tall, hot ? '#f9d56e' : '#9ab');
+        // How hard this oar pulled in the last stroke.
+        if (s.stroke < 0.7 && power) {
+          ctx.globalAlpha = 0.6;
+          rect(x + 1, y + tall - 1 - power * (tall - 2), wide - 2, power * (tall - 2), '#2f9e5a');
+          ctx.globalAlpha = 1;
+          if (portrait) text(`${Math.round(power * 100)}`, cx, y + tall - 11, '#fff', 1, 'center');
+        }
+        for (const side of [y, y + tall - 1]) rect(x, side, wide, 1, hot ? '#f9d56e' : '#9ab');
+        for (const side of [x, x + wide - 1]) rect(side, y, 1, tall, hot ? '#f9d56e' : '#9ab');
         text(say(i ? 'RIGHT OAR' : 'LEFT OAR', i ? 'L' : 'A'), cx, y + 4, '#fff', 1, 'center');
-        arrow('down', cx, y + tall / 2 + 6, hot ? '#f9d56e' : '#9ab');
+        arrow('down', cx, y + tall / 2 + 2, hot ? '#f9d56e' : '#9ab');
       });
     }
 
@@ -630,17 +678,46 @@
     function diving(m, look) {
       const s = m.state, spec = m.spec, { w, h, ground, scale, portrait } = stage();
       const ppm = 22 * scale;
-      const p = s.phase === 'air' ? clamp(s.time / spec.FALL) : s.phase === 'water' ? 1 : 0;
-      const height = s.phase === 'ready' ? 10 : Math.max(0, 10 + 5 * p - 15 * p * p);
-      const camera = Math.max(0, height - (ground - stage().horizon - 10) / ppm);
+      // How much of the fall is done: opening early drops straight to the water.
+      let p = 0;
+      if (s.phase === 'air') p = clamp(s.time / spec.FLIGHT);
+      else if (s.phase === 'open') {
+        const from = s.opened / spec.FLIGHT;
+        p = lerp(from, 1, clamp(s.time / spec.OPEN_FALL) ** 1.4);
+      } else if (s.phase === 'water') p = 1;
+      const waiting = m.phase === 'start' || s.phase === 'ready';
+      const height = waiting ? 10 : Math.max(0, 10 + 5 * p - 15 * p * p);
+      // Where the diver stays on screen: under the start banner, then higher up.
+      const { horizon } = stage();
+      const start = portrait ? horizon + 140 : ground - 10, falling = portrait ? horizon + 60 : horizon + 40;
+      const anchor = waiting ? start : lerp(start, falling, clamp(s.total / 0.5));
+      const camera = Math.max(0, height - (ground - anchor) / ppm);
       const surface = ground + camera * ppm;
       outdoors(surface - 6);
-      water(surface, h + 10, s.time * 6);
+      water(surface, h + 10, s.total * 6);
       const board = surface - 10 * ppm, edge = w * 0.4;
       rect(8, board, 6, surface - board, '#9a9ab0');
       rect(0, board, edge, 5, '#c9c9d6');
-      const x = s.phase === 'ready' ? edge - 14 : edge + 4 + p * 30;
+      const x = waiting ? edge - 14 : edge + 4 + p * 30;
       const y = surface - height * ppm;
+      // The big button: a tap anywhere does the same.
+      const button = (live) => {
+        const wide = portrait ? 150 : 90, tall = portrait ? 44 : 30;
+        const bx = portrait ? (w - wide) / 2 : w - wide - 8, by = h - stage().bottom - tall - (portrait ? 14 : 8);
+        rect(bx, by + 3, wide, tall, '#10101c');
+        rect(bx, by, wide, tall, live ? '#f9d56e' : '#8a8aa8');
+        text(say('OPEN!', 'SPACE'), bx + wide / 2, by + tall / 2 - 5, '#10101c', 2, 'center');
+      };
+      // Full turns so far, next to the diver; the number jumps when it grows.
+      const count = (r) => {
+        if (!s.turns) return;
+        const since = (s.angle - s.turns * TAU) / (s.base + 1);
+        const size = since < 0.2 && s.phase === 'air' ? 4 : 3;
+        const label = `X${s.turns}`, cx = Math.min(w - 16, x + r + 18);
+        shade(cx - 15, y - 17, 30, 34);
+        text(label, cx, y - 5 - size * 2, '#f9d56e', size, 'center');
+        text(s.turns === 1 ? 'SPIN' : 'SPINS', cx, y + 8, '#fff', 1, 'center');
+      };
       if (s.phase === 'water') {
         const size = 10 + s.splash * 50;
         for (let i = 0; i < 30; i++) {
@@ -650,22 +727,21 @@
         const { somersaults, difficulty, judges, ok } = s.score;
         const yy = stage().horizon - 22;
         shade(w / 2 - 66, yy - 4, 132, 29);
-        text(`${somersaults} SOMERSAULT${somersaults === 1 ? '' : 'S'}`, w / 2, yy, '#fff', 1, 'center');
-        text(ok ? `JUDGES ${judges.toFixed(1)}  X ${difficulty.toFixed(1)}` : 'OUTSIDE THE GREEN: NO SCORE',
-          w / 2, yy + 9, ok ? '#f9d56e' : '#ff8890', 1, 'center');
-      } else if (s.phase === 'air') {
-        const tuck = clamp((Math.abs(s.rate) - 3) / 8);
-        entryRing(x, y, 44 * scale, s.angle, spec.zone(s));
+        text(`${somersaults} SPIN${somersaults === 1 ? '' : 'S'}`, w / 2, yy, '#fff', 1, 'center');
+        text(ok ? `JUDGES ${judges.toFixed(1)}  X ${difficulty.toFixed(1)}`
+          : s.opened === null ? 'NEVER OPENED: NO SCORE' : 'OUTSIDE THE GREEN: NO SCORE',
+        w / 2, yy + 9, ok ? '#f9d56e' : '#ff8890', 1, 'center');
+      } else if (!waiting) {
+        const open = s.phase === 'open';
+        const tuck = open ? clamp(1 - s.time / 0.15) : clamp(s.time / 0.2);
+        const r = 44 * scale;
+        entryRing(x, y, r, s.angle, spec.zone(s));
         person(look, kinds.dive(tuck, s.angle), x, y + 34 * scale, scale);
-        const turns = Math.max(0, Math.round((Math.abs(s.angle) - Math.PI) / TAU));
-        text(`SPINS X${turns}`, w - 5, stage().hud + 2, '#f9d56e', 1, 'right');
-        const [gx, gy, size] = slot(0);
-        shade(gx - 3, gy - 9, size + 6, 20);
-        text(say('DRAW CIRCLES: SPIN', 'HOLD ARROWS: SPIN'), gx + size / 2, gy - 7, '#f9d56e', 1, 'center');
-        text('HEAD IN THE GREEN', gx + size / 2, gy + 2, '#5be37d', 1, 'center');
+        count(r);
+        button(!open);
       } else {
         person(look, kinds.dive(0, 0), x, y, scale);
-        banner(say('FLICK UP TO DIVE', 'SPACE TO DIVE'), '#f9d56e', 2, portrait ? 96 : 60);
+        button(false);
       }
     }
 

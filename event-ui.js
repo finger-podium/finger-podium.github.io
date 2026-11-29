@@ -29,8 +29,8 @@
       press: { KeyA: stroke('left'), KeyL: stroke('right'), Space: { type: 'flick' } },
     },
     rowing: {
-      touch: ['ONE FINGER ON EACH OAR', 'SWIPE BOTH DOWN TOGETHER'],
-      keys: ['SPACE: BOTH OARS', 'A AND L: ONE OAR'],
+      touch: ['SWIPE BOTH OARS DOWN', 'LONGER SWIPE: STRONGER OAR', 'STEER IN LANE - SAVE ENERGY'],
+      keys: ['SPACE: BOTH OARS', 'A OR L ALONE: STEER', 'STAY IN LANE - SAVE ENERGY'],
       press: { Space: { type: 'both' }, KeyA: { ...stroke('left'), key: true }, KeyL: { ...stroke('right'), key: true } },
     },
     cycling: {
@@ -66,9 +66,9 @@
       release: { Space: { type: 'let' } },
     },
     diving: {
-      touch: ['FLICK UP: JUMP', 'DRAW CIRCLES: SPIN', 'ENTER HEAD FIRST IN THE GREEN'],
-      keys: ['SPACE: JUMP', 'HOLD LEFT OR RIGHT: SPIN', 'ENTER HEAD FIRST IN THE GREEN'],
-      press: { Space: { type: 'jump' } }, spinKeys: { ArrowLeft: -1, ArrowRight: 1, ArrowUp: 1 },
+      touch: ['HE JUMPS ON THE GO AND SPINS', 'TAP WHEN HIS HEAD IS IN THE GREEN', 'MORE SPINS: MORE POINTS'],
+      keys: ['HE JUMPS ON THE GO AND SPINS', 'SPACE: HEAD IN THE GREEN', 'MORE SPINS: MORE POINTS'],
+      press: { Space: { type: 'press' } },
     },
     surfing: {
       touch: ['TILT: RIDE THE WAVE', 'AT THE TOP: FLICK UP', 'IN THE AIR: DRAW CIRCLES'],
@@ -264,8 +264,7 @@
 
     // What the player is doing this frame.
     function gather(dt, now) {
-      let spin = touch.spin();
-      for (const [code, dir] of Object.entries(guide.spinKeys || {})) if (keys.has(code)) spin += dir * 9 * dt;
+      const spin = touch.spin();
       let tilt = motion.tilt();
       if (guide.tilt && usedKeys) {
         const k = keyTilt();
@@ -362,15 +361,14 @@
         field.lines(lines, y, (w) => view.W - 5 - w / 2);
         return;
       }
-      const above = spec.aims || spec.id === 'diving';
       // Penalties keep the goal and the kicker in view: theirs sit between the two.
       const y = spec.id === 'penalty' ? scenes.goal().mouth + 16
-        : early ? horizon + 4 : above ? horizon + 30 : horizon - 66;
+        : early ? horizon + 4 : spec.aims ? horizon + 30 : horizon - 66;
       field.lines(lines, y);
     }
 
     // The controls leave as soon as the player gets going.
-    const busy = () => (spec.run && detector.charge > 0.2) || match.state.rate > 0.25 ||
+    const busy = () => (spec.run && detector.charge > 0.2) ||
       (match.state.phase !== undefined && !['run', 'ready', 'spin', 'play'].includes(match.state.phase));
 
     function mark() {
@@ -455,7 +453,7 @@
       else {
         if (spec.start && match.time < 0.8) {
           const { horizon } = view.layout;
-          text('GO!', view.W / 2, horizon - 32, '#5be37d' - 5 - 'center');
+          text('GO!', view.W / 2, horizon - 32, '#5be37d', 5, 'center');
         }
         if (!spec.start && match.time < HOWTO_TIME && !busy()) howTo(false);
       }

@@ -221,45 +221,48 @@
 
   // ---------- Diving ----------
 
-  const FALL = 2.1;       // seconds from the board to the water
-  const SPIN_GAIN = 1.1;  // body radians per radian drawn by the finger
-  const MAX_SPIN = 15;    // radians per second
-  const BRAKE = 6;        // how fast the spin dies once the finger stops
-  const COAST = 0.1;      // seconds without movement before it counts as stopped
+  const FLIGHT = 3.6;     // seconds from the board to the water without opening
+  const SPIN = 4.6;       // radians per second off the board
+  const SPIN_UP = 1.1;    // ...and how much faster every second
+  const OPEN_FALL = 0.8;  // seconds from opening to the water
   define({
-    id: 'diving', name: 'DIVING', kind: 'score', attempts: 3,
-    FALL,
+    id: 'diving', name: 'DIVING', kind: 'score', attempts: 3, start: true,
+    FLIGHT, OPEN_FALL,
     rival: (rng, level) => round((53 + (rng() - 0.5) * 22) * level.rivals),
-    // angle: 0 is feet down, PI is head down.
-    create: (env) => attempt(env, { angle: 0, rate: 0, finger: 0, still: 1, splash: 0, score: null }),
+    // angle: 0 is feet down, PI is head down. The diver spins faster as the fall goes on,
+    // and never quite at the same speed, so the moment cannot be learnt by heart.
+    create: (env) => attempt(env, {
+      angle: 0, base: SPIN * (0.92 + env.rng() * 0.16), turns: 0, opened: null, splash: 0, score: null,
+    }),
     // Half width of the green entry wedge, in radians.
-    zone: (s) => 0.45 * s.ease,
-    step(s, dt, input) {
+    zone: (s) => 0.55 * s.ease,
+    step(s, dt) {
       tick(s, dt);
-      if (s.phase === 'ready') {
-        if (s.total > 20) end(s, null, 'NO DIVE');
-      } else if (s.phase === 'air') {
-        // Circles on the screen spin the body, with a little inertia.
-        // Touches arrive unevenly, so the finger speed is averaged over a few frames.
-        s.still = input.spin ? 0 : s.still + dt;
-        s.finger += ((input.spin || 0) / dt - s.finger) * Math.min(1, dt * 8);
-        if (s.still < COAST) {
-          const target = clamp(s.finger * SPIN_GAIN, -MAX_SPIN, MAX_SPIN);
-          s.rate += (target - s.rate) * Math.min(1, dt * 7);
-        } else s.rate *= Math.exp(-BRAKE * dt);
-        s.angle += s.rate * dt;
-        if (s.time >= FALL) this.enter(s);
+      if (s.phase === 'ready') go(s, 'air'); // off the board on the "go"
+      if (s.phase === 'air') {
+        s.angle += (s.base + SPIN_UP * s.time) * dt;
+        s.turns = Math.floor(s.angle / (Math.PI * 2));
+        if (s.time >= FLIGHT) this.enter(s);
+      } else if (s.phase === 'open') {
+        if (s.time >= OPEN_FALL) this.enter(s);
       } else if (s.time >= 1.6) {
         if (s.score.ok) end(s, round(s.score.judges * 3 * s.score.difficulty));
-        else end(s, null, 'BAD ENTRY');
+        else end(s, null, s.opened === null ? 'NEVER OPENED' : 'BAD ENTRY');
       }
+    },
+    // The one press of the dive: the body stretches out and the spinning stops.
+    open(s) {
+      if (s.phase !== 'air') return;
+      s.opened = s.time;
+      s.buzz = 30;
+      go(s, 'open');
     },
     // Head first inside the wedge, or the dive does not count.
     enter(s) {
       const off = Math.abs(Math.atan2(Math.sin(s.angle - Math.PI), Math.cos(s.angle - Math.PI)));
       const zone = this.zone(s);
-      const ok = off <= zone;
-      const somersaults = Math.max(0, Math.round((Math.abs(s.angle) - Math.PI) / (Math.PI * 2)));
+      const ok = s.opened !== null && off <= zone;
+      const somersaults = s.turns;
       const entry = ok ? 1 - off / zone : 0;
       s.score = {
         ok, somersaults, entry,
@@ -272,14 +275,12 @@
       go(s, 'water');
     },
     act(s, a) {
-      if (s.phase === 'ready' && (a.type === 'flick' || a.type === 'jump')) go(s, 'air');
+      if (a.type === 'press') this.open(s);
     },
-    bot(s, dt) {
-      const actions = s.phase === 'ready' && s.total > 0.3 ? [{ type: 'jump' }] : [];
-      // Draws until the inertia alone will carry it to two and a half turns.
-      const spin = s.phase === 'air' && s.angle + s.rate * (COAST + 1 / BRAKE) < Math.PI * 5 ? 9 * dt : 0;
-      return { input: { spin }, actions };
-    },
+    // Opens on the third pass through the green: two somersaults.
+    bot: (s) => ({
+      input: {}, actions: s.phase === 'air' && s.angle >= Math.PI * 5 - 0.05 ? [{ type: 'press' }] : [],
+    }),
   });
 
   const api = { sweep };

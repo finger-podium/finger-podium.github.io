@@ -117,12 +117,12 @@ test('penalties: diving to the rival spot saves; the choice is final', () => {
 });
 
 // Rowing.
-function stroke(apart) {
+function stroke(apart, right = 80) {
   const m = Events.createMatch('rowing', { rng: seeded(5), starter: false });
   runFor(m, 1);
   Events.act(m, { type: 'swipe', dir: 'down', side: 'left', length: 80 });
   runFor(m, apart);
-  if (apart < 1) Events.act(m, { type: 'swipe', dir: 'down', side: 'right', length: 80 });
+  if (apart < 1) Events.act(m, { type: 'swipe', dir: 'down', side: 'right', length: right });
   runFor(m, 0.4);
   return m.state;
 }
@@ -134,31 +134,83 @@ test('rowing: both oars together push most, one oar least', () => {
   assert.strictEqual(together.streak, 1);
 });
 
-// Diving: spins at `turn` radians per second until `until` seconds into the fall.
-function dive(turn, until) {
-  const m = Events.createMatch('diving', { rng: seeded(6) });
-  Events.act(m, { type: 'flick' });
-  for (let t = 0; m.state.phase === 'air'; t += DT) {
-    Events.step(m, DT, { ...IDLE, spin: t < until ? turn * DT : 0 });
+test('rowing: the stronger oar turns the boat to the other side', () => {
+  const even = stroke(0), weakRight = stroke(0, 35);
+  assert.deepStrictEqual(even.oars, { left: 1, right: 1 });
+  assert.ok(weakRight.heading > even.heading + 0.05, `${even.heading} ${weakRight.heading}`);
+  assert.ok(weakRight.speed < even.speed);
+});
+
+// Rows with both oars every `period` seconds, without steering.
+function rows(period, seconds) {
+  const m = Events.createMatch('rowing', { rng: seeded(5), starter: false });
+  for (let t = 0, next = 0; t < seconds; t += DT) {
+    if (t >= next) { Events.act(m, { type: 'both' }); next += period; }
+    Events.step(m, DT);
+  }
+  return m.state;
+}
+
+test('rowing: rushing the strokes runs out of energy and goes slower', () => {
+  const steady = rows(0.75, 25), wild = rows(0.45, 25);
+  assert.ok(wild.energy < 0.1 && steady.energy > 0.3, `${wild.energy} ${steady.energy}`);
+  assert.ok(steady.s > wild.s, `${steady.s} ${wild.s}`);
+});
+
+test('rowing: without steering the wind takes the boat into the buoys', () => {
+  const m = Events.createMatch('rowing', { rng: seeded(5), starter: false });
+  let buoys = 0;
+  for (let t = 0; t < 20; t += DT) {
+    if (m.state.stroke > 0.75) Events.act(m, { type: 'both' });
+    const before = m.state.bump;
+    Events.step(m, DT);
+    if (m.state.bump > before) buoys++;
+    assert.ok(Math.abs(m.state.x) <= m.spec.LANE);
+  }
+  assert.ok(buoys >= 2, `${buoys}`);
+});
+
+// Diving: presses `after` seconds into the fall (null: never).
+function dive(after) {
+  const m = Events.createMatch('diving', { rng: seeded(6), starter: false });
+  Events.step(m, DT); // off the board
+  let pressed = false;
+  for (let t = 0; m.state.phase !== 'water'; t += DT) {
+    if (!pressed && after !== null && t >= after) {
+      pressed = true;
+      Events.act(m, { type: 'press' });
+    }
+    Events.step(m, DT);
   }
   return m;
 }
 
-test('diving: landing feet first is a null dive', () => {
-  const m = dive(0, 0);
+test('diving: never opening is a null dive', () => {
+  const m = dive(null);
   assert.strictEqual(m.state.score.ok, false);
-  for (let t = 0; t < 2; t += DT) Events.step(m, DT);
+  runFor(m, 2);
   assert.strictEqual(m.state.mark, null);
+  assert.strictEqual(m.state.note, 'NEVER OPENED');
 });
 
-test('diving: more somersaults inside the green are worth more', () => {
+test('diving: only the first press counts', () => {
+  const m = Events.createMatch('diving', { rng: seeded(6), starter: false });
+  runFor(m, 0.3);
+  Events.act(m, { type: 'press' });
+  const { angle } = m.state;
+  runFor(m, 0.3);
+  Events.act(m, { type: 'press' });
+  assert.strictEqual(m.state.angle, angle);
+});
+
+test('diving: more spins inside the green are worth more', () => {
   const best = {};
-  for (let until = 0.1; until < 2.1; until += 0.01) {
-    const { score } = dive(10, until).state;
+  for (let after = 0.05; after < 3.55; after += 0.01) {
+    const { score } = dive(after).state;
     if (score.ok) best[score.somersaults] = Math.max(best[score.somersaults] || 0, score.judges * score.difficulty);
   }
-  assert.ok(best[0] && best[1] && best[2], JSON.stringify(best));
-  assert.ok(best[2] > best[0]);
+  assert.ok(best[0] && best[1] && best[2] && best[3], JSON.stringify(best));
+  assert.ok(best[1] > best[0] && best[3] > best[2]);
 });
 
 // The dash and the cycling pads.

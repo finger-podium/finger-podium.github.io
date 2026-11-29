@@ -171,8 +171,8 @@ All of them are one attempt at a time; javelin throws have three and heights end
 | Event | Phone | Computer |
 |---|---|---|
 | 100 m freestyle | Swipe or circle, left and right; tilt to breathe; flick up at the wall | A / L stroke; arrows breathe; Space turns |
-| Diving | Flick up; draw circles to spin; the head must enter the water inside the green | Space; hold an arrow to spin |
-| Rowing | One finger on each oar; swipe both down together, again and again | Space both oars; A / L one oar |
+| Diving | The diver jumps on the "go" and spins; tap once while his head is in the green. Each full spin adds difficulty | Space once |
+| Rowing | One finger on each oar, swipe both down together. Longer swipe, stronger oar: steer against the wind and keep off the buoys. Strokes cost energy | Space both oars; A / L one oar to steer |
 | Canoe slalom | Tap left and right to paddle; tilt to steer through the gates | A / L paddle; arrows steer |
 | Surfing | Tilt to ride; flick up at the lip; circles spin in the air | Arrows ride; Space jumps; A / L spin |
 | Track cycling | Tap the pedals in turn; keep the cadence in the green, too fast burns the legs | A / L (or Left / Right) in turn |

@@ -110,21 +110,61 @@
 
   // ---------- Rowing ----------
 
-  const PARTNER = 0.25; // seconds a hand waits for the other one
-  const CATCH = 0.45;   // seconds the blades need to be ready for a full stroke
+  // Each oar pushes as much as its swipe is long: pulling harder on one side turns the
+  // boat to the other, which is how it is held in its lane against the wind. Strokes cost
+  // energy that comes back slowly, so it pays to save it for the finish.
+  const PARTNER = 0.25;     // seconds a hand waits for the other one
+  const CATCH = 0.45;       // seconds the blades need to be ready for a full stroke
+  const TURN = 0.2;         // radians a stroke turns for a whole oar of difference
+  const EVEN_OARS = 0.08;   // difference between the oars that does not turn the boat
+  const KEEL = 0.5;         // how fast the boat straightens by itself, per second
+  const WIND_TURN = 0.065;  // radians per second a full wind turns the boat
+  const WIND_PUSH = 0.18;   // m/s a full wind carries it sideways
+  const LANE = 1.35;        // metres the boat may leave the middle before a buoy
+  const COST = 0.07;        // energy of one stroke at full strength
+  const REST = 0.07;        // energy recovered per second
+  const TIRED = 0.3;        // energy under which the strokes lose strength...
+  const SPENT = 0.1;        // ...down to this share of it with nothing left
+
+  // A gust: how hard (-1..1, positive pushes to the right) and for how long.
+  function gust(s) {
+    const side = s.windTo > 0 ? -1 : s.windTo < 0 ? 1 : s.rng() < 0.5 ? -1 : 1;
+    s.windTo = (s.rng() < 0.8 ? side : -side) * (0.5 + s.rng() * 0.5);
+    s.change = 4 + s.rng() * 4;
+    s.since = 0; // seconds this gust has been blowing
+  }
+
   define({
-    id: 'rowing', name: 'ROWING', kind: 'time', start: true, distance: 200,
-    rival: times(39.4, 3),
-    create: (env) => racer(env, { clock: 0, hands: {}, stroke: 9, streak: 0 }),
-    // One stroke. sync: 0..1, how together the hands came; power: 0..1, their length.
-    pull(s, sync, power, both) {
+    id: 'rowing', name: 'ROWING', kind: 'time', start: true, distance: 200, LANE, TIRED,
+    rival: times(40.4, 2.4),
+    create: (env) => {
+      const s = racer(env, {
+        clock: 0, hands: {}, stroke: 9, streak: 0, energy: 1, x: 0, heading: 0,
+        wind: 0, windTo: 0, change: 0, since: 0, bump: 0, oars: { left: 0, right: 0 },
+      });
+      gust(s);
+      return s;
+    },
+    // One stroke. sync: 0..1, how together the hands came; left and right: 0..1, how
+    // strong each oar pulled (0: it did not).
+    pull(s, sync, left, right) {
+      const both = left > 0 && right > 0;
+      const power = both ? (left + right) / 2 : left + right;
       const ready = clamp(s.stroke / CATCH, 0.3, 1);
+      const strength = s.energy >= TIRED ? 1 : SPENT + (1 - SPENT) * (s.energy / TIRED) ** 2;
       s.stroke = 0;
+      s.oars = { left, right };
+      s.energy = clamp(s.energy - COST * power * (both ? 1 : 0.5));
       const even = both && sync > 0.7;
       s.streak = even ? s.streak + 1 : 0;
-      const gain = 1.2 * power * ready * (both ? 0.55 + 0.45 * sync : 0.4);
-      s.speed = Math.min(7.2, s.speed + gain + Math.min(0.25, s.streak * 0.03));
-      say(s, !both ? 'ONE OAR ONLY' : even ? 'IN SYNC!' : 'UNEVEN', even);
+      const gain = 1.2 * power * ready * strength * (both ? 0.55 + 0.45 * sync : 0.4);
+      s.speed = Math.min(7.2, s.speed + gain + Math.min(0.25, s.streak * 0.03) * power);
+      // The stronger oar on the left turns the boat to the right.
+      const apart = left - right;
+      const turn = Math.sign(apart) * Math.max(0, Math.abs(apart) - EVEN_OARS);
+      s.heading = clamp(s.heading + turn * TURN, -0.5, 0.5);
+      if (strength < 0.7) say(s, 'TIRED!', false);
+      else if (both) say(s, even ? 'IN SYNC!' : 'OUT OF SYNC', even);
       if (even) s.buzz = 25;
     },
     step(s, dt) {
@@ -134,22 +174,52 @@
       if (left && right) {
         const apart = Math.abs(left.at - right.at);
         const sync = clamp(1 - Math.max(0, apart - 0.07) / (0.2 * s.ease));
-        this.pull(s, sync, (left.power + right.power) / 2, true);
+        this.pull(s, sync, left.power, right.power);
         s.hands = {};
       } else if ((left || right) && s.clock - (left || right).at > PARTNER) {
-        this.pull(s, 0, (left || right).power, false);
+        this.pull(s, 0, left ? left.power : 0, right ? right.power : 0);
         s.hands = {};
       }
+      s.energy = clamp(s.energy + REST * dt);
       s.speed = Math.max(0, s.speed - (0.25 + s.speed * s.speed * 0.045) * dt);
+      // The wind turns the boat and carries it; the keel brings it back straight.
+      s.since += dt;
+      if ((s.change -= dt) <= 0) gust(s);
+      s.wind += (s.windTo - s.wind) * Math.min(1, dt * 1.5);
+      const blow = s.wind / s.ease;
+      const moving = Math.min(1, s.speed / 2);
+      s.heading += (blow * WIND_TURN - s.heading * KEEL) * dt * moving;
+      s.x += (s.speed * Math.sin(s.heading) + blow * WIND_PUSH * moving) * dt;
+      s.bump = Math.max(0, s.bump - dt);
+      if (Math.abs(s.x) > LANE) { // into the buoys
+        const side = Math.sign(s.x);
+        s.x = side * LANE;
+        if (!s.bump) {
+          s.speed *= 0.6;
+          s.streak = 0;
+          s.bump = 1;
+          s.buzz = 120;
+          say(s, 'BUOY!', false);
+        }
+        s.heading = -side * 0.06;
+      }
       advance(s, dt, 200);
     },
     act(s, a) {
       if (a.type === 'swipe' && a.dir === 'down') {
-        s.hands[a.side] = { at: s.clock, power: clamp((a.length || 70) / 70, 0.4, 1) };
+        s.hands[a.side] = { at: s.clock, power: clamp(((a.length || 80) - 10) / 70, 0.25, 1) };
       } else if (a.type === 'stroke' && a.key) s.hands[a.side] = { at: s.clock, power: 1 };
-      else if (a.type === 'both') { s.hands = {}; this.pull(s, 1, 1, true); }
+      else if (a.type === 'both') { s.hands = {}; this.pull(s, 1, 1, 1); }
+      else if (a.type === 'oars') { s.hands = {}; this.pull(s, 1, a.left, a.right); }
     },
-    bot: (s) => ({ input: {}, actions: s.stroke > 0.55 ? [{ type: 'both' }] : [] }),
+    // Rows steadily, saves for the sprint and steers with the oars.
+    bot(s) {
+      if (s.stroke <= (s.s > 100 ? 0.55 : 0.75)) return { input: {}, actions: [] };
+      const want = -s.x * 0.12 - s.wind * 0.1;
+      const steer = clamp((want - s.heading) * 4, -0.5, 0.5);
+      const left = 1 + Math.min(0, steer), right = 1 - Math.max(0, steer);
+      return { input: {}, actions: [{ type: 'oars', left, right }] };
+    },
   });
 
   // ---------- Track cycling ----------
