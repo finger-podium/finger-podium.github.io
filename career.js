@@ -14,7 +14,9 @@
   const MAX = 100;
   const START = 50;        // every bar of a new athlete
   const MIN = 50;          // both bars of an event need this much to enter it
-  const COOLDOWN = 60 * 60 * 1000; // ms of rest after a training session
+  const MINUTE = 60 * 1000;
+  const FIRST_REST = 5 * MINUTE;  // rest after a session with no medals
+  const MAX_REST = 60 * MINUTE;   // and with a medal in every event
   const VERSION = 2;       // of the saved data
   // What a competition takes from the main and second bar. Harder levels cost less: the
   // athlete risks more, as the medal is further away.
@@ -80,14 +82,28 @@
       if (data.medals && MEDALS.includes(data.medals[id])) medals[id] = data.medals[id];
     }
     const trainedAt = Number.isFinite(data.trainedAt) ? data.trainedAt : 0;
-    return { version: VERSION, stats, medals, trainedAt };
+    const career = { version: VERSION, stats, medals, trainedAt };
+    if (Number.isFinite(data.rest)) career.rest = Math.max(FIRST_REST, Math.min(MAX_REST, data.rest));
+    return career;
   }
+
+  // How long a session started now rests the athlete, in ms: whole minutes that grow
+  // with every event that has a medal.
+  function restTime(career) {
+    const share = Object.keys(career.medals).length / total;
+    return FIRST_REST + Math.round((share * (MAX_REST - FIRST_REST)) / MINUTE) * MINUTE;
+  }
+
+  // The length of the rest in course. It is set when training, so that winning a medal
+  // meanwhile does not extend it.
+  const resting = (career) => career.rest || restTime(career);
 
   // ms left before the next session; 0 when the athlete is ready. Never longer than
   // one rest, even if the clock of the device went back.
   function wait(career, now = Date.now()) {
     if (!career.trainedAt) return 0;
-    return Math.max(0, Math.min(COOLDOWN, career.trainedAt + COOLDOWN - now));
+    const rest = resting(career);
+    return Math.max(0, Math.min(rest, career.trainedAt + rest - now));
   }
 
   // Does an action. Returns {stat: change} with what actually moved, or null while
@@ -107,7 +123,10 @@
       career.stats[stat] = clamp(before + amount);
       if (career.stats[stat] !== before) changes[stat] = career.stats[stat] - before;
     }
-    if (Object.keys(changes).length) career.trainedAt = now;
+    if (Object.keys(changes).length) {
+      career.trainedAt = now;
+      career.rest = restTime(career);
+    }
     return changes;
   }
 
@@ -169,8 +188,8 @@
   }
 
   const api = {
-    STATS, MAX, START, MIN, COOLDOWN, WEAR, EVENTS, ACTIONS, total,
-    create, wait, train, needs, missing, wear, form, edge, award, count, champion, forPlace, forDuel,
+    STATS, MAX, START, MIN, FIRST_REST, MAX_REST, WEAR, EVENTS, ACTIONS, total,
+    create, restTime, resting, wait, train, needs, missing, wear, form, edge, award, count, champion, forPlace, forDuel,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Career = api;

@@ -17,7 +17,7 @@ test('every bar can be filled with free training', () => {
   let now = 1;
   for (let i = 0; i < 40; i++) {
     for (const action of Career.ACTIONS.filter((a) => !a.risky)) {
-      Career.train(career, action.id, Math.random, now += Career.COOLDOWN);
+      Career.train(career, action.id, Math.random, now += Career.MAX_REST);
     }
   }
   assert.ok(Object.values(career.stats).every((v) => v === Career.MAX));
@@ -29,7 +29,7 @@ test('doping fills one bar at random and lowers the others', () => {
   assert.strictEqual(career.stats.reflexes, 100);
   assert.strictEqual(career.stats.speed, Career.START - 5);
   assert.strictEqual(changes.reflexes, 100 - Career.START);
-  for (let i = 1; i <= 5; i++) Career.train(career, 'doping', () => 0.99, Date.now() + i * Career.COOLDOWN);
+  for (let i = 1; i <= 5; i++) Career.train(career, 'doping', () => 0.99, Date.now() + i * Career.MAX_REST);
   assert.strictEqual(career.stats.speed, Career.START - 30);
 });
 
@@ -129,21 +129,50 @@ test('training changes how strong the rivals of every event are', () => {
   assert.ok(dash({ edge }) < dash({}));
 });
 
-test('one session, then an hour of rest', () => {
+test('one session, then a rest', () => {
   const career = Career.create();
   assert.strictEqual(Career.wait(career, 1000), 0);
   assert.ok(Career.train(career, 'weights', Math.random, 1000));
   assert.strictEqual(Career.train(career, 'rope', Math.random, 2000), null);
-  assert.strictEqual(Career.wait(career, 1000 + Career.COOLDOWN - 1), 1);
-  assert.ok(Career.train(career, 'rope', Math.random, 1000 + Career.COOLDOWN));
+  assert.strictEqual(Career.wait(career, 1000 + Career.FIRST_REST - 1), 1);
+  assert.ok(Career.train(career, 'rope', Math.random, 1000 + Career.FIRST_REST));
 });
 
-test('the rest survives a reload and never exceeds an hour', () => {
+test('the rest grows with the medals, from 5 minutes to an hour', () => {
+  const career = Career.create();
+  const events = Object.keys(Career.EVENTS);
+  const times = [Career.restTime(career)];
+  for (const id of events) {
+    Career.award(career, id, 'bronze');
+    times.push(Career.restTime(career));
+  }
+  assert.strictEqual(times[0], 5 * 60000);
+  assert.strictEqual(times[events.length], 60 * 60000);
+  for (let i = 1; i < times.length; i++) assert.ok(times[i] > times[i - 1] && times[i] % 60000 === 0);
+  Career.award(career, events[0], 'gold'); // a better medal in the same event adds nothing
+  assert.strictEqual(Career.restTime(career), times[events.length]);
+});
+
+test('a medal won while resting does not extend that rest', () => {
+  const career = Career.create();
+  Career.train(career, 'weights', Math.random, 1000);
+  Career.award(career, 'archery', 'gold');
+  assert.strictEqual(Career.wait(career, 1000), Career.FIRST_REST);
+  Career.train(career, 'rope', Math.random, 1000 + Career.FIRST_REST);
+  assert.strictEqual(Career.wait(career, 1000 + Career.FIRST_REST), Career.restTime(career));
+});
+
+test('the rest survives a reload and never exceeds its length', () => {
   const career = Career.create();
   Career.train(career, 'weights', Math.random, 5e9);
   const back = Career.create(JSON.parse(JSON.stringify(career)));
-  assert.strictEqual(Career.wait(back, 5e9 + 1000), Career.COOLDOWN - 1000);
-  assert.strictEqual(Career.wait(back, 0), Career.COOLDOWN);
+  assert.strictEqual(Career.wait(back, 5e9 + 1000), Career.FIRST_REST - 1000);
+  assert.strictEqual(Career.wait(back, 0), Career.FIRST_REST);
+});
+
+test('a rest saved without its length follows the medals', () => {
+  const old = Career.create({ version: 2, trainedAt: 5e9 });
+  assert.strictEqual(Career.wait(old, 5e9), Career.FIRST_REST);
 });
 
 test('a session that changes nothing needs no rest', () => {

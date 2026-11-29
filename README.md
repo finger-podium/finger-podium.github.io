@@ -225,8 +225,11 @@ player's own marks. Tables live in `career.js`.
 
 Training is free: run, jump rope, lift weights, box jumps, target shooting, yoga, juggling, eat
 and rest. **Doping** fills one random bar and takes 5 points from every other. After any session
-the athlete rests for **1 hour**: a see-through window with a countdown covers the buttons. A
-session that changes nothing (the bar is already full) needs no rest.
+the athlete rests, and a see-through window with a countdown covers the buttons. The rest starts
+at **5 minutes** and grows by about 2 minutes with every event that has a medal (any colour), up
+to **1 hour** with all 24: `5 + 55 × medals / 24`, in whole minutes. Its length is set when
+training, so a medal won meanwhile does not extend it. A session that changes nothing (the bar is
+already full) needs no rest.
 
 Bars, medals and the time of the last session are stored in the browser (`localStorage`):
 clearing it also loses the progress. The rest relies on the clock of the device.

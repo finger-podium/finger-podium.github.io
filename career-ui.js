@@ -47,8 +47,11 @@
       };
     }
     const link = box(10, H - bottom - 26, W - 20, 21);
-    const actions = link.y - 5 * 23 - 4;
-    const step = 10;
+    // Short screens pack the buttons and bars, to leave room for the athlete.
+    const short = link.y - top < 275;
+    const pitch = short ? 23 : 27;
+    const actions = link.y - 5 * pitch - 4;
+    const step = short ? 8 : 10;
     const bars = { x: 8, y: actions - 7 * step - 6, w: W - 16, step };
     const first = top + 27;
     const row = Math.floor((link.y - first - 4) / 7);
@@ -56,7 +59,7 @@
       back, title,
       stage: box(4, first, W - 8, bars.y - first - 4),
       bars,
-      action: (i) => box(4 + (i % 2) * 98, actions + Math.floor(i / 2) * 23, 94, 20),
+      action: (i) => box(4 + (i % 2) * 98, actions + Math.floor(i / 2) * pitch, 94, short ? 21 : 24),
       other: link,
       stat: (i) => box(4, first + i * row, W - 8, row - 3),
       link,
@@ -218,10 +221,13 @@
         const c = b.action(i);
         if (!touch && !wait && i === focus) rect(c.x - 1, c.y - 1, c.w + 2, c.h + 2, '#ffffff');
         rect(c.x, c.y, c.w, c.h, a.risky ? '#5a2b6e' : '#2b4a78');
-        const gives = a.risky ? 'ONE FULL - REST DOWN'
-          : Object.keys(a.gain).map((id) => id.slice(0, 3).toUpperCase()).join(' ');
-        text(a.name, c.x + c.w / 2, c.y + c.h / 2 - 7, '#fff', 1, 'center');
-        text(gives, c.x + c.w / 2, c.y + c.h / 2 + 2, a.risky ? '#f9d56e' : '#74acdf', 1, 'center');
+        // The name and, below it, what it does to the bars: two to a line.
+        const gains = a.risky ? [] : Object.keys(a.gain).map((id) => `+ ${STATS.find((s) => s.id === id).name}`);
+        const lines = a.risky ? ['+ ONE BAR FULL', `- ${-a.others} THE OTHERS`]
+          : [gains.slice(0, 2).join('  '), ...gains.slice(2)];
+        const top = c.y + Math.round((c.h - 7 - lines.length * 7) / 2) + 1;
+        text(a.name, c.x + c.w / 2, top, '#fff', 1, 'center');
+        lines.forEach((line, n) => text(line, c.x + c.w / 2, top + 8 + n * 7, a.risky ? '#f9d56e' : '#74acdf', 1, 'center'));
       });
       if (wait) resting(wait);
       button(b.other, 'SEE MY ATHLETE', '#f9d56e');
@@ -240,7 +246,8 @@
       }
       const cx = area.x + area.w / 2, cy = Math.round(area.y + area.h / 2);
       text('RESTING', cx, cy - 36, '#f9d56e', 2, 'center');
-      text('YOU HAVE TO WAIT 1 HOUR', cx, cy - 18, '#fff', 1, 'center');
+      const minutes = Math.round(Career.resting(store.career) / 60000);
+      text(`YOU HAVE TO WAIT ${minutes === 60 ? '1 HOUR' : `${minutes} MINUTES`}`, cx, cy - 18, '#fff', 1, 'center');
       text('TO TRAIN AGAIN', cx, cy - 10, '#fff', 1, 'center');
       text(clock(left), cx, cy + 4, '#5be37d', 4, 'center');
     }
