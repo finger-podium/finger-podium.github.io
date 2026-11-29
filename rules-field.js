@@ -34,15 +34,16 @@
   // ---------- Javelin ----------
 
   const LINE = 32, ARM_ZONE = 18, BEST_THROW = 36, ARM_HOLD = 0.18;
+  const LOW = 10;        // degrees the angle starts from while the finger is held
+  const THROW_RISE = 30; // degrees per second
   define({
     id: 'javelin', name: 'JAVELIN', kind: 'distance', attempts: 3, run: true,
     LINE, ARM_ZONE, BEST_THROW,
     rival: marks(63, 11),
-    create: (env) => attempt(env, { phase: 'run', s: 0, speed: 0, cycle: 0, angle: 20, armed: 0, flight: null }),
+    create: (env) => attempt(env, { phase: 'run', s: 0, speed: 0, cycle: 0, angle: LOW, flight: null }),
     arm(s) {
       if (s.phase !== 'run' || s.s < LINE - ARM_ZONE) return;
       go(s, 'armed');
-      say(s, 'ARM BACK');
     },
     release(s) {
       if (s.phase !== 'armed') return;
@@ -61,8 +62,7 @@
           s.speed = Math.max(2, s.speed - 0.9 * dt); // crossover steps
           s.s += s.speed * dt;
           s.cycle += s.speed * dt * 0.34;
-          s.angle = input.tiltY !== null ? clamp(20 + input.tiltY * 0.9, 5, 60)
-            : sweep(s.time, 15, 55, 1.8 * s.ease);
+          s.angle = Math.min(60, s.angle + (THROW_RISE / s.ease) * dt);
         }
         if (s.s > LINE) end(s, null, 'FOUL');
         else if (s.total > 40) end(s, null, 'NO THROW');
@@ -72,73 +72,81 @@
     },
     act(s, a) {
       if (a.type === 'arm') this.arm(s);
-      if (a.type === 'release' || a.type === 'throw') this.release(s);
+      if (a.type === 'release') this.release(s);
     },
     bot(s) {
       const actions = [];
       if (s.phase === 'run' && s.s > LINE - 12) actions.push({ type: 'arm' });
-      if (s.phase === 'armed' && s.s > LINE - 3) actions.push({ type: 'throw' });
-      return { input: { charge: 0.85, tiltY: 18, held: 0 }, actions };
+      if (s.phase === 'armed' && (s.angle >= BEST_THROW - 1 || s.s > LINE - 1)) actions.push({ type: 'release' });
+      return { input: { charge: 0.85 }, actions };
     },
   });
 
   // ---------- High jump ----------
 
-  const JUMP_AT = 18; // m of the take-off spot
+  const JUMP_AT = 18;     // m of the take-off spot
+  const JUMP_ZONE = 10;   // m before it where a held finger counts
+  const BEST_JUMP = 45;   // degrees
+  const JUMP_RISE = 45;   // degrees per second
   define({
-    id: 'highJump', name: 'HIGH JUMP', kind: 'height', run: true, JUMP_AT,
+    id: 'highJump', name: 'HIGH JUMP', kind: 'height', run: true, JUMP_AT, JUMP_ZONE, BEST_JUMP,
     bars: [1.9, 2.0, 2.1, 2.18, 2.24, 2.28, 2.32, 2.36, 2.4, 2.45],
     rival: (rng, level) => {
       const bars = [2.1, 2.18, 2.24, 2.28, 2.32, 2.36];
       return bars[clamp(Math.floor((rng() * 5 + 0.5) * level.rivals), 0, 5)];
     },
-    // Where the curve asks the phone to lean, -1..1.
-    curve: (m) => (m < 8 ? 0 : clamp((m - 8) / 6)),
     create: (env) => attempt(env, {
-      phase: 'run', s: 0, speed: 0, cycle: 0, bar: env.bar, lean: 0, held: 0, samples: 0,
-      jump: null, arch: 0, y: 0,
+      phase: 'run', s: 0, speed: 0, cycle: 0, bar: env.bar, angle: LOW, jump: null,
     }),
+    arm(s) {
+      if (s.phase !== 'run' || s.s < JUMP_AT - JUMP_ZONE) return;
+      go(s, 'armed');
+    },
+    release(s) {
+      if (s.phase !== 'armed') return;
+      const angle = near(s.angle, BEST_JUMP, 30 * s.ease);
+      const timing = near(s.s, JUMP_AT - 0.6, 3.4 * s.ease);
+      s.jump = { peak: 1.35 + Math.min(1, s.speed / 8.2) * 0.5 + 0.45 * angle + 0.35 * timing, angle, timing };
+      go(s, 'air');
+      const good = angle > 0.6 && timing > 0.6;
+      say(s, good ? 'GREAT TAKE-OFF!' : timing <= 0.6 ? (s.s < JUMP_AT - 0.6 ? 'TOO EARLY' : 'TOO LATE')
+        : s.angle < BEST_JUMP ? 'TOO FLAT' : 'TOO STEEP', good);
+    },
     step(s, dt, input) {
       tick(s, dt);
-      if (s.phase === 'run') {
-        runUp(s, dt, input);
-        s.lean = input.tiltX === null ? this.curve(s.s) * 0.7 : clamp(input.tiltX / 22, -1, 1);
-        if (s.s > 8) {
-          s.samples += s.speed * dt;
-          s.held += near(s.lean, this.curve(s.s) * 0.8, 0.7) * s.speed * dt;
+      if (s.phase === 'run' || s.phase === 'armed') {
+        if (s.phase === 'run') {
+          runUp(s, dt, input);
+          if (input.held > ARM_HOLD) this.arm(s);
+        } else {
+          s.speed = Math.max(2, s.speed - 0.5 * dt);
+          s.s += s.speed * dt;
+          s.cycle += s.speed * dt * 0.34;
+          s.angle = Math.min(80, s.angle + (JUMP_RISE / s.ease) * dt);
         }
-        if (s.s > JUMP_AT + 2) end(s, null, 'RAN PAST');
+        if (s.s > JUMP_AT + 0.6) end(s, null, 'RAN PAST');
         else if (s.total > 40) end(s, null, 'NO JUMP');
       } else if (s.phase === 'air') {
         const p = s.time / 1.5;
-        // Arch the back as the body reaches the bar.
-        const arching = input.tiltY !== null ? input.tiltY > 12 : s.pressed;
-        if (arching && !s.arch && p > 0.15) {
-          s.arch = Math.max(0.05, near(p, 0.45, 0.28 * s.ease));
-          say(s, s.arch > 0.6 ? 'GREAT ARCH!' : 'OK', s.arch > 0.6);
-        }
-        s.y = s.jump.peak * Math.sin(Math.PI * clamp(p));
         if (p >= 0.5 && !s.judged) {
           s.judged = true;
-          s.clear = s.jump.peak + 0.16 * s.arch;
+          s.clear = s.jump.peak;
           if (s.clear < s.bar) { s.buzz = 200; say(s, 'BAR DOWN', false); }
         }
         if (p >= 1.15) end(s, s.clear >= s.bar ? s.bar : null, s.clear >= s.bar ? null : 'NO');
       }
     },
     act(s, a) {
-      if (s.phase === 'run' && (a.type === 'flick' || a.type === 'jump') && s.s > JUMP_AT - 5) {
-        const curve = s.samples ? s.held / s.samples : 0;
-        const timing = near(s.s, JUMP_AT - 0.6, 3.4 * s.ease);
-        s.jump = { peak: 1.35 + Math.min(1, s.speed / 8.2) * 0.5 + 0.32 * curve + 0.3 * timing, curve, timing };
-        go(s, 'air');
-      } else if (s.phase === 'air' && (a.type === 'press' || a.type === 'arch')) s.pressed = true;
+      if (a.type === 'arm') this.arm(s);
+      if (a.type === 'release') this.release(s);
     },
     bot(s) {
       const actions = [];
-      if (s.phase === 'run' && s.s > JUMP_AT - 0.8) actions.push({ type: 'jump' });
-      if (s.phase === 'air' && s.time > 0.65) actions.push({ type: 'arch' });
-      return { input: { charge: 0.85, tiltX: this.curve(s.s || 0) * 0.8 * 22 }, actions };
+      if (s.phase === 'run' && s.s > JUMP_AT - 7) actions.push({ type: 'arm' });
+      if (s.phase === 'armed' && (s.s > JUMP_AT - 0.7 || (s.angle >= BEST_JUMP && s.s > JUMP_AT - 2))) {
+        actions.push({ type: 'release' });
+      }
+      return { input: { charge: 0.85 }, actions };
     },
   });
 

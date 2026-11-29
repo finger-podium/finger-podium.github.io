@@ -161,9 +161,9 @@ All of them are one attempt at a time; javelin throws have three and heights end
 
 | Event | Phone | Computer |
 |---|---|---|
-| 100 m dash | Alternate thumbs down; flick up at the line to dip | Alternate Left / Right; Space dips |
-| Javelin | Swipe down to run; hold a finger still to draw the arm back; tilt for the angle; lift to throw | Arrows run; hold and release Space; Up / Down for the angle |
-| High jump | Run; tilt along the curve; flick up; tilt back or tap to arch | A / D run; arrows for the curve; Space jumps, then arches |
+| 100 m dash | Tap the left and right buttons in turn: the faster, the better | A / L (or Left / Right) in turn |
+| Javelin | Swipe down to run; hold a finger and the angle rises; lift it before the line | Arrows run; hold Space and release |
+| High jump | Swipe down to run; near the bar hold a finger and the angle rises; lift it to jump | Arrows run; hold Space and release |
 | Pole vault | Run; hold a finger to plant; lift it in the green; tilt or tap to clear | Arrows run; hold and release Space; Space again |
 
 ## Water, wheels and walls
@@ -175,7 +175,7 @@ All of them are one attempt at a time; javelin throws have three and heights end
 | Rowing | One finger on each oar; swipe both down together, again and again | Space both oars; A / L one oar |
 | Canoe slalom | Tap left and right to paddle; tilt to steer through the gates | A / L paddle; arrows steer |
 | Surfing | Tilt to ride; flick up at the lip; circles spin in the air | Arrows ride; Space jumps; A / L spin |
-| Track cycling | Draw circles to pedal; tilt to change lane; ride in a slipstream to rest | A / L pedal; arrows steer |
+| Track cycling | Tap the pedals in turn; keep the cadence in the green, too fast burns the legs | A / L (or Left / Right) in turn |
 
 ## Skill and duels
 

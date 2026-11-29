@@ -160,3 +160,68 @@ test('diving: more somersaults inside the green are worth more', () => {
   assert.ok(best[0] && best[1] && best[2], JSON.stringify(best));
   assert.ok(best[2] > best[0]);
 });
+
+// The dash and the cycling pads.
+const started = (id) => {
+  const m = Events.createMatch(id, { rng: seeded(7), starter: false });
+  return m;
+};
+// Taps `rate` times a second for `seconds`; `sides` is the order of the buttons.
+function taps(m, rate, seconds, sides = ['left', 'right']) {
+  let n = 0;
+  for (let t = 0; t < seconds; t += DT) {
+    if (t * rate >= n) Events.act(m, { type: 'press', side: sides[n++ % sides.length] });
+    Events.step(m, DT);
+  }
+  return m.state;
+}
+
+test('100 m: faster tapping runs faster; one button alone does not', () => {
+  const slow = taps(started('sprint100'), 5, 4), fast = taps(started('sprint100'), 10, 4);
+  assert.ok(fast.speed > slow.speed + 1, `${slow.speed} ${fast.speed}`);
+  const one = taps(started('sprint100'), 10, 4, ['left']);
+  assert.strictEqual(one.strides, 1);
+  assert.ok(one.s < slow.s / 4);
+});
+
+test('cycling: a steady cadence keeps the legs, spinning too fast burns them', () => {
+  const steady = taps(started('cycling'), 6, 20), wild = taps(started('cycling'), 12, 20);
+  assert.ok(steady.legs > 0.5, `${steady.legs}`);
+  assert.ok(wild.legs < steady.legs - 0.3, `${wild.legs} ${steady.legs}`);
+});
+
+// Run-ups: holds from `at` metres and releases after `hold` seconds.
+function runUp(id, at, hold) {
+  const m = started(id);
+  const input = { ...IDLE, charge: 0.85 };
+  while (m.state.phase === 'run' && m.state.s < at) Events.step(m, DT, input);
+  Events.act(m, { type: 'arm' });
+  for (let t = 0; t < hold && !m.state.done; t += DT) Events.step(m, DT, input);
+  Events.act(m, { type: 'release' });
+  return m;
+}
+
+test('javelin: the angle rises while held and crossing the line is a foul', () => {
+  const short = runUp('javelin', 20, 0.2).state, long = runUp('javelin', 20, 0.8).state;
+  assert.ok(long.flight.angle > short.flight.angle + 10);
+  const late = runUp('javelin', 28, 2).state;
+  assert.strictEqual(late.note, 'FOUL');
+});
+
+test('javelin: a finger held too early does nothing', () => {
+  const m = started('javelin');
+  Events.act(m, { type: 'arm' });
+  assert.strictEqual(m.state.phase, 'run');
+});
+
+test('high jump: angle and distance to the bar decide the height', () => {
+  const { JUMP_AT } = Events.specs.highJump;
+  const peaks = [];
+  for (let hold = 0.1; hold < 1.2; hold += 0.1) {
+    const { jump } = runUp('highJump', JUMP_AT - 7, hold).state;
+    if (jump) peaks.push(jump.peak);
+  }
+  assert.ok(Math.max(...peaks) > 2.3, `${peaks}`);
+  assert.ok(Math.max(...peaks) - Math.min(...peaks) > 0.25, `${peaks}`);
+  assert.strictEqual(runUp('highJump', JUMP_AT - 7, 3).state.note, 'RAN PAST');
+});

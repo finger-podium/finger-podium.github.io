@@ -19,9 +19,9 @@
 
   const GUIDES = {
     sprint100: {
-      touch: ['ALTERNATE YOUR THUMBS DOWN', 'AT THE LINE: FLICK UP TO DIP'],
-      keys: ['ARROWS ALTERNATE: RUN', 'SPACE: DIP'], runKeys: arrows,
-      press: { Space: { type: 'flick' } },
+      touch: ['TAP LEFT AND RIGHT IN TURN', 'THE FASTER THE BETTER'],
+      keys: ['A AND L IN TURN: RUN', 'THE FASTER THE BETTER'],
+      press: { KeyA: tap('left'), KeyL: tap('right'), ArrowLeft: tap('left'), ArrowRight: tap('right') },
     },
     swimming: {
       touch: ['SWIPE OR CIRCLE: LEFT - RIGHT', 'TILT SIDEWAYS: BREATHE', 'AT THE WALL: FLICK UP'],
@@ -34,9 +34,9 @@
       press: { Space: { type: 'both' }, KeyA: { ...stroke('left'), key: true }, KeyL: { ...stroke('right'), key: true } },
     },
     cycling: {
-      touch: ['DRAW CIRCLES: PEDAL', 'TILT: CHANGE LANE', 'STAY BEHIND A RIVAL TO REST'],
-      keys: ['A AND L ALTERNATE: PEDAL', 'ARROWS: CHANGE LANE'], tilt: true,
-      press: { KeyA: { type: 'pedal', side: 'left' }, KeyL: { type: 'pedal', side: 'right' } },
+      touch: ['TAP LEFT AND RIGHT: PEDAL', 'KEEP THE CADENCE IN THE GREEN'],
+      keys: ['A AND L IN TURN: PEDAL', 'KEEP THE CADENCE IN THE GREEN'],
+      press: { KeyA: tap('left'), KeyL: tap('right'), ArrowLeft: tap('left'), ArrowRight: tap('right') },
     },
     climbing: {
       touch: ['TAP THE SIDE OF THE LIT HOLD', 'RED HOLDS: BOTH SIDES AT ONCE'],
@@ -49,16 +49,14 @@
       press: { KeyA: stroke('left'), KeyL: stroke('right') },
     },
     javelin: {
-      touch: ['SWIPE DOWN: RUN', 'HOLD A FINGER STILL: ARM BACK', 'TILT: ANGLE - LIFT: THROW'],
-      keys: ['ARROWS ALTERNATE: RUN', 'HOLD SPACE - RELEASE TO THROW', 'UP AND DOWN: ANGLE'],
-      runKeys: arrows, tilt: true,
-      press: { Space: { type: 'arm' } }, release: { Space: { type: 'release' } },
+      touch: ['SWIPE DOWN: RUN', 'HOLD A FINGER: THE ANGLE RISES', 'RELEASE BEFORE THE LINE'],
+      keys: ['ARROWS ALTERNATE: RUN', 'HOLD SPACE: THE ANGLE RISES', 'RELEASE BEFORE THE LINE'],
+      runKeys: arrows, press: { Space: { type: 'arm' } }, release: { Space: { type: 'release' } },
     },
     highJump: {
-      touch: ['SWIPE DOWN: RUN', 'TILT: FOLLOW THE CURVE', 'FLICK UP: JUMP - THEN TILT BACK'],
-      keys: ['A AND D ALTERNATE: RUN', 'ARROWS: CURVE', 'SPACE: JUMP - THEN ARCH'],
-      runKeys: ['KeyA', 'KeyD'], tilt: true,
-      press: { Space: (s) => ({ type: s.phase === 'run' ? 'jump' : 'arch' }) },
+      touch: ['SWIPE DOWN: RUN', 'HOLD A FINGER: THE ANGLE RISES', 'RELEASE NEAR THE BAR'],
+      keys: ['ARROWS ALTERNATE: RUN', 'HOLD SPACE: THE ANGLE RISES', 'RELEASE NEAR THE BAR'],
+      runKeys: arrows, press: { Space: { type: 'arm' } }, release: { Space: { type: 'release' } },
     },
     poleVault: {
       touch: ['SWIPE DOWN: RUN', 'AT THE BOX: HOLD A FINGER', 'LIFT IT - THEN TILT OR TAP'],

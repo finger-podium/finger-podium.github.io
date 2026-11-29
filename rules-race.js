@@ -39,23 +39,27 @@
 
   // ---------- 100 m ----------
 
+  // Two buttons in turn: every change of side is a stride, and the faster they come the
+  // faster the athlete. A stride adds less the closer the speed is to the limit.
+  const VMAX = 16.4, STRIDE = 3, AIR_DRAG = 0.9;
   define({
     id: 'sprint100', name: '100M DASH', kind: 'time', start: true, distance: 100,
-    run: true, // the power bar sets the speed
     rival: times(11.1, 1),
-    create: (env) => racer(env, { bonus: 0, dipped: false }),
-    step(s, dt, input) {
-      const target = input.charge * 12.3;
-      s.speed += (target - s.speed) * Math.min(1, (target > s.speed ? 3 : 1.6) * dt);
+    create: (env) => racer(env, { last: null, strides: 0 }),
+    step(s, dt) {
+      s.speed = Math.max(0, s.speed - s.speed * AIR_DRAG * dt);
       advance(s, dt, 100);
     },
     act(s, a) {
-      if (a.type !== 'flick' || s.dipped || s.s < 88) return;
-      s.dipped = true; // one dip at the line
-      s.bonus = 0.14 * near(s.s, 97.5, 6);
-      say(s, s.bonus > 0.07 ? 'GREAT DIP!' : 'EARLY DIP', s.bonus > 0.07);
+      if (a.type !== 'press' || a.side === s.last) return; // the same button twice is no stride
+      s.last = a.side;
+      s.strides++;
+      s.speed += STRIDE * Math.max(0, 1 - s.speed / VMAX);
     },
-    bot: (s) => ({ input: { charge: 0.82 }, actions: s.s > 97 && !s.dipped ? [{ type: 'flick' }] : [] }),
+    bot(s) {
+      const due = Math.floor(s.time * 8.5) > s.strides;
+      return { input: {}, actions: due ? [{ type: 'press', side: s.last === 'left' ? 'right' : 'left' }] : [] };
+    },
   });
 
   // ---------- 100 m freestyle ----------
@@ -150,32 +154,40 @@
 
   // ---------- Track cycling ----------
 
-  const LANES = [-1, 0, 1];
+  const PEDAL = 0.14;  // cadence added by one turn of a foot
+  const SLOWING = 1.4; // how fast the cadence falls, per second
+  const SWEET = 0.62;  // middle of the green cadence
   define({
     id: 'cycling', name: 'TRACK CYCLING', kind: 'time', start: true, distance: 500,
     rival: times(41.8, 3),
-    create: (env) => racer(env, { power: 0, legs: 1, x: 0, draft: false }),
-    step(s, dt, input) {
-      // Pedalling: circles drawn per second; keys add through `pedal`.
-      const turning = Math.min(1, Math.abs(input.spin || 0) / dt / 14);
-      s.power += (turning - s.power) * Math.min(1, dt * (turning > s.power ? 6 : 1.6));
-      s.power = clamp(s.power);
-      s.x = clamp(s.x + ((input.tiltX || 0) / 22) * dt * 1.6, -1.2, 1.2);
-      // Sheltered right behind a rival.
-      s.draft = s.rivals.some((total, i) => {
-        const gap = along(this.distance, total, s.time) - s.s;
-        return gap > 0.5 && gap < 9 && Math.abs(LANES[i % 3] - s.x) < 0.45;
-      });
-      const effort = s.power * s.power;
-      s.legs = clamp(s.legs + (0.05 + (s.draft ? 0.09 : 0) - 0.14 * effort) * dt);
-      const top = (9 + 8 * s.power * (0.55 + 0.45 * s.legs)) * (s.power > 0.05 ? 1 : 0) +
-        (s.draft ? 1.3 : 0);
+    create: (env) => racer(env, { cadence: 0, legs: 1, last: null, turns: 0, beat: 0 }),
+    // The green part of the cadence, as [from, to].
+    green: (s) => [SWEET - 0.13 * s.ease, SWEET + 0.13 * s.ease],
+    step(s, dt) {
+      const [from, to] = this.green(s);
+      s.cadence *= Math.exp(-SLOWING * dt);
+      const over = Math.max(0, s.cadence - to);
+      const green = s.cadence >= from && !over;
+      // Spinning too fast burns the legs; taking it easy rests them.
+      s.legs = clamp(s.legs + (over ? -(0.08 + over * 0.9) : green ? -0.012 : 0.04) * dt);
+      const push = Math.min(1, s.cadence / from);
+      const top = s.cadence < 0.05 ? 0
+        : (5 + 8.5 * push) * (0.8 + 0.2 * s.legs) + (green ? 1 : 0) + over * 3 * s.legs;
       s.speed += (top - s.speed) * Math.min(1, dt * (top > s.speed ? 0.9 : 0.45));
       advance(s, dt, this.distance);
     },
-    lane: (i) => LANES[i % 3],
-    act(s, a) { if (a.type === 'pedal') s.power = clamp(s.power + 0.12); },
-    bot: (s, dt) => ({ input: { spin: (s.legs > 0.3 ? 11.5 : 8) * dt, tiltX: -s.x * 10 }, actions: [] }),
+    act(s, a) {
+      if (a.type !== 'press' || a.side === s.last) return;
+      s.last = a.side;
+      s.turns++;
+      s.cadence = Math.min(1, s.cadence + PEDAL);
+    },
+    bot(s, dt) {
+      s.beat += dt;
+      if (s.beat < 0.07 || s.cadence > SWEET - PEDAL / 2) return { input: {}, actions: [] };
+      s.beat = 0;
+      return { input: {}, actions: [{ type: 'press', side: s.last === 'left' ? 'right' : 'left' }] };
+    },
   });
 
   // ---------- Speed climbing ----------

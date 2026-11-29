@@ -154,41 +154,74 @@
     }
     const ahead = (m, i, distance) => RaceRules.along(distance, m.athletes[i].plan[0], m.state.time);
 
-    // A track seen from the side, with metre marks; returns x of a position.
-    // `deep` is how far the track reaches behind the athlete.
-    function track(s, anchor = 0.34, color = '#cf5a3c', deep = 34) {
-      const { w, h, ground, ppm } = stage();
-      const left = w * anchor;
-      const at = (metres) => left + (metres - s) * ppm;
-      outdoors(ground - deep, s * ppm * 0.35);
-      rect(0, ground - deep, w, h - ground + deep, color);
-      const lanes = deep > 34 ? [-deep, -56, -32, -8, 16] : [-34, -20, -3, 16];
-      for (const dy of lanes) rect(0, ground + dy, w, 1, '#f3e9dc');
-      for (let m = Math.floor((s - 8) / 5) * 5; m < s + w / ppm + 5; m += 5) {
-        if (m < 0) continue;
-        rect(at(m), ground + 17, 1, 4, '#f3e9dc');
-        text(`${m}`, at(m), ground + 24, '#f3e9dc', 1, 'center');
+    // ---------- Races and run-ups, seen from behind ----------
+
+    function behind(focal = stage().portrait ? 170 : 140) {
+      Object.assign(space.camera, { x: 0, h: 2.4, z: -4.4, focal });
+      space.backdrop();
+    }
+    // A strip of ground along the track, from x0 to x1.
+    const strip = (x0, x1, color, z0 = -3, z1 = 90) =>
+      space.poly([[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]], color);
+    const across = (z, color, half, deep = 0.25) => strip(-half, half, color, z, z + deep);
+    // An athlete standing at a point of the world, with the back to the camera.
+    function stand(who, move, x, z, y = 0, shadow = true) {
+      const p = space.project(x, y, z), g = space.project(x, 0, z);
+      if (!p) return null;
+      const k = p.s / 40;
+      if (shadow) {
+        ctx.globalAlpha = 0.3;
+        rect(g.x - 11 * k, g.y - 2 * k, 22 * k, 4 * k, '#000');
+        ctx.globalAlpha = 1;
       }
-      return at;
+      person(who, move, p.x, p.y, k, 0);
+      return { x: p.x, y: p.y, k };
+    }
+    // Everybody in a race, farthest first. draw(index, x, z) shows one of them.
+    function field(m, distance, spread, draw) {
+      const s = m.state.s;
+      m.athletes.map((a, i) => ({
+        i, x: [0, -1, 1, -2, 2, 3][i] * spread, z: i ? (ahead(m, i, distance) - s) * 0.9 : 0,
+      }))
+        .filter((r) => r.z > -2.5 && r.z < 60)
+        .sort((a, b) => b.z - a.z || (a.i ? -1 : 1))
+        .forEach((r) => draw(r.i, r.x, r.z));
+    }
+    // Two big buttons for the thumbs; the one to tap next is lit.
+    function pads(last, label) {
+      const { w, h, bottom, portrait } = stage();
+      const wide = portrait ? w / 2 - 10 : 54, tall = portrait ? 70 : 48;
+      const y = h - bottom - tall - (portrait ? 8 : 6);
+      [['LEFT', 'A', 6], ['RIGHT', 'L', w - wide - 6]].forEach(([name, key, x], i) => {
+        const next = last !== (i ? 'right' : 'left');
+        rect(x, y + 3, wide, tall, '#10101c');
+        rect(x, y, wide, tall, next ? '#f9d56e' : '#8a8aa8');
+        text(say(name, key), x + wide / 2, y + tall / 2 - (label ? 9 : 5), '#10101c', 2, 'center');
+        if (label) text(label, x + wide / 2, y + tall / 2 + 5, '#10101c', 1, 'center');
+      });
+      return y;
     }
 
-    // ---------- Races ----------
-
     function sprint100(m, look) {
-      const s = m.state, { scale, ground, w } = stage();
-      const at = track(s.s, 0.34, '#cf5a3c', 82);
-      rect(at(100), ground - 82, 3, 98, '#fff');
-      for (const [i, lane] of [[1, -64], [2, -42], [3, -20]]) {
-        const x = at(ahead(m, i, 100));
-        if (x > -40 && x < w + 40) {
-          person(lookOf(m.athletes[i], i), kinds.run(ahead(m, i, 100) * 0.34 + i), x, ground + lane, scale * (0.62 + i * 0.07));
-        }
+      const s = m.state, { w, h, bottom, portrait } = stage();
+      behind();
+      const lane = portrait ? 1.8 : 2.4;
+      strip(-lane * 4, lane * 4, '#cf5a3c');
+      for (let n = -3; n <= 4; n++) strip((n - 0.5) * lane - 0.05, (n - 0.5) * lane + 0.05, '#f3e9dc');
+      for (let d = Math.ceil((s.s - 4) / 5) * 5; d < s.s + 50; d += 5) {
+        if (d > 0 && d < 100) across((d - s.s) * 0.9, '#d97a60', lane * 3.5, 0.1);
       }
-      const move = s.speed < 0.4 ? kinds.run(0, 0) : kinds.run(s.cycle);
-      if (s.dipped) move.lean = 12;
-      person(look, move, at(s.s), ground + 6, scale);
+      across((100 - s.s) * 0.9, '#fff', lane * 3.5, 0.6);
+      across(-s.s * 0.9 + 0.5, '#fff', lane * 3.5, 0.15);
+      field(m, 100, lane, (i, x, z) => {
+        const metres = i ? ahead(m, i, 100) : s.s;
+        const moving = i ? m.state.time > 0 : s.speed > 0.4;
+        stand(i ? lookOf(m.athletes[i], i) : look, moving ? kinds.run(i ? metres * 0.34 + i : s.cycle) : kinds.run(0, 0), x, z);
+      });
       course(m, 100);
-      if (!s.dipped && s.s > 92) banner(say('FLICK UP: DIP!', 'SPACE: DIP!'), '#f9d56e');
+      const y = pads(s.last);
+      gauge('SPEED', s.speed / 12.5, portrait ? (w - 150) / 2 : (w - 110) / 2,
+        portrait ? y - 14 : h - bottom - 12, portrait ? 150 : 110);
     }
 
     function swimming(m, look) {
@@ -288,47 +321,50 @@
       });
     }
 
-    function bike(who, x, y, size, turn) {
-      for (const dx of [-24, 24]) {
-        disc(x + dx * size, y - 13 * size, Math.round(13 * size), '#f4f4f4');
-        disc(x + dx * size, y - 13 * size, Math.round(11 * size), '#2a2140');
-        for (let i = 0; i < 3; i++) {
-          const a = turn * 4 + (i * Math.PI) / 3;
-          line(x + (dx - Math.cos(a) * 10) * size, y - (13 - Math.sin(a) * 10) * size,
-            x + (dx + Math.cos(a) * 10) * size, y - (13 + Math.sin(a) * 10) * size, 0.7, '#778');
-        }
-      }
-      const p = (a, b) => [x + a * size, y - b * size];
-      for (const [a, b] of [[p(-24, 13), p(-6, 27)], [p(-6, 27), p(14, 27)], [p(14, 27), p(24, 13)], [p(-2, 13), p(-6, 27)], [p(-2, 13), p(14, 27)], [p(-24, 13), p(-2, 13)]]) {
-        line(...a, ...b, 2.5 * size, who.kit.stripe === who.kit.shirt ? who.kit.short : '#e8505b');
-      }
-      person(who, kinds.cycle(turn), x - 3 * size, y - 5 * size, size);
+    // A bicycle and its rider seen from behind.
+    function bike(who, x, z, turn, color) {
+      stand(who, kinds.cycle(turn), x, z, 0.42, false);
+      const q = space.project(x, 0, z - 0.3);
+      if (!q) return;
+      const k = q.s / 40;
+      const oval = (cy, rx, ry, c) => {
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.ellipse(q.x, cy, rx * k, ry * k, 0, 0, TAU);
+        ctx.fill();
+      };
+      rect(q.x - 17 * k, q.y - 47 * k, 34 * k, 3 * k, '#e8e8f0');
+      rect(q.x - 2 * k, q.y - 45 * k, 4 * k, 18 * k, color);
+      oval(q.y - 16 * k, 6, 17, '#14101c');
+      oval(q.y - 16 * k, 3, 13, '#9a9aaa');
+      oval(q.y - 16 * k, 1.5, 10, '#14101c');
+      rect(q.x - 9 * k, q.y - 30 * k, 18 * k, 3 * k, color);
     }
 
     function cycling(m, look) {
-      const s = m.state, { w, h, ground, scale, horizon } = stage();
-      indoors(horizon + 10);
-      const far = horizon + 18;
-      rect(0, far, w, h - far, '#a9743f');
-      for (let x = -wrap(s.s * 22, 28); x < w + 40; x += 28) line(x, far, x - 36, h, 0.8, '#8a5a2b');
-      rect(0, far + 6, w, 2, '#2b62c9');
-      rect(0, ground + 20, w, 2, '#e8505b');
-      const row = (lane) => ground - 20 + lane * 24;
-      const all = [1, 2, 3, 4, 5].map((i) => ({ i, lane: [-1, 0, 1][(i - 1) % 3], x: w * 0.4 + (ahead(m, i, 500) - s.s) * 14 }));
-      all.push({ me: true, lane: s.x, x: w * 0.4 });
-      for (const r of all.sort((a, b) => a.lane - b.lane)) {
-        if (r.x < -60 || r.x > w + 60) continue;
-        const size = scale * (0.8 + r.lane * 0.1);
-        if (r.me) {
-          if (s.draft) for (let i = 0; i < 6; i++) rect(r.x + 36 + wrap(i * 13 - s.time * 90, 34), row(r.lane) - 40 + i * 6, 9, 1, '#fff');
-          bike(look, r.x, row(r.lane), size, s.s * 0.4);
-          rect(r.x - 3, row(r.lane) + 4, 7, 3, '#f9d56e');
-        } else bike(lookOf(m.athletes[r.i], r.i), r.x, row(r.lane), size, ahead(m, r.i, 500) * 0.4);
-      }
+      const s = m.state, spec = m.spec, { w, h, bottom, portrait } = stage();
+      behind();
+      const lane = portrait ? 2.1 : 2.8;
+      strip(-12, 12, '#c9925a');
+      for (let x = -12; x < 12; x += 1) strip(x, x + 0.04, '#a87540');
+      for (let n = -3; n <= 4; n++) strip((n - 0.5) * lane - 0.07, (n - 0.5) * lane + 0.07, '#f4f4f4');
+      for (let z = 4 - wrap(s.s * 0.9, 6); z < 50; z += 6) across(z, '#b9834c', 12, 0.18);
+      across((500 - s.s) * 0.9, '#2b62c9', 12, 0.7);
+      const paint = ['#2b62c9', '#d9283c', '#222222', '#f9d56e', '#5be37d', '#8a5cc4'];
+      field(m, 500, lane, (i, x, z) => {
+        const metres = i ? ahead(m, i, 500) : s.s;
+        bike(i ? lookOf(m.athletes[i], i) : look, x, z, metres * 0.4, paint[i]);
+      });
       course(m, 500);
-      gauge('PEDALLING', s.power, ...slot(1));
-      gauge('LEGS', s.legs, ...slot(0), null, s.legs < 0.3 ? '#e8505b' : '#74acdf');
-      if (s.draft) banner('SLIPSTREAM!', '#5be37d');
+      const y = pads(s.last, 'PEDAL');
+      const [from, to] = spec.green(s);
+      const gy = portrait ? y - 14 : h - bottom - 12;
+      const [cx, lx, size] = portrait ? [10, w / 2 + 8, w / 2 - 18] : [w / 2 - 86, w / 2 + 8, 78];
+      gauge('CADENCE', 0, cx, gy, size);
+      rect(cx + from * size, gy, (to - from) * size, 6, '#3fbf5f');
+      rect(cx + clamp(s.cadence) * size - 1, gy - 2, 3, 10, '#fff');
+      gauge('LEGS', s.legs, lx, gy, size, null, s.legs < 0.3 ? '#e8505b' : '#74acdf');
+      if (s.cadence > to) banner('TOO FAST: LEGS BURNING!', '#e8505b', 1, portrait ? 4 : 0);
     }
 
     function climbing(m, look) {
@@ -426,55 +462,74 @@
     // ---------- Field ----------
 
     function flying(s) {
-      const { w, h, ground, horizon } = stage();
+      const { w, portrait, horizon } = stage();
       const p = clamp(s.time / 1.8), { mark } = s.flight;
-      const metres = mark * p, tall = (ground - horizon + 10) * Math.sin(Math.PI * p);
-      const at = (d) => w * 0.45 + (d - metres) * 14;
-      outdoors(ground - 34, metres * 6);
-      rect(0, ground - 34, w, h, '#3f9e45');
-      for (let d = Math.floor(metres / 10) * 10 - 30; d < metres + 40; d += 10) {
-        if (d < 0) continue;
-        rect(at(d), ground - 8, 1, 22, '#f4f4f4');
-        text(`${d}`, at(d), ground + 18, '#fff', 1, 'center');
+      const metres = mark * p;
+      // The camera chases the javelin down the field.
+      Object.assign(space.camera, { x: 0, h: 4, z: metres - 9, focal: portrait ? 170 : 140 });
+      space.backdrop();
+      for (const side of [-1, 1]) {
+        space.poly([[side * 2, 0, 0], [side * 2.2, 0, 0], [side * 32, 0, 100], [side * 31.4, 0, 100]], '#f4f4f4');
       }
-      const x = w * 0.45, y = ground - 6 - tall;
-      const angle = Math.cos(Math.PI * p) * 0.6;
-      const dx = Math.cos(angle) * 26, dy = -Math.sin(angle) * 26;
-      line(x - dx, y - dy, x + dx, y + dy, 2, '#f4f4f4');
-      rect(x + dx - 2, y + dy - 2, 4, 4, '#f9d56e');
-      if (!s.foul && !s.done) text(`${metres.toFixed(1)} M`, w / 2, horizon - 20, '#fff', 2, 'center');
+      for (let d = 10; d <= 100; d += 10) {
+        const half = 2 + d * 0.3;
+        across(d, '#f4f4f4', half, 0.25);
+        const label = space.project(0, 0, d);
+        if (label && label.d < 34) text(`${d} M`, 4, label.y - 7, '#fff');
+      }
+      const high = 1.6 + Math.sin(Math.PI * p) * 3.4, tip = Math.cos(Math.PI * p) * 0.8;
+      const a = space.project(-0.5, high - tip, metres - 1.2), b = space.project(0.5, high + tip, metres + 1.2);
+      if (a && b) {
+        line(a.x, a.y, b.x, b.y, 2, '#f4f4f4');
+        rect(b.x - 2, b.y - 2, 4, 4, '#d9283c');
+      }
+      if (!s.foul && !s.done) text(`${metres.toFixed(1)} M`, w / 2, portrait ? horizon - 70 : 8, '#fff', 2, 'center');
     }
 
-    function angleDial(angle, best, show) {
-      const { portrait, h } = stage();
-      const r = portrait ? 46 : 42, x = 14, y = portrait ? h - 40 : h - 12;
+    // The take-off or release angle, up to `max` degrees, with the best one in green.
+    function angleDial(angle, best, max, show) {
+      const { portrait, w, h, bottom } = stage();
+      const r = portrait ? 44 : 40;
+      const x = w - r - (portrait ? 18 : 14), y = h - bottom - (portrait ? 40 : 10);
       shade(x - 8, y - r - 16, r + 22, r + 22);
-      text('ANGLE', x - 4, y - r - 12, '#fff');
-      for (let a = 0; a <= 60; a += 3) {
-        const good = show && Math.abs(a - best) <= 6;
+      text(`${Math.round(angle)} DEG`, x + r / 2, y - r - 12, '#f9d56e', 1, 'center');
+      for (let a = 0; a <= max; a += 3) {
+        const good = show && Math.abs(a - best) <= 7;
         const rad = (a * Math.PI) / 180;
         rect(x + Math.cos(rad) * r - 1, y - Math.sin(rad) * r - 1, good ? 4 : 2, good ? 4 : 2, good ? '#5be37d' : '#9ab');
       }
       const rad = (angle * Math.PI) / 180;
-      line(x, y, x + Math.cos(rad) * (r - 5), y - Math.sin(rad) * (r - 5), 2, '#f9d56e');
-      text(`${Math.round(angle)}`, x + r * 0.6, y - 5, '#fff', 2);
+      line(x, y, x + Math.cos(rad) * (r - 5), y - Math.sin(rad) * (r - 5), 2, '#fff');
     }
 
     function javelin(m, look) {
-      const s = m.state, spec = m.spec, { ground, scale, w } = stage();
-      if (s.phase === 'flight') return flying(s);
-      const at = track(s.s, 0.4);
-      rect(at(spec.LINE), ground - 18, 3, 36, '#e8505b');
-      rect(at(spec.LINE) + 3, ground - 34, w, 50, '#3f9e45');
-      rect(at(spec.LINE - spec.ARM_ZONE), ground - 3, 3, 6, '#f9d56e');
-      const move = s.phase === 'armed' ? kinds.javelin(s.cycle, 1, 0, s.angle)
-        : s.speed < 0.4 ? kinds.javelin(0, 0, 0, 8) : kinds.javelin(s.cycle, 0, 0, 8);
-      person(look, move, at(s.s), ground + 6, scale);
-      if (s.phase === 'armed') {
-        angleDial(s.angle, spec.BEST_THROW, m.level.name !== 'hard');
-        banner(say('LIFT TO THROW!', 'RELEASE TO THROW!'), '#f9d56e');
-      } else if (s.s > spec.LINE - spec.ARM_ZONE) banner(say('HOLD A FINGER STILL', 'HOLD SPACE'), '#f9d56e');
-      return null;
+      const s = m.state, spec = m.spec, { portrait } = stage();
+      if (s.phase === 'flight') { flying(s); return; }
+      behind();
+      const left = spec.LINE - s.s;
+      strip(-2, 2, '#cf5a3c', -4, left);
+      for (let d = Math.ceil((s.s - 4) / 4) * 4; d < spec.LINE; d += 4) across(d - s.s, '#d97a60', 2, 0.1);
+      across(left - spec.ARM_ZONE, '#f9d56e', 2, 0.2);
+      across(left, '#f4f4f4', 2, 0.45);
+      for (const side of [-1, 1]) {
+        space.poly([[side * 0.1, 0, left], [side * 0.3, 0, left], [side * 15, 0, left + 60], [side * 14.4, 0, left + 60]], '#fff');
+      }
+      const move = s.speed < 0.4 ? kinds.javelin(0, 0, 0, 8) : kinds.javelin(s.cycle, s.phase === 'armed' ? 1 : 0, 0, 8);
+      move.props = []; // seen from behind it is drawn here, to show the angle
+      const p = stand(look, move, 0, 0);
+      const rad = ((s.phase === 'armed' ? s.angle : 8) * Math.PI) / 180;
+      const hx = p.x + 14 * p.k, hy = p.y - 56 * p.k, reach = 38 * p.k;
+      const dx = Math.cos(rad) * reach * 0.8, dy = Math.sin(rad) * reach * 1.25 + 3;
+      line(hx - dx, hy + dy, hx + dx, hy - dy, 2, '#e8e8f0');
+      rect(hx + dx - 2, hy - dy - 2, 4, 4, '#d9283c');
+      angleDial(s.phase === 'armed' ? s.angle : 10, spec.BEST_THROW, 60, m.level.name !== 'hard');
+      if (!s.done) {
+        const str = `LINE IN ${Math.max(0, left).toFixed(1)} M`, y = stage().hud + (portrait ? 18 : -14);
+        shade(stage().w / 2 - str.length * 2 - 5, y - 4, str.length * 4 + 10, 13);
+        text(str, stage().w / 2, y, left < 4 ? '#ff8890' : '#fff', 1, 'center');
+      }
+      if (s.phase === 'armed') banner(say('RELEASE TO THROW!', 'RELEASE SPACE!'), '#f9d56e');
+      else if (s.s > spec.LINE - spec.ARM_ZONE) banner(say('HOLD A FINGER!', 'HOLD SPACE!'), '#f9d56e');
     }
 
     function crossbar(x, y, knocked) {
@@ -484,29 +539,49 @@
     }
 
     function highJump(m, look) {
-      const s = m.state, spec = m.spec, { ground, scale, w, ppm } = stage();
+      const s = m.state, spec = m.spec, { w, portrait } = stage();
+      behind();
       const flight = s.phase === 'air' ? clamp(s.time / 1.5, 0, 1.15) : 0;
-      const metres = s.phase === 'air' ? s.s + flight * 2.2 : s.s;
-      const anchor = 0.35;
-      // The camera stops before the bar, so the jump moves across the screen.
-      const camera = Math.min(metres, spec.JUMP_AT - 0.8);
-      const at = track(camera, anchor);
-      const bar = at(spec.JUMP_AT + 0.6), high = ground + 6 - s.bar * ppm;
-      rect(bar + 4, ground - 12, 90 * scale, 20, '#2b62c9');
-      rect(bar + 4, ground - 12, 90 * scale, 4, '#74acdf');
-      crossbar(bar, high, s.judged && s.clear < s.bar);
+      const bar = spec.JUMP_AT + 0.6 - s.s;
+      strip(-12, 12, '#cf5a3c', -4, bar + 0.4);
+      for (let d = Math.ceil((s.s - 4) / 3) * 3; d < spec.JUMP_AT; d += 3) across(d - s.s, '#d97a60', 12, 0.1);
+      across(spec.JUMP_AT - spec.JUMP_ZONE - s.s, '#f9d56e', 3, 0.2);
+      across(spec.JUMP_AT - 0.6 - s.s, '#5be37d', 0.8, 0.3);
+      const mat = () => {
+        const z0 = bar + 0.5, z1 = bar + 4;
+        space.poly([[-3.2, 0.5, z0], [3.2, 0.5, z0], [3.2, 0.5, z1], [-3.2, 0.5, z1]], '#4a7ad8');
+        space.poly([[-3.2, 0, z0], [3.2, 0, z0], [3.2, 0.5, z0], [-3.2, 0.5, z0]], '#2b52a8');
+      };
+      const uprights = () => {
+        const down = s.judged && s.clear < s.bar;
+        const fall = down ? clamp((flight - 0.5) * 2.5) * (s.bar - 0.55) : 0;
+        for (const x of [-2.2, 2.2]) {
+          space.poly([[x - 0.07, 0, bar], [x + 0.07, 0, bar], [x + 0.07, 2.55, bar], [x - 0.07, 2.55, bar]], '#e8e8f0');
+        }
+        for (let i = 0; i < 10; i++) {
+          const x = -2.2 + i * 0.44, y = s.bar - fall - (down ? fall * 0.06 * i : 0);
+          space.poly([[x, y, bar], [x + 0.44, y, bar], [x + 0.44, y + 0.08, bar], [x, y + 0.08, bar]], i % 2 ? '#fff' : '#d9283c');
+        }
+      };
+      mat();
       if (s.phase === 'air') {
-        const peak = (s.clear || s.jump.peak + 0.16 * s.arch) + 0.12;
-        const body = lerp(0.85, peak, Math.sin(Math.PI * clamp(flight)));
-        const landed = flight > 0.9;
-        person(look, kinds.flop(s.arch, Math.min(1, flight * 2) * 1.5), at(metres),
-          Math.min(ground - (landed ? 10 : -6), ground + 6 - (body - 0.85) * ppm), scale);
-      } else person(look, s.speed < 0.4 ? kinds.run(0, 0) : kinds.run(s.cycle), at(s.s), ground + 6, scale);
-      text(`BAR ${s.bar.toFixed(2)}`, w / 2, stage().hud, '#f9d56e', 2, 'center');
-      if (s.phase === 'run') {
-        needle(say('CURVE: TILT TO THE MARK', 'CURVE: ARROWS'), s.lean, ...slot(1), spec.curve(s.s) * 0.8);
-        if (s.s > spec.JUMP_AT - 4) banner(say('FLICK UP: JUMP!', 'SPACE: JUMP!'), '#f9d56e');
-      } else if (!s.arch && flight < 0.5) banner(say('TILT BACK OR TAP!', 'SPACE: ARCH!'), '#f9d56e');
+        // Up over the bar and down onto the mat, turning the back to it.
+        const z = flight < 0.5 ? flight * 2 * bar : bar + (flight - 0.5) * 3;
+        const peak = s.jump.peak + 0.12;
+        const middle = flight < 0.5 ? lerp(0.9, peak, Math.sin(Math.PI * flight))
+          : Math.max(0.8, lerp(0.9, peak, Math.sin(Math.PI * Math.min(1, flight))));
+        const jumper = () => stand(look, kinds.flop(clamp(flight * 2), Math.min(1, flight * 2) * 1.5), 0, z, middle - 0.9, false);
+        if (z > bar) { jumper(); uprights(); } else { uprights(); jumper(); }
+      } else {
+        uprights();
+        stand(look, s.speed < 0.4 ? kinds.run(0, 0) : kinds.run(s.cycle), 0, 0);
+      }
+      text(`BAR ${s.bar.toFixed(2)}`, w / 2, stage().hud + (portrait ? 14 : -16), '#f9d56e', 2, 'center');
+      if (s.phase === 'run' || s.phase === 'armed') {
+        angleDial(s.phase === 'armed' ? s.angle : 10, spec.BEST_JUMP, 90, m.level.name !== 'hard');
+        if (s.phase === 'armed') banner(say('RELEASE TO JUMP!', 'RELEASE SPACE!'), '#f9d56e');
+        else if (s.s > spec.JUMP_AT - spec.JUMP_ZONE) banner(say('HOLD A FINGER!', 'HOLD SPACE!'), '#f9d56e');
+      }
     }
 
     function poleVault(m, look) {
@@ -907,7 +982,9 @@
         const flash = m.state.flash;
         if (flash && m.phase === 'play') {
           const { w, horizon, portrait } = stage();
-          text(flash.text, w / 2, portrait ? horizon + 12 : 66, flash.good ? '#5be37d' : '#e8505b', 2, 'center');
+          // The high jump keeps the bar in sight: its words go on the track.
+          const y = m.spec.id === 'highJump' ? (portrait ? horizon + 90 : 156) : portrait ? horizon + 12 : 66;
+          text(flash.text, w / 2, y, flash.good ? '#5be37d' : '#e8505b', 2, 'center');
         }
       },
       range,
