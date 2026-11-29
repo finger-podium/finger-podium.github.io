@@ -26,6 +26,14 @@ hurdles and, in the long jump, makes that attempt a foul.
 ## 400 m hurdles rules
 
 - One lap, six lanes, ten hurdles (first at 45 m, then every 35 m).
+- Before the race, 7.6 s of drone shots (`flyover.js`): the stadium from above, a low pass by
+  the advertising boards and a descent to the runner's back. A tap, click or key skips them, and
+  retries go straight to the start.
+- Advertising boards beside the track and banners over it offer their space (`ads.js`). Tapping
+  one during the drone shots, or the banner under the results, opens a form that asks for an
+  email (`contact.js`). The shots wait while it is open.
+- **The form does not send or store anything yet**: with a valid email it just closes. Connect
+  it in `deliver()` (`contact.js`), which receives `{email, company, slot}`.
 - Lanes share the same distance, so everyone starts on the same line.
 - Hitting a hurdle makes the runner stumble and lose speed.
 - Results show the winner and standings; late rivals fill in as they finish.

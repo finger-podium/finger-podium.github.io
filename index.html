@@ -41,6 +41,30 @@
   /* Catches the first tap while "tap to start" is drawn on the game. */
   #splash { position: fixed; inset: 0; cursor: pointer; }
   #splash[hidden] { display: none; }
+  /* Contact form for advertisers. At the top, clear of the phone keyboard. */
+  #ad-modal {
+    position: fixed; inset: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: center;
+    overflow: auto; background: rgba(5, 5, 15, 0.82); touch-action: pan-y;
+    padding: max(12px, env(safe-area-inset-top)) 12px 12px;
+  }
+  #ad-modal[hidden] { display: none; }
+  #ad-form {
+    display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 340px; margin: auto 0;
+    padding: 16px; background: #14142a; border: 3px solid #f9d56e; color: #fff;
+    font: bold 14px monospace; text-align: left;
+  }
+  #ad-form h2 { margin: 0; color: #f9d56e; font-size: 22px; text-align: center; }
+  #ad-form p { margin: 0; text-align: center; }
+  #ad-form label { color: #9ab; }
+  #ad-form input, #ad-form button {
+    box-sizing: border-box; width: 100%; padding: 10px 12px; border: 0; border-radius: 0;
+    font: bold 16px monospace; /* 16px or more stops iOS from zooming into the field */
+  }
+  #ad-form input { background: #2b2b4a; color: #fff; user-select: text; -webkit-user-select: text; }
+  #ad-form button { cursor: pointer; background: #9ab; color: #10101c; }
+  #ad-form #ad-send { background: #5be37d; }
+  #ad-status { min-height: 1.2em; color: #ff8a94; }
+  #ad-form small { color: #9ab; text-align: center; }
   #rotate {
     display: none; position: fixed; inset: 0; align-items: center; justify-content: center;
     background: #10101c; color: #f9d56e; font: bold 22px monospace; text-align: center;
@@ -58,6 +82,20 @@
          autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done">
   <button type="submit">OK</button>
 </form>
+<div id="ad-modal" hidden role="dialog" aria-modal="true" aria-labelledby="ad-title">
+  <form id="ad-form" novalidate>
+    <h2 id="ad-title">YOUR AD HERE</h2>
+    <p>Put your brand inside Finger Podium. Leave your email and we will contact you.</p>
+    <label for="ad-email">Email</label>
+    <input id="ad-email" type="email" name="email" autocomplete="email" maxlength="254" enterkeyhint="send" required>
+    <label for="ad-company">Company (optional)</label>
+    <input id="ad-company" type="text" name="company" autocomplete="organization" maxlength="80">
+    <p id="ad-status" role="status"></p>
+    <button id="ad-send" type="submit">SEND</button>
+    <button id="ad-close" type="button">CLOSE</button>
+    <small>We only use your email to reply about advertising.</small>
+  </form>
+</div>
 <script src="input.js"></script>
 <script src="countries.js"></script>
 <script src="layout.js"></script>
@@ -82,6 +120,9 @@
 <script src="poses.js"></script>
 <script src="moves.js"></script>
 <script src="avatar.js"></script>
+<script src="ads.js"></script>
+<script src="flyover.js"></script>
+<script src="contact.js"></script>
 <script src="render.js"></script>
 <script src="scene3d.js"></script>
 <script src="fieldui.js"></script>

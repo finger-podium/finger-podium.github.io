@@ -26,6 +26,7 @@
   let awarded = null; // medal of the final table on screen: {medal, fresh}
 
   let state, race, starter, resultsAt, jumps, lastSource;
+  let introTime = 0; // seconds into the drone shots before a race
   let eventId = 'hurdles400';
   let debug = false;
   let best = null;
@@ -103,6 +104,8 @@
     boxing: BoxingUi.create(parts),
     weightlifting: WeightliftingUi.create(parts),
   };
+  const contact = Contact.create(document); // form for advertisers
+  const advertise = (slot) => contact.open(slot, { focus: !mobile.isTouch() });
   const motion = Motion.create(window);
   const athlete = Avatar.createAvatar(Countries, Font, 4);
   for (const id of Object.keys(Events.specs)) {
@@ -205,6 +208,7 @@
 
   // Must run inside a click or key press so the pointer can be locked.
   function start() {
+    const again = state === 'finished';
     paused = false;
     // Competing wears the athlete out: too tired, the event explains what to train.
     if (Career.missing(store.career, eventId).length) {
@@ -219,7 +223,9 @@
       active.start(profile);
       state = 'event';
     } else {
-      state = 'start';
+      // A retry goes straight to the start line.
+      state = again ? 'start' : 'intro';
+      introTime = 0;
     }
     // Spent after the form of this competition has been taken.
     Career.wear(store.career, eventId, profile.difficulty);
@@ -227,7 +233,7 @@
     canvas.style.cursor = '';
     mobile.closeName();
     if (mobile.isTouch()) mobile.enterFullscreen();
-    else if (!active || active.lock) lockPointer();
+    else if (state !== 'intro' && (!active || active.lock)) lockPointer();
   }
 
   function saveProfile() {
@@ -248,7 +254,13 @@
     }
   }
 
+  function skipIntro() {
+    state = 'start';
+    detector.reset();
+  }
+
   function jump() {
+    if (state === 'intro') return; // nothing to jump yet
     if (state === 'start') jumpTheGun();
     else if (state === 'running' && Race.jump(race.player)) jumps++;
   }
@@ -343,6 +355,15 @@
       return;
     }
     if (e.repeat) return;
+    if (state === 'intro') {
+      e.preventDefault();
+      if (e.code === 'Escape' || e.code === 'KeyM') openMenu();
+      else {
+        skipIntro();
+        if (!mobile.isTouch()) lockPointer();
+      }
+      return;
+    }
     if (e.code === 'Escape' && inPlay()) {
       e.preventDefault();
       pause();
@@ -407,6 +428,12 @@
       menu: { x: w / 2 + 4, y: by, w: bw, h: bh },
     };
   }
+  // The advertising space under the results of the hurdles.
+  function adBox() {
+    const { panel: table } = resultsBoxes();
+    const { portrait } = view.layout;
+    return { x: table.x, y: table.y + table.h + (portrait ? 6 : 2), w: table.w, h: portrait ? 20 : 11 };
+  }
   // Touch only: button to leave the race.
   function quitBox() {
     return { x: 4, y: 21 + view.layout.top, w: 40, h: 16 };
@@ -421,7 +448,8 @@
     if (paused) {
       const boxes = pauseBoxes(), at = point(e);
       canvas.style.cursor = over(boxes.resume, ...at) || over(boxes.menu, ...at) ? 'pointer' : 'default';
-    } else if (screen) canvas.style.cursor = screen.hovering(...point(e)) ? 'pointer' : 'default';
+    } else if (state === 'intro') canvas.style.cursor = view.advertAt(...point(e)) ? 'pointer' : 'default';
+    else if (screen) canvas.style.cursor = screen.hovering(...point(e)) ? 'pointer' : 'default';
     else if (careerScreen()) canvas.style.cursor = careerUi.hovering(state, ...point(e)) ? 'pointer' : 'default';
     else if (state === 'finished' || state === 'event') canvas.style.cursor = 'default';
   });
@@ -449,10 +477,17 @@
     else if (careerScreen()) homeAction(careerUi.click(state, x, y, performance.now()));
     else if (state === 'menu') menuAction(menu.click(profile, x, y));
     else if (state === 'event') active.click(x, y, e.pointerType);
+    else if (state === 'intro') {
+      const slot = view.advertAt(x, y);
+      if (slot) { advertise(slot); return; } // the shots wait while the form is open
+      skipIntro();
+      if (e.pointerType === 'mouse' && !locked()) lockPointer();
+    }
     else if (state === 'finished') {
       if (!resultsReady()) return;
       const boxes = resultsBoxes();
-      if (over(boxes.retry, x, y)) start();
+      if (over(adBox(), x, y)) advertise('results');
+      else if (over(boxes.retry, x, y)) start();
       else if (over(boxes.menu, x, y)) openMenu();
     } else if (e.pointerType !== 'mouse') {
       if (over(quitBox(), x, y)) openMenu();
@@ -462,12 +497,18 @@
   // ---------- Simulation ----------
 
   function update(dt, now) {
-    if (paused || mobile.needsRotation()) {
+    if (paused || mobile.needsRotation() || contact.isOpen()) {
       detector.update(now, true);
       return;
     }
     if (state === 'event') {
       active.update(dt, now);
+      return;
+    }
+    if (state === 'intro') {
+      detector.reset();
+      introTime += dt;
+      if (introTime >= Flyover.DURATION) skipIntro();
       return;
     }
     if (state === 'start') {
@@ -597,6 +638,10 @@
     ]) {
       drawButton(button, label, color);
     }
+    const ad = adBox();
+    rect(ad.x, ad.y, ad.w, ad.h, '#f9d56e');
+    text(`YOUR AD HERE - ${mobile.isTouch() ? 'TAP' : 'CLICK'} TO BOOK`, W / 2, ad.y + Math.floor((ad.h - 5) / 2),
+      '#10101c', 1, 'center');
   }
 
   function drawButton(b, label, color) {
@@ -612,6 +657,40 @@
     const y = horizon - 34;
     text(banner.text, W / 2, y, banner.color, banner.size, 'center');
     if (banner.note) text(banner.note, W / 2, y + 19, '#fff', 1, 'center');
+  }
+
+  // Over the drone shots: cinema bars, the name of the event and how to skip them.
+  function drawIntro() {
+    const { w: W, h: H, portrait, top, bottom } = view.layout;
+    const shot = Flyover.shotAt(introTime);
+    // A blink of black between shots.
+    const edge = Math.min(shot.index ? shot.at : 1, shot.index < 2 ? shot.time - shot.at : 1);
+    if (edge < 0.18) {
+      ctx.globalAlpha = 1 - edge / 0.18;
+      rect(0, 0, W, H, '#000');
+      ctx.globalAlpha = 1;
+    }
+    const upper = (portrait ? 30 : 16) + top, lower = (portrait ? 28 : 18) + bottom;
+    rect(0, 0, W, upper, '#000');
+    rect(0, H - lower, W, lower, '#000');
+    if (shot.id === 'aerial') {
+      ctx.globalAlpha = 0.7;
+      rect(0, upper + 4, W, portrait ? 38 : 46, '#10101c');
+      ctx.globalAlpha = 1;
+      text('400M HURDLES', W / 2, upper + 10, '#f9d56e', portrait ? 3 : 4, 'center');
+      text('PODIUM STADIUM', W / 2, upper + (portrait ? 31 : 36), '#fff', 1, 'center');
+    } else if (shot.id === 'descent') {
+      text('GET READY', W / 2, upper + 10, '#fff', 2, 'center');
+    }
+    // Invites to take one of the spaces while they are on screen.
+    if (shot.id !== 'aerial' && Math.floor(introTime * 2.5) % 3 !== 2) {
+      const invite = `${mobile.isTouch() ? 'TAP' : 'CLICK'} AN AD TO BOOK IT`;
+      const wide = invite.length * 4 + 9, y = H - lower - 15;
+      rect((W - wide) / 2, y, wide, 11, '#f9d56e');
+      text(invite, W / 2, y + 3, '#10101c', 1, 'center');
+    }
+    text(mobile.isTouch() ? 'TAP ELSEWHERE TO SKIP' : 'CLICK ELSEWHERE OR PRESS A KEY TO SKIP', W / 2,
+      H - bottom - (portrait ? 17 : 12), '#9ab', 1, 'center');
   }
 
   function drawOverlay() {
@@ -677,7 +756,7 @@
     const now = performance.now();
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    mobile.syncLayout(view.resize);
+    if (!contact.isOpen()) mobile.syncLayout(view.resize); // the keyboard shrinks the screen
     update(dt, now);
     soundtrack();
     award();
@@ -696,6 +775,9 @@
       careerUi.draw(state, now, mobile.isTouch(), art);
     } else if (state === 'event') {
       active.draw(shown);
+    } else if (state === 'intro') {
+      view.scene(race, shown, introTime);
+      drawIntro();
     } else {
       view.scene(race, shown);
       if (state !== 'finished') drawHud();

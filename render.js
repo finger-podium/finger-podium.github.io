@@ -11,6 +11,9 @@
 
     // Set by resize(): logical size, horizon line and camera framing.
     let screenLayout, W, H, HORIZON, BASE_CAM_H, groundCanvas, groundCtx, ground, pixels;
+    let adverts = []; // pieces of advertising on screen, to know what a tap hits
+    // While the drone shots play, things far away are drawn too.
+    let flying = false;
     // Lens: these change with speed (wider and lower when running fast).
     let FOCAL = 160, CAM_H, CAM_DIST, rush = 0;
 
@@ -25,9 +28,9 @@
       ctx.setTransform(layout.res, 0, 0, layout.res, 0, 0);
       ctx.imageSmoothingEnabled = false;
       groundCanvas = document.createElement('canvas');
-      groundCanvas.width = W; groundCanvas.height = H - HORIZON;
+      groundCanvas.width = W; groundCanvas.height = H; // the drone may look straight down
       groundCtx = groundCanvas.getContext('2d');
-      ground = ctx.createImageData(W, H - HORIZON);
+      ground = ctx.createImageData(W, H);
       pixels = new Uint32Array(ground.data.buffer);
     }
 
@@ -44,6 +47,8 @@
     // The camera is rebuilt every frame from the player's position.
     const cam = { x: 0, y: 0, fx: 1, fy: 0, heading: 0 };
     function aim(player) {
+      flying = false;
+      HORIZON = screenLayout.horizon;
       const target = Math.min(1, Math.max(0, (player.speed - 4) / 9));
       rush += (target - rush) * 0.08;
       FOCAL = 160 - 52 * rush;
@@ -53,6 +58,25 @@
       cam.heading = p.heading;
       cam.fx = Math.cos(p.heading); cam.fy = Math.sin(p.heading);
       cam.x = p.x - cam.fx * CAM_DIST; cam.y = p.y - cam.fy * CAM_DIST;
+    }
+
+    // The camera of a drone shot, `t` seconds into the intro.
+    function fly(player, t) {
+      flying = false;
+      rush = 0;
+      aim(player);
+      const p = Track.pointAt(player.s, Track.laneOffset(player.lane));
+      const chase = {
+        x: p.x, y: p.y, heading: p.heading, dist: CAM_DIST, h: CAM_H, focal: FOCAL,
+        aim: (HORIZON + (CAM_H * FOCAL) / CAM_DIST) / H,
+      };
+      const pose = Flyover.pose(t, chase, screenLayout.portrait, player.s);
+      flying = true;
+      FOCAL = pose.focal; CAM_H = pose.h;
+      HORIZON = Math.round(pose.aim * H - (pose.h * pose.focal) / pose.dist);
+      cam.heading = pose.heading;
+      cam.fx = Math.cos(pose.heading); cam.fy = Math.sin(pose.heading);
+      cam.x = pose.x - cam.fx * pose.dist; cam.y = pose.y - cam.fy * pose.dist;
     }
 
     // World -> camera space: d forward, r to the right, h height.
@@ -160,13 +184,16 @@
       const edge = Track.HALF_WIDTH, lane = Track.LANE_WIDTH;
       const rx = cam.fy, ry = -cam.fx;
       let i = 0;
-      for (let y = HORIZON; y < H; y++) {
+      const top = Math.max(0, HORIZON);
+      if (top >= H) return;
+      const lineMpp = flying ? 1.1 : 0.45; // lanes are still drawn from higher up
+      for (let y = top; y < H; y++) {
         const depth = (FOCAL * CAM_H) / (y - HORIZON + 0.5);
         const mpp = depth / FOCAL;                       // meters per pixel
-        const half = Math.min(0.16, Math.max(0.035, mpp * 0.55)); // line half width
+        const half = Math.min(flying ? 0.4 : 0.16, Math.max(0.035, mpp * 0.55)); // line half width
         let wx = cam.x + cam.fx * depth + rx * (-W / 2 + 0.5) * mpp;
         let wy = cam.y + cam.fy * depth + ry * (-W / 2 + 0.5) * mpp;
-        const far = depth > 90;
+        const far = depth > (flying ? 220 : 90);
         const depthStep = depth / (y - HORIZON + 0.5) / 2;
         for (let x = 0; x < W; x++, i++, wx += rx * mpp, wy += ry * mpp) {
           Track.locate(wx, wy, at);
@@ -176,7 +203,7 @@
           let c;
           if (n >= -edge - half && n <= edge + half) {
             const off = ((n + edge) % lane + lane) % lane;
-            if (mpp < 0.45 && (off < half || off > lane - half)) c = C.line;
+            if (mpp < lineMpp && (off < half || off > lane - half)) c = C.line;
             else if (at.s < 0.9) c = (Math.floor(at.s / 0.45) + Math.floor((n + edge) / 0.625)) % 2 ? C.dark : C.line;
             else c = alt ? C.track : C.trackAlt;
           } else if (n < 0) {
@@ -189,7 +216,7 @@
         }
       }
       groundCtx.putImageData(ground, 0, 0);
-      ctx.drawImage(groundCanvas, 0, HORIZON);
+      ctx.drawImage(groundCanvas, 0, 0, W, H - top, 0, top, W, H - top);
     }
 
     // ---------- Stands ----------
@@ -225,15 +252,21 @@
     function standItems(items, now, excited) {
       for (const st of stands) {
         const mid = view(st.s + SEG / 2, st.front, 0);
-        if (mid.d < -SEG || mid.d > 190 || Math.abs(mid.r) > mid.d * 1.3 + 12) continue;
+        if (mid.d < -SEG || mid.d > (flying ? 400 : 190) || Math.abs(mid.r) > mid.d * 1.3 + 12) continue;
         items.push({
           d: view(st.s + SEG / 2, (st.front + st.back) / 2, 0).d,
           draw() {
             const a = st.s, b = st.s + SEG;
+            const front = () => poly([view(a, st.front, 0), view(b, st.front, 0), view(b, st.front, st.low), view(a, st.front, st.low)],
+              AD_COLORS[(st.k >> 1) % AD_COLORS.length]);
+            // Seen from behind, the front wall is hidden by the seats.
+            const foot = Track.pointAt(a + SEG / 2, st.front);
+            const away = Math.sign(st.back - st.front);
+            const behind = away * ((cam.x - foot.x) * Math.sin(foot.heading) - (cam.y - foot.y) * Math.cos(foot.heading)) > 0;
+            if (behind) front();
             poly([view(a, st.front, st.low), view(b, st.front, st.low), view(b, st.back, st.high), view(a, st.back, st.high)],
               st.k % 2 ? '#2b2b45' : '#33334f');
-            poly([view(a, st.front, 0), view(b, st.front, 0), view(b, st.front, st.low), view(a, st.front, st.low)],
-              AD_COLORS[(st.k >> 1) % AD_COLORS.length]);
+            if (!behind) front();
             const skip = mid.d > 90 ? 2 : 1;
             for (let i = 0; i < st.fans.length; i += skip) {
               const f = st.fans[i];
@@ -254,7 +287,7 @@
     function hurdleItems(items, race) {
       const player = race.player;
       Race.HURDLES.forEach((s, index) => {
-        if (s - player.s < -3 || s - player.s > 75) return;
+        if (!flying && (s - player.s < -3 || s - player.s > 75)) return;
         for (const runner of race.runners) {
           const n = Track.laneOffset(runner.lane), w = Track.LANE_WIDTH * 0.4;
           const base = view(s, n, 0);
@@ -283,9 +316,9 @@
     function gantryItem(items) {
       const e = Track.HALF_WIDTH + 0.5;
       // High enough to start above the screen, whatever the layout.
-      const low = BASE_CAM_H + (HORIZON + 20) / 30, high = low + 0.8;
+      const low = BASE_CAM_H + (screenLayout.horizon + 20) / 30, high = low + 0.8;
       const mid = view(0.5, 0, 0);
-      if (mid.d < NEAR + 0.5 || mid.d > 120) return;
+      if (mid.d < NEAR + 0.5 || mid.d > (flying ? 400 : 120)) return;
       items.push({
         d: mid.d,
         draw() {
@@ -297,6 +330,110 @@
           if (p.s > 7 && p.y > 0) text('FINISH', p.x, p.y, '#222', Math.max(1, Math.floor(p.s / 14)), 'center');
         },
       });
+    }
+
+    // ---------- Advertising ----------
+
+    // Writes on a flat surface of the world. at(u, v) maps text units (u along the word,
+    // v downwards) to camera space.
+    function paint(letters, at, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (let i = 0; i < letters.length; i++) {
+        const g = Font.GLYPHS[letters[i]];
+        if (!g) continue;
+        for (let row = 0; row < 5; row++) {
+          for (let col = 0; col < 3; col++) {
+            if (g[row * 3 + col] !== '1') continue;
+            let end = col; // lit pixels side by side are painted at once
+            while (end < 2 && g[row * 3 + end + 1] === '1') end++;
+            const u = i * 4 + col, wide = end - col + 1;
+            const corners = [at(u, row), at(u + wide, row), at(u + wide, row + 1), at(u, row + 1)];
+            col = end;
+            if (corners.some((c) => c.d < NEAR)) continue;
+            corners.map(screen).forEach((p, n) => (n ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+            ctx.closePath();
+          }
+        }
+      }
+      ctx.fill();
+    }
+
+    // Remembers where a face of an advert was drawn.
+    function spot(slot, corners) {
+      if (corners.some((c) => c.d < NEAR)) return;
+      const points = corners.map(screen);
+      const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+      const piece = { slot, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+      if (piece.x1 > 0 && piece.x0 < W && piece.y1 > 0 && piece.y0 < H) adverts.push(piece);
+    }
+
+    const PIECES = 4; // boards are drawn in pieces, to sort them among the other things
+    function boardItems(items) {
+      for (const ad of Ads.BOARDS) {
+        const middle = view(ad.s + ad.length / 2, ad.n, 0);
+        if (middle.d < -ad.length || middle.d > (flying ? 260 : 110)) continue;
+        // The word reads left to right from whichever side the camera is on.
+        const foot = Track.pointAt(ad.s + ad.length / 2, ad.n);
+        const rightwards = (cam.x - foot.x) * Math.sin(foot.heading) - (cam.y - foot.y) * Math.cos(foot.heading) > 0;
+        const units = ad.text.length * 4 - 1;
+        const unit = Math.min((ad.length - 0.8) / units, (ad.high - ad.low - 0.4) / 5);
+        const margin = (ad.length - units * unit) / 2, head = ad.high - (ad.high - ad.low - 5 * unit) / 2;
+        const along = (m) => (rightwards ? ad.s + m : ad.s + ad.length - m);
+        for (let k = 0; k < PIECES; k++) {
+          const from = (k * ad.length) / PIECES, to = ((k + 1) * ad.length) / PIECES;
+          const centre = view(along((from + to) / 2), ad.n, 0);
+          if (centre.d < NEAR) continue;
+          items.push({
+            d: centre.d,
+            draw() {
+              const face = [view(along(from), ad.n, ad.low), view(along(to), ad.n, ad.low),
+                view(along(to), ad.n, ad.high), view(along(from), ad.n, ad.high)];
+              poly(face, ad.back);
+              spot(ad.slot, face);
+              // Each piece writes the whole word, cut to its own stretch.
+              if (unit * screen(centre).s < 0.5) return;
+              ctx.save();
+              const edge = [view(along(from), ad.n, ad.low - 1), view(along(to), ad.n, ad.low - 1),
+                view(along(to), ad.n, ad.high + 1), view(along(from), ad.n, ad.high + 1)];
+              if (edge.every((c) => c.d >= NEAR)) {
+                ctx.beginPath();
+                edge.map(screen).forEach((p, n) => (n ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+                ctx.clip();
+              }
+              paint(ad.text, (u, v) => view(along(margin + u * unit), ad.n, head - v * unit), ad.ink);
+              ctx.restore();
+            },
+          });
+        }
+      }
+    }
+
+    function archItems(items) {
+      const e = Track.HALF_WIDTH + 0.7;
+      for (const ad of Ads.ARCHES) {
+        const mid = view(ad.s, 0, 0);
+        if (mid.d < NEAR + 0.3 || mid.d > (flying ? 260 : 130)) continue;
+        items.push({
+          d: mid.d,
+          draw() {
+            for (const n of [-e, e]) {
+              poly([view(ad.s, n - 0.1, 0), view(ad.s, n + 0.1, 0), view(ad.s, n + 0.1, ad.low), view(ad.s, n - 0.1, ad.low)], '#ddd');
+            }
+            const face = [view(ad.s, -e, ad.low), view(ad.s, e, ad.low), view(ad.s, e, ad.high), view(ad.s, -e, ad.high)];
+            poly(face, ad.back);
+            spot(ad.slot, face);
+            const units = ad.text.length * 4 - 1;
+            const unit = Math.min((2 * e - 0.8) / units, (ad.high - ad.low - 0.3) / 5);
+            if (unit * screen(mid).s < 0.5) return;
+            const foot = Track.pointAt(ad.s, 0);
+            const ahead = (foot.x - cam.x) * Math.cos(foot.heading) + (foot.y - cam.y) * Math.sin(foot.heading);
+            const turn = ahead > 0 ? 1 : -1;
+            const head = ad.high - (ad.high - ad.low - 5 * unit) / 2;
+            paint(ad.text, (u, v) => view(ad.s, turn * (u - units / 2) * unit, head - v * unit), ad.ink);
+          },
+        });
+      }
     }
 
     // ---------- Long jump pit ----------
@@ -343,10 +480,13 @@
     // ---------- Speed cues ----------
 
     const POLE_GAP = 6;
-    function poleItems(items, player) {
+    function poleItems(items, player, adverts) {
       const first = Math.ceil((player.s - 4) / POLE_GAP);
       for (let k = first; k < first + 12; k++) {
         for (const n of [-5.2, 5.2]) {
+          // A board on that side takes the place of the poles.
+          const s = (((k * POLE_GAP) % Track.LENGTH) + Track.LENGTH) % Track.LENGTH;
+          if (adverts && Ads.BOARDS.some((b) => b.n * n > 0 && s > b.s - 2 && s < b.s + b.length + 2)) continue;
           const base = view(k * POLE_GAP, n, 0);
           if (base.d < NEAR + 0.2) continue;
           items.push({
@@ -388,7 +528,7 @@
       for (const r of race.runners) {
         const n = Track.laneOffset(r.lane);
         const spot = view(r.s, n, 0);
-        if (spot.d < NEAR + 0.6 || spot.d > 140) continue;
+        if (spot.d < NEAR + 0.6 || spot.d > (flying ? 400 : 140)) continue;
         items.push({
           d: spot.d - 0.01,
           draw() {
@@ -404,7 +544,7 @@
             const feetY = p.y - height * p.s;
             avatar.draw(ctx, p.x, feetY, k, Avatar.lookFor(r, Countries),
               { speed: r.speed, cycle: r.cycle, air: r.jumpT >= 0 });
-            if (!r.isPlayer && spot.d < 35) {
+            if (!r.isPlayer && !flying && spot.d < 35) {
               text(r.name, p.x, feetY - 68 * k - 7, '#fff', 1, 'center');
             }
           },
@@ -412,8 +552,11 @@
       }
     }
 
-    function scene(race, now) {
-      aim(race.player);
+    // intro: seconds into the drone shots, or undefined during the competition.
+    function scene(race, now, intro) {
+      if (intro === undefined) aim(race.player);
+      else fly(race.player, intro);
+      adverts = [];
       // Camera shake at high speed.
       const shake = rush > 0.6 && race.player.jumpT < 0 ? Math.round(Math.sin(now / 28)) : 0;
       ctx.save();
@@ -422,11 +565,13 @@
       drawGround(race.pit, Track.laneOffset(race.player.lane));
       const items = [];
       standItems(items, now, race.player.speed > 5);
-      poleItems(items, race.player);
+      poleItems(items, race.player, !race.pit);
       if (race.pit) pitItems(items, race);
       else {
         gantryItem(items);
         hurdleItems(items, race);
+        boardItems(items);
+        archItems(items);
       }
       runnerItems(items, race, now);
       items.sort((a, b) => b.d - a.d); // painter's algorithm: far to near
@@ -455,6 +600,7 @@
     resize({ ...Layout.LANDSCAPE, top: 0, bottom: 0, portrait: false });
     return {
       scene, minimap, text, rect, ctx, resize,
+      advertAt: (x, y) => Ads.hit(adverts, x, y),
       get W() { return W; },
       get H() { return H; },
       get layout() { return screenLayout; },
