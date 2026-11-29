@@ -249,6 +249,12 @@ already full) needs no rest.
 Bars, medals and the time of the last session are stored in the browser (`localStorage`):
 clearing it also loses the progress. The rest relies on the clock of the device.
 
+## Debug mode (temporary)
+
+Adding `?debug` to the address (`https://finger-podium.github.io/?debug`) plays any event without
+limits: nothing is locked or worn out, rivals and controls are those of a new athlete, and no
+medals or records are saved. A `DEBUG` tag shows at the bottom left. **Remove it before launch.**
+
 ## Screens
 
 1. **Title**: single player, my athlete, training and the final (multiplayer is not available

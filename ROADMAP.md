@@ -11,6 +11,10 @@ Ideas agreed for later phases. Nothing here is implemented yet unless marked.
 4. Training and shop
 5. Career mode with different endings
 
+## Before launch
+
+- Remove the temporary `?debug` mode (`freePlay` in `game.js`, and its section in `README.md`).
+
 ## Training and career
 
 - Decisions between races: eat, train, rest or dope.

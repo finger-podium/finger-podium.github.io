@@ -7,6 +7,9 @@
   const menu = Menu.createMenu(view, Avatar.createAvatar(Countries, Font, 4), Countries, Font);
   const { text, rect, ctx } = view;
   const art = Art.createArt(view, Avatar.createAvatar(Countries, Font, 4), Countries);
+  // TEMPORARY, remove before launch: "?debug" in the address plays any event without limits
+  // or rewards. Nothing is locked or worn out, and no medals or records are saved.
+  const freePlay = new URLSearchParams(location.search).has('debug');
   // Training bars and medals, kept between visits.
   const store = {
     career: null,
@@ -15,7 +18,9 @@
   try { store.career = Career.create(JSON.parse(localStorage.getItem('career'))); } catch (_) {}
   if (!store.career) store.career = Career.create();
   const home = Home.createHome(view, art, () => store.career.medals,
-    (id) => (Career.EVENTS[id] ? Career.needs(store.career, id) : []).map((n) => ({ ...n, min: Career.MIN })));
+    (id) => (!freePlay && Career.EVENTS[id] ? Career.needs(store.career, id) : []).map((n) => ({ ...n, min: Career.MIN })));
+  // The form of the athlete; in debug mode always that of a new one.
+  const edgeFor = (id) => Career.edge(freePlay ? Career.create() : store.career, id);
   const careerUi = CareerUi.create({
     view, store, avatar: Avatar.createAvatar(Countries, Font, 4),
     look: () => ({
@@ -87,7 +92,7 @@
   const shell = {
     power: drawPower, panel, button: drawButton, resultsBoxes, quitBox, over,
     startBanner: drawStart, call: (name) => sound.call(name),
-    save: (key, value) => save(key, value),
+    save: (key, value) => { if (!freePlay) save(key, value); }, // personal records
     exit: openMenu,
     restart: start,
     relock: () => { if (!mobile.isTouch() && active && active.lock) lockPointer(); },
@@ -186,7 +191,7 @@
     detector.reset();
     race = Race.createRace({
       difficulty: profile.difficulty, country: profile.country, playerName: profile.name.trim(),
-      edge: Career.edge(store.career, 'hurdles400'),
+      edge: edgeFor('hurdles400'),
     });
     starter = Starter.create();
     jumps = 0; lastSource = '-';
@@ -226,7 +231,7 @@
     const again = state === 'finished';
     paused = false;
     // Competing wears the athlete out: too tired, the event explains what to train.
-    if (Career.missing(store.career, eventId).length) {
+    if (!freePlay && Career.missing(store.career, eventId).length) {
       show('events');
       home.events.explain(eventId);
       return;
@@ -234,7 +239,7 @@
     newRace();
     active = screens[eventId] || null;
     if (active) {
-      profile.edge = Career.edge(store.career, eventId);
+      profile.edge = edgeFor(eventId);
       active.start(profile);
       state = 'event';
     } else {
@@ -243,8 +248,10 @@
       introTime = 0;
     }
     // Spent after the form of this competition has been taken.
-    Career.wear(store.career, eventId, profile.difficulty);
-    store.save();
+    if (!freePlay) {
+      Career.wear(store.career, eventId, profile.difficulty);
+      store.save();
+    }
     canvas.style.cursor = '';
     mobile.closeName();
     if (mobile.isTouch()) mobile.enterFullscreen();
@@ -572,7 +579,7 @@
       const t = race.player.finishTime;
       if (t !== null && (!best || t < best)) {
         best = t;
-        save('hurdles.best400v2', best);
+        if (!freePlay) save('hurdles.best400v2', best);
       }
     }
   }
@@ -763,6 +770,7 @@
   }
 
   function award() {
+    if (freePlay) return;
     const medal = medalNow();
     if (!medal) { awarded = null; return; }
     if (awarded) return;
@@ -802,8 +810,9 @@
     } else if (state === 'menu') {
       menu.draw(profile, now, mobile.isTouch(), {
         ...Home.EVENTS.find((ev) => ev.id === eventId),
-        needs: Career.needs(store.career, eventId, profile.difficulty), medal: store.career.medals[eventId],
-        locked: Career.missing(store.career, eventId).length > 0,
+        needs: freePlay ? null : Career.needs(store.career, eventId, profile.difficulty),
+        medal: store.career.medals[eventId],
+        locked: !freePlay && Career.missing(store.career, eventId).length > 0,
       });
     } else if (careerScreen()) {
       careerUi.draw(state, now, mobile.isTouch(), art);
@@ -819,6 +828,7 @@
     }
     if (awarded && !picker.isOpen()) drawMedal();
     if (paused) drawPause();
+    if (freePlay) text('DEBUG', 2, view.layout.h - view.layout.bottom - 6, '#ff5de4');
     // The sound may start by itself a moment after loading.
     if (!splash.hidden && !splashPressed && !sound.blocked()) closeSplash();
     if (!splash.hidden) drawSplash(now);
