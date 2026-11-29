@@ -13,7 +13,7 @@ function run({ speed, jumps = true, difficulty = 'normal', seed = 7 }) {
   const race = Race.createRace({ difficulty, rng: seeded(seed) });
   const p = race.player;
   for (let i = 0; i < 60 * 300 && !race.over; i++) {
-    const ahead = Race.HURDLES[p.next] - p.s;
+    const ahead = race.hurdles[p.next] - p.s;
     if (jumps && ahead <= p.speed * Race.JUMP_TIME * 0.5) Race.jump(p);
     Race.step(race, 1 / 60, speed);
   }
@@ -69,6 +69,33 @@ test('harder levels have faster winners', () => {
   assert.ok(win('hard') < win('normal') && win('normal') < win('easy'));
 });
 
+
+test('easy keeps the regular hurdles, harder levels place them anew in each race', () => {
+  const lay = (difficulty, seed) => Race.createRace({ difficulty, rng: seeded(seed) }).hurdles;
+  for (let seed = 1; seed <= 20; seed++) assert.deepStrictEqual(lay('easy', seed), Race.HURDLES);
+  for (const [level, min, max] of [['normal', 27, 43], ['hard', 22, 48]]) {
+    const seen = new Set();
+    for (let seed = 1; seed <= 500; seed++) {
+      const list = lay(level, seed * 97);
+      assert.strictEqual(list.length, 10);
+      assert.ok(list[0] >= 34 && list[9] >= 335 && list[9] <= 385, `${level} ${list}`);
+      for (let i = 1; i < list.length; i++) {
+        const gap = list[i] - list[i - 1];
+        assert.ok(gap >= min && gap <= max, `${level} gap ${gap}`);
+      }
+      seen.add(list.join());
+    }
+    assert.ok(seen.size > 490, `${level} ${seen.size}`);
+  }
+});
+
+test('a well timed player clears any layout', () => {
+  for (const difficulty of ['normal', 'hard']) {
+    for (let seed = 1; seed <= 100; seed++) {
+      assert.strictEqual(run({ speed: 15, difficulty, seed: seed * 31 }).player.knocked.size, 0);
+    }
+  }
+});
 
 test('the player keeps name and country, rivals wear other colors', () => {
   const race = Race.createRace({ playerName: 'BRIAN', country: 'JPN', rng: seeded(3) });

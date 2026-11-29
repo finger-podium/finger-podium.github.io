@@ -13,8 +13,14 @@
   const CLEAR_HEIGHT = 0.5;      // minimum feet height to clear a hurdle
   const DNF_AFTER = 25;          // seconds the player gets once every rival is done
   const PLAYER_LANE = 2;
-  // 400 m hurdles layout: first at 45 m, then every 35 m.
+  // 400 m hurdles layout of the easy level: first at 45 m, then every 35 m.
   const HURDLES = Array.from({ length: 10 }, (_, i) => 45 + i * 35);
+  // Harder levels place them anew in every race, within these ranges of meters.
+  const SPREAD = {
+    normal: { first: [38, 54], gap: [27, 43] },
+    hard: { first: [34, 58], gap: [22, 48] },
+  };
+  const LAST_HURDLE = [335, 385]; // where the tenth one may stand
 
   const DIFFICULTY = { easy: 0.96, normal: 1.06, hard: 1.13 };
   const RIVALS = ['VEGA', 'ROSSI', 'TANAKA', 'OKORO', 'SILVA'];
@@ -34,6 +40,20 @@
       [list[i], list[j]] = [list[j], list[i]];
     }
     return list;
+  }
+
+  // Where the hurdles of a race stand, in meters. All lanes share them.
+  function layHurdles(difficulty, rng) {
+    const spread = SPREAD[difficulty];
+    if (!spread) return HURDLES.slice();
+    const pick = ([from, to]) => from + rng() * (to - from);
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const list = [Math.round(pick(spread.first))];
+      while (list.length < HURDLES.length) list.push(list[list.length - 1] + Math.round(pick(spread.gap)));
+      const last = list[list.length - 1];
+      if (last >= LAST_HURDLE[0] && last <= LAST_HURDLE[1]) return list;
+    }
+    return HURDLES.slice();
   }
 
   function createRace({
@@ -60,7 +80,7 @@
       k++;
     }
     return {
-      runners, player: runners[PLAYER_LANE], difficulty,
+      runners, player: runners[PLAYER_LANE], difficulty, hurdles: layHurdles(difficulty, rng),
       time: 0, winner: null, allRivalsAt: null, over: false,
     };
   }
@@ -90,8 +110,9 @@
       accelerate(r, r.pace * (1 + 0.05 * Math.sin(race.time * r.wave + r.phase)), 1.6, dt);
     }
 
-    if (!r.isPlayer && r.next < HURDLES.length && !r.misses[r.next]) {
-      const ahead = HURDLES[r.next] - r.s;
+    const { hurdles } = race;
+    if (!r.isPlayer && r.next < hurdles.length && !r.misses[r.next]) {
+      const ahead = hurdles[r.next] - r.s;
       if (ahead > 0 && ahead <= r.speed * JUMP_TIME * 0.5) jump(r);
     }
     if (r.stumble > 0) {
@@ -103,7 +124,7 @@
     r.s += r.speed * dt;
     r.cycle += r.speed * dt * 0.34;
 
-    if (r.next < HURDLES.length && r.s >= HURDLES[r.next]) {
+    if (r.next < hurdles.length && r.s >= hurdles[r.next]) {
       if (jumpHeight(r) < CLEAR_HEIGHT) {
         r.knocked.add(r.next);
         r.stumble = 0.8;

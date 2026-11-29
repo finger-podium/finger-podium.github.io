@@ -4,7 +4,6 @@ const assert = require('node:assert');
 const Flyover = require('./flyover.js');
 const Ads = require('./ads.js');
 const Font = require('./font.js');
-const Race = require('./race.js');
 const Track = require('./track.js');
 
 const chase = { x: -42, y: -34, heading: 0, dist: 4, h: 2.55, focal: 160, aim: 0.9 };
@@ -21,10 +20,10 @@ test('the last shot ends exactly where the race camera is', () => {
   }
 });
 
-test('every advert can be written with the game font and leaves the hurdles clear', () => {
+test('every advert can be written with the game font and stays off the lanes', () => {
   for (const ad of [...Ads.BOARDS, ...Ads.ARCHES]) {
     for (const letter of ad.text) assert.ok(letter === ' ' || Font.GLYPHS[letter], letter);
   }
   for (const board of Ads.BOARDS) assert.ok(Math.abs(board.n) > Track.HALF_WIDTH);
-  for (const arch of Ads.ARCHES) assert.ok(Race.HURDLES.every((s) => Math.abs(s - arch.s) > 5));
+  for (const arch of Ads.ARCHES) assert.ok(arch.low > 3); // a jumping runner passes under
 });

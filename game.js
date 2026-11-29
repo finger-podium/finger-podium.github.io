@@ -608,7 +608,7 @@
     view.minimap(race);
 
     if (state === 'running') {
-      const hurdle = Race.HURDLES[p.next];
+      const hurdle = race.hurdles[p.next];
       const alertY = horizon - 26;
       if (p.stumble > 0) text('OUCH!', W / 2, alertY, '#e8505b', 3, 'center');
       else if (race.difficulty !== 'hard' && hurdle && hurdle - p.s < p.speed * 0.5 && p.jumpT < 0) {

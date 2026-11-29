@@ -294,7 +294,7 @@
 
     function hurdleItems(items, race) {
       const player = race.player;
-      Race.HURDLES.forEach((s, index) => {
+      race.hurdles.forEach((s, index) => {
         if (!flying && (s - player.s < -3 || s - player.s > 75)) return;
         for (const runner of race.runners) {
           const n = Track.laneOffset(runner.lane), w = Track.LANE_WIDTH * 0.4;

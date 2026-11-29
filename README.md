@@ -25,7 +25,8 @@ hurdles and, in the long jump, makes that attempt a foul.
 
 ## 400 m hurdles rules
 
-- One lap, six lanes, ten hurdles (first at 45 m, then every 35 m).
+- One lap, six lanes, ten hurdles. On Easy they are regular (first at 45 m, then every 35 m);
+  Normal and Hard place them anew in every race (27-43 m and 22-48 m apart).
 - Before the race, 7.6 s of drone shots (`flyover.js`): the stadium from above, a low pass by
   the advertising boards and a descent to the runner's back. A tap, click or key skips them, and
   retries go straight to the start.
