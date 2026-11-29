@@ -13,6 +13,7 @@ function circles(d, { radius = 60, turns = 4, perSecond = 2, clockwise = true, f
     const a = (clockwise ? 1 : -1) * 2 * Math.PI * turns * (i / samples);
     const x = radius * Math.cos(a), y = radius * Math.sin(a);
     t += STEP;
+    d.update(STEP / 1000);
     d.feed(x - px, y - py, t);
     px = x; py = y;
   }
@@ -122,19 +123,69 @@ test('lifting after resting, going down or without spinning does nothing', () =>
   assert.strictEqual(rested.throws.length + down.throws.length + still.throws.length, 0);
 });
 
-test('the throw faces where the athlete is, and the swipe barely turns him', () => {
+// Time passes with the finger still or gone.
+const wait = (d, seconds) => { for (let i = 0; i < seconds * 60; i++) d.update(1 / 60); };
+
+test('the athlete spins at his own pace, however fast the circles', () => {
+  const turnsMade = (perSecond) => {
+    const { d } = detector();
+    circles(d, { perSecond, turns: perSecond * 4 }); // four seconds
+    return d.angle / (2 * Math.PI);
+  };
+  for (const perSecond of [1.5, 4]) {
+    const made = turnsMade(perSecond);
+    assert.ok(made > 1.2 && made < d0().cfg.spinSpeed * 4, `${perSecond}: ${made}`);
+  }
+  assert.ok(Math.abs(turnsMade(4) - turnsMade(1.5)) < 0.5);
+});
+const d0 = () => detector().d;
+
+test('he spins the way the circles go', () => {
   for (const clockwise of [true, false]) {
-    for (const long of [true, false]) {
+    const { d } = detector();
+    circles(d, { clockwise });
+    assert.strictEqual(Math.sign(d.angle), clockwise ? 1 : -1);
+  }
+});
+
+test('he winds down to a stop when the circles stop, and power drains faster', () => {
+  const { d } = detector();
+  circles(d);
+  assert.ok(d.momentum > 0.9 && d.circling);
+  const full = d.power;
+  wait(d, 1);
+  assert.ok(!d.circling && d.momentum > 0.2 && d.momentum < 0.7, String(d.momentum));
+  assert.ok(full - d.power > 0.1, `${full} ${d.power}`);
+  wait(d, 1.5);
+  assert.strictEqual(d.momentum, 0);
+  const stopped = d.angle;
+  wait(d, 1);
+  assert.strictEqual(d.angle, stopped);
+});
+
+test('the throw goes the way he faced when the swipe began, however long it takes', () => {
+  for (const clockwise of [true, false]) {
+    for (const steps of [5, 12]) {
       const { d, throws } = detector();
-      const t = circles(d, { clockwise });
+      let t = circles(d, { clockwise });
+      for (let i = 0; i < 25; i++) { d.update(STEP / 1000); t += STEP; } // finger back on later
       const before = d.angle;
-      if (long) swipeUp(d, t + 400);
-      else d.lift(shortSwipe(d, t + 400) + 10);
+      for (let i = 0; i < steps; i++) { d.update(STEP / 1000); d.feed(0, -12, (t += STEP)); }
+      d.lift(t + 10);
       assert.strictEqual(throws.length, 1);
       assert.strictEqual(throws[0].facing, d.angle);
-      assert.ok(Math.abs(d.angle - before) <= 2 * d.cfg.maxStep, `${d.angle} ${before}`);
+      assert.ok(Math.abs(throws[0].facing - before) < 0.1, `${throws[0].facing} ${before}`);
     }
   }
+});
+
+test('swiping straight out of the circles aims where he was a moment ago', () => {
+  const { d, throws } = detector();
+  let t = circles(d, { turns: 4.5 }); // ends on the left side, going up
+  const before = d.angle;
+  for (let i = 0; i < 10; i++) { d.update(STEP / 1000); d.feed(0, -25, (t += STEP)); }
+  assert.strictEqual(throws.length, 1);
+  assert.ok(Math.abs(throws[0].facing - before) < 0.6, `${throws[0].facing} ${before}`);
 });
 
 test('lifting the finger in the middle of a circle does not throw', () => {

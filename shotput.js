@@ -9,12 +9,14 @@
   const { round, best } = Contest;
 
   const ATTEMPTS = 3;
-  const TIME_LIMIT = 8;     // seconds to throw once the spin starts
+  const TIME_LIMIT = 10;    // seconds to throw once the spin starts
   // Degrees to each side of straight ahead where a shot counts.
   const SECTOR = { easy: 50, normal: 42, hard: 33 };
   const MIN_DISTANCE = 8;
   const RANGE = 14;         // m added by a full power bar
   const FLIGHT_TIME = 1.7;  // seconds on screen
+  // Turns per second of the athlete in full swing: slower leaves longer to aim.
+  const SPIN_SPEED = { easy: 0.5, normal: 0.65, hard: 0.8 };
   const DIFFICULTY = { easy: 0.96, normal: 1, hard: 1.04 };
   const BASE_MARKS = [15.2, 16.4, 17.5, 18.5, 19.6];
 
@@ -62,14 +64,16 @@
 
   const sector = (c) => SECTOR[c.difficulty] || SECTOR.normal;
 
+  // Meters of a straight shot thrown with this power (0..1).
+  const reach = (power) => MIN_DISTANCE + RANGE * Math.max(0, Math.min(1, power)) ** 0.85;
+
   // power: 0..1. facing: degrees the athlete is turned away from the field at the
   // release, positive to the right. The shot leaves exactly that way.
   function throwShot(c, power, facing = 0) {
     if (c.phase !== 'spin') return false;
     const off = facing - 360 * Math.round(facing / 360); // -180..180
-    const reach = MIN_DISTANCE + RANGE * Math.max(0, Math.min(1, power)) ** 0.85;
     const crooked = Math.min(60, Math.abs(off));
-    const distance = reach * Math.cos((crooked * Math.PI) / 450); // slightly less when crooked
+    const distance = reach(power) * Math.cos((crooked * Math.PI) / 450); // slightly less when crooked
     const rad = (off * Math.PI) / 180;
     c.shot = {
       distance, side: Math.sin(rad) * distance, forward: Math.cos(rad) * distance,
@@ -100,8 +104,8 @@
   const standings = (c) => Contest.byBest(c.athletes);
 
   const api = {
-    ATTEMPTS, TIME_LIMIT, SECTOR, FLIGHT_TIME, DIFFICULTY,
-    createContest, sector, begin, throwShot, step, nextAttempt, isOver, best, standings,
+    ATTEMPTS, TIME_LIMIT, SECTOR, SPIN_SPEED, FLIGHT_TIME, DIFFICULTY,
+    createContest, sector, reach, begin, throwShot, step, nextAttempt, isOver, best, standings,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else root.ShotPut = api;

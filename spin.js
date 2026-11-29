@@ -1,5 +1,7 @@
-// Circle gesture: drawing circles builds power, a straight swipe up throws.
-// Works with any stream of movement deltas (finger, trackpad or wheel).
+// Circle gesture: drawing circles builds power and keeps the athlete spinning at a pace of
+// his own, which winds down when the circles stop. A straight swipe up throws, the way the
+// athlete faced when the swipe began. Works with any stream of movement deltas (finger,
+// trackpad or wheel).
 (function (root) {
   'use strict';
 
@@ -23,7 +25,13 @@
     liftShare: 0.65,      // ...or are this long compared with the width of the circles
     liftWithinMs: 200,    // the lift has to follow the swipe this soon
     historyMs: 900,
-    maxStep: 0.35,     // radians the animation may turn per sample
+    spinSpeed: 0.65,   // turns per second of the athlete in full swing
+    graceMs: 350,      // pause in the circles that goes unnoticed (a swipe fits in it)
+    spinUp: 2.5,       // how fast he gets going, per second
+    windDown: 1.5,     // seconds from full swing to a stop
+    idleLeak: 3,       // power is lost this many times faster while not circling
+    aimWindowMs: 450,  // longest swipe followed back to where it began
+    aimBend: 35,       // degrees a swipe may bend and still be the same swipe
   };
 
   class SpinDetector {
@@ -36,7 +44,10 @@
     reset() {
       this.power = 0;
       this.turned = 0;       // radians of circling so far
-      this.angle = 0;        // signed, drives the animation
+      this.angle = 0;        // where the athlete faces, radians; positive to the right
+      this.momentum = 0;     // 0 standing still, 1 full swing
+      this.direction = 1;    // way he spins, taken from the circles
+      this.idle = Infinity;  // seconds since the last stretch of circle
       this.thrown = false;
       this.x = 0; this.y = 0;
       this.lastT = -Infinity;
@@ -57,10 +68,10 @@
       this.lastT = t;
       if (!this.anchor) {
         this.anchor = { x: this.x, y: this.y };
-        this.points.push({ x: this.x, y: this.y, t }); // where it starts
+        this.points.push({ x: this.x, y: this.y, t, facing: this.angle }); // where it starts
       }
       this.x += dx; this.y += dy;
-      this.points.push({ x: this.x, y: this.y, t });
+      this.points.push({ x: this.x, y: this.y, t, facing: this.angle });
       while (this.points[0].t < t - this.cfg.historyMs) this.points.shift();
       this._turn();
       this._checkThrow(t);
@@ -79,14 +90,42 @@
           // Only a steady curve counts, so shaking the finger adds nothing.
           this.curve = this.curve * 0.75 + turn * 0.25;
           if (Math.abs(this.curve) > this.cfg.minCurve && Math.sign(turn) === Math.sign(this.curve)) {
-            this.turned += Math.abs(turn);
-            // Capped so the corner into the throwing swipe does not spin the athlete.
-            this.angle += Math.max(-this.cfg.maxStep, Math.min(this.cfg.maxStep, turn));
-            this.power = Math.min(1, this.power + Math.abs(turn) * this.cfg.gain);
+            this.drive(Math.abs(turn), Math.sign(turn), Math.abs(turn) * this.cfg.gain);
           }
         } else this.curve = 0;
       }
       this.heading = heading;
+    }
+
+    // A stretch of circling: `radians` more of it, towards `direction`, worth `power`.
+    drive(radians, direction, power) {
+      this.turned += radians;
+      this.direction = direction;
+      this.idle = 0;
+      this.power = Math.min(1, this.power + power);
+    }
+
+    // Whether the circles are still going (or paused too briefly to matter).
+    get circling() {
+      return this.idle * 1000 < this.cfg.graceMs;
+    }
+
+    // Where the athlete faced when the swipe that ends the movement began.
+    _aim() {
+      const points = this.points, n = points.length, end = points[n - 1];
+      const from = points[Math.max(0, n - 4)];
+      const way = Math.atan2(end.y - from.y, end.x - from.x);
+      const limit = (this.cfg.aimBend * Math.PI) / 180;
+      let start = end;
+      for (let i = n - 2; i >= 0; i--) {
+        const p = points[i], next = points[i + 1];
+        if (end.t - p.t > this.cfg.aimWindowMs) break;
+        const dx = next.x - p.x, dy = next.y - p.y;
+        const bend = Math.atan2(dy, dx) - way;
+        if (Math.hypot(dx, dy) > 0.5 && Math.abs(Math.atan2(Math.sin(bend), Math.cos(bend))) > limit) break;
+        start = p;
+      }
+      return start.facing;
     }
 
     _checkThrow(t) {
@@ -125,10 +164,11 @@
       };
     }
 
-    // The athlete lets go facing where he is seen at this moment (`facing`, radians).
-    // The direction of the swipe itself does not aim the shot.
+    // The athlete lets go facing where he was seen when the swipe began (`facing`,
+    // radians), however long the swipe took. Its direction does not aim the shot.
     _throw(side, up) {
       this.thrown = true;
+      this.angle = this._aim();
       this.onThrow({
         power: this.power, angle: (Math.atan2(side, up) * 180) / Math.PI, facing: this.angle,
       });
@@ -153,7 +193,15 @@
 
     update(dt) {
       if (this.thrown) return;
-      const leak = this.cfg.leakBase + this.cfg.leakProportional * this.power;
+      const c = this.cfg;
+      this.idle += dt;
+      this.momentum = this.circling
+        ? this.momentum + (1 - this.momentum) * Math.min(1, c.spinUp * dt)
+        : Math.max(0, this.momentum - dt / c.windDown);
+      // A little quicker the more power he carries.
+      const speed = c.spinSpeed * this.momentum * (0.75 + 0.25 * this.power);
+      this.angle += this.direction * speed * 2 * Math.PI * dt;
+      const leak = (c.leakBase + c.leakProportional * this.power) * (this.circling ? 1 : c.idleLeak);
       this.power = Math.max(0, this.power - leak * dt);
     }
   }

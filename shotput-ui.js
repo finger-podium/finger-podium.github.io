@@ -35,6 +35,7 @@
         difficulty: profile.difficulty, country: profile.country, playerName: profile.name.trim(),
         edge: profile.edge,
       });
+      spin.cfg.spinSpeed = ShotPut.SPIN_SPEED[contest.difficulty] || ShotPut.SPIN_SPEED.normal;
       newAttempt();
     }
 
@@ -98,9 +99,7 @@
         if (contest.phase !== 'spin' || e.code !== ARROWS[nextArrow]) return;
         nextArrow = (nextArrow + 1) % ARROWS.length;
         ShotPut.begin(contest);
-        spin.power = Math.min(1, spin.power + 0.035);
-        spin.angle += Math.PI / 2;
-        spin.turned += Math.PI / 2;
+        spin.drive(Math.PI / 2, 1, 0.035);
       } else if (e.code === 'Space') {
         e.preventDefault();
         if (spin.turned > 0) release(spin.power, spin.angle);
@@ -124,7 +123,7 @@
       if (contest.phase === 'spin') {
         spin.update(dt);
         power = spin.power;
-        // The thrower keeps turning in the direction of the circles.
+        // The thrower spins at his own pace while the circles go on.
         turn += (spin.angle - turn) * Math.min(1, dt * 30);
         const full = Math.floor(spin.turned / (Math.PI * 2));
         if (full > turns) mobile.buzz(TURN_BUZZ);
@@ -253,8 +252,69 @@
       }
       field();
       throwingCircle();
+      const aiming = contest.phase === 'spin' && contest.started;
+      if (aiming) aimPath(false);
       if (cam.z < -1) thrower();
+      if (aiming) aimPath(true);
       if (flying) flyingShot();
+    }
+
+    // Degrees the athlete is turned away from the field, -180..180.
+    function facingOff() {
+      const degrees = (spin.angle * 180) / Math.PI;
+      return degrees - 360 * Math.round(degrees / 360);
+    }
+    const onTarget = () => Math.abs(facingOff()) <= ShotPut.sector(contest);
+
+    // Where the shot would go if thrown now, seen from above: the field is up, the sector
+    // green, and the needle turns with the athlete.
+    function dialBox() {
+      const { w: W, h: H, portrait } = view.layout;
+      return portrait ? { x: 34, y: Math.round(H * 0.79), r: 26 } : { x: 34, y: Math.round(H * 0.55), r: 24 };
+    }
+    function drawDial() {
+      const { x, y, r } = dialBox();
+      const at = (deg, d) => [x + Math.sin((deg * Math.PI) / 180) * d, y - Math.cos((deg * Math.PI) / 180) * d];
+      const wedge = (from, to, d, color) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let i = 0; i <= 12; i++) ctx.lineTo(...at(from + ((to - from) * i) / 12, d));
+        ctx.closePath();
+        ctx.fill();
+      };
+      const half = ShotPut.sector(contest), good = onTarget();
+      scene.disc(x, y, r + 3, good ? '#5be37d' : '#14101c');
+      scene.disc(x, y, r + 1, '#10101c');
+      wedge(-half, half, r, good ? '#3fbf5f' : '#2f6b3d');
+      const tip = at(facingOff(), r - 1);
+      scene.line(x, y, tip[0], tip[1], 3, good ? '#fff' : '#e8505b');
+      scene.disc(tip[0], tip[1], 3.5, good ? '#fff' : '#e8505b');
+      scene.disc(x, y, 3, '#f4f4f4');
+      text(good ? 'NOW!' : 'AIM', x, y + r + 7, good ? '#5be37d' : '#fff', 1, 'center');
+    }
+
+    // The same in the stadium: the flight the shot would take if thrown now, dotted, over its
+    // shadow on the grass. `ahead` picks the dots in front of the athlete or behind him.
+    function aimPath(ahead) {
+      const rad = (facingOff() * Math.PI) / 180;
+      if ((Math.cos(rad) >= 0) !== ahead) return;
+      const color = onTarget() ? '#5be37d' : '#e8505b';
+      const reach = ShotPut.reach(spin.power);
+      for (let i = 2; i <= 14; i++) {
+        const k = i / 16, d = reach * k;
+        const x = Math.sin(rad) * d, z = Math.cos(rad) * d;
+        const ground = scene.project(x, 0, z);
+        if (ground) {
+          const size = Math.max(1, 0.12 * ground.s);
+          rect(ground.x - size / 2, ground.y - size / 4, size, size / 2, '#2c6b33');
+        }
+        const p = scene.project(x, 1.9 * (1 - k) + Math.sin(Math.PI * k) * reach * 0.2, z);
+        if (!p) continue;
+        const r = Math.max(1.5, Math.min(4, 0.09 * p.s));
+        scene.disc(p.x, p.y, r + 1, '#14101c');
+        scene.disc(p.x, p.y, r, color);
+      }
     }
 
     // The path of the finger, so the player sees the circles being drawn.
@@ -303,14 +363,18 @@
         ui.topRight(`TIME ${left.toFixed(1)}`, '');
         shell.power(power);
         drawTrail(now);
+        if (contest.started) drawDial();
         if (!contest.started) {
           const y = Math.round(view.H * (view.layout.portrait ? 0.72 : 0.8)); // below the circle
           ui.lines(mobile.isTouch()
-            ? ['DRAW CIRCLES TO SPIN', 'SWIPE UP FACING THE FIELD']
-            : ['MOVE IN CIRCLES TO SPIN', 'SWIPE UP FACING THE FIELD'], y);
+            ? ['DRAW CIRCLES TO SPIN', 'SWIPE UP WHEN IT TURNS GREEN']
+            : ['MOVE IN CIRCLES TO SPIN', 'SWIPE UP WHEN IT TURNS GREEN'], y);
+        } else if (!spin.circling && spin.idle > 0.6 && left >= 3) {
+          text('KEEP SPINNING!', W / 2, horizon - 32, '#e8505b', 2, 'center');
         } else if (power > 0.55 || left < 3) {
-          text('SWIPE UP!', W / 2, horizon - 34, '#f9d56e', 3, 'center');
-          text('FACING THE FIELD', W / 2, horizon - 17, '#fff', 1, 'center');
+          const good = onTarget();
+          text(good ? 'SWIPE UP!' : 'WAIT FOR GREEN', W / 2, horizon - (good ? 34 : 30), good ? '#5be37d' : '#fff',
+            good ? 3 : 2, 'center');
         }
       } else if (contest.phase === 'flight') {
         if (contest.shot.foul) text(contest.shot.wrongWay ? 'WRONG WAY!' : 'OUT OF THE SECTOR', W / 2, horizon - 30, '#e8505b', 2, 'center');

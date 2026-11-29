@@ -65,9 +65,13 @@ hurdles and, in the long jump, makes that attempt a foul.
 
 ## Shot put
 
-- Three attempts, 8 seconds each to spin and throw. The best mark wins.
-- Circles build power; an upward swipe throws. The shot leaves exactly where the athlete is
-  facing at that moment, whatever the direction of the swipe: swipe while he faces the field.
+- Three attempts, 10 seconds each to spin and throw. The best mark wins.
+- Circles build power and keep the athlete spinning at a pace of his own (0.5 / 0.65 / 0.8 turns
+  per second in easy / normal / hard), however fast they are drawn. When they stop, he winds
+  down to a standstill in about two seconds and the power drains three times faster.
+- A dial and a dotted flight path show where the shot would go; they turn green when it would
+  count. An upward swipe throws the way the athlete faced **when the swipe began**, whatever its
+  direction.
 - It counts inside a sector of 50 / 42 / 33 degrees to each side (easy / normal / hard) and is a
   foul outside it, or WRONG WAY beyond 90 degrees. Crooked throws lose a little distance.
 - A swipe too short to throw while the finger moves throws when the finger is lifted.
