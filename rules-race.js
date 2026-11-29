@@ -116,10 +116,10 @@
   const PARTNER = 0.25;     // seconds a hand waits for the other one
   const CATCH = 0.45;       // seconds the blades need to be ready for a full stroke
   const TURN = 0.2;         // radians a stroke turns for a whole oar of difference
-  const EVEN_OARS = 0.08;   // difference between the oars that does not turn the boat
+  const EVEN_OARS = 0.1;    // difference between the oars that does not turn the boat
   const KEEL = 0.5;         // how fast the boat straightens by itself, per second
-  const WIND_TURN = 0.065;  // radians per second a full wind turns the boat
-  const WIND_PUSH = 0.18;   // m/s a full wind carries it sideways
+  const WIND_TURN = 0.042;  // radians per second a full wind turns the boat
+  const WIND_PUSH = 0.1;    // m/s a full wind carries it sideways
   const LANE = 1.35;        // metres the boat may leave the middle before a buoy
   const COST = 0.07;        // energy of one stroke at full strength
   const REST = 0.07;        // energy recovered per second
@@ -130,13 +130,13 @@
   function gust(s) {
     const side = s.windTo > 0 ? -1 : s.windTo < 0 ? 1 : s.rng() < 0.5 ? -1 : 1;
     s.windTo = (s.rng() < 0.8 ? side : -side) * (0.5 + s.rng() * 0.5);
-    s.change = 4 + s.rng() * 4;
+    s.change = 6 + s.rng() * 4;
     s.since = 0; // seconds this gust has been blowing
   }
 
   define({
     id: 'rowing', name: 'ROWING', kind: 'time', start: true, distance: 200, LANE, TIRED,
-    rival: times(40.4, 2.4),
+    rival: times(41.5, 2.4),
     create: (env) => {
       const s = racer(env, {
         clock: 0, hands: {}, stroke: 9, streak: 0, energy: 1, x: 0, heading: 0,

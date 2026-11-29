@@ -695,10 +695,12 @@
       const surface = ground + camera * ppm;
       outdoors(surface - 6);
       water(surface, h + 10, s.total * 6);
-      const board = surface - 10 * ppm, edge = w * 0.4;
+      const board = surface - 10 * ppm, edge = w * (portrait ? 0.24 : 0.3);
       rect(8, board, 6, surface - board, '#9a9ab0');
       rect(0, board, edge, 5, '#c9c9d6');
-      const x = waiting ? edge - 14 : edge + 4 + p * 30;
+      // A leap out from the board, then drifting on while falling.
+      const leap = 1 - (1 - clamp(s.total / 0.55)) ** 2;
+      const x = waiting ? edge - 14 : edge - 14 + leap * (portrait ? 76 : 70) + p * (portrait ? 16 : 24);
       const y = surface - height * ppm;
       // The big button: a tap anywhere does the same.
       const button = (live) => {
@@ -713,10 +715,12 @@
         if (!s.turns) return;
         const since = (s.angle - s.turns * TAU) / (s.base + 1);
         const size = since < 0.2 && s.phase === 'air' ? 4 : 3;
-        const label = `X${s.turns}`, cx = Math.min(w - 16, x + r + 18);
-        shade(cx - 15, y - 17, 30, 34);
-        text(label, cx, y - 5 - size * 2, '#f9d56e', size, 'center');
-        text(s.turns === 1 ? 'SPIN' : 'SPINS', cx, y + 8, '#fff', 1, 'center');
+        // Level with him; upright there is no room, so it sits over his shoulder.
+        const label = `X${s.turns}`, cx = Math.min(w - 16, x + (portrait ? r + 1 : r + 18));
+        const cy = portrait ? y - r + 1 : y;
+        shade(cx - 15, cy - 17, 30, 34);
+        text(label, cx, cy - 5 - size * 2, '#f9d56e', size, 'center');
+        text(s.turns === 1 ? 'SPIN' : 'SPINS', cx, cy + 8, '#fff', 1, 'center');
       };
       if (s.phase === 'water') {
         const size = 10 + s.splash * 50;
@@ -740,7 +744,9 @@
         count(r);
         button(!open);
       } else {
-        person(look, kinds.dive(0, 0), x, y, scale);
+        // On "set" he gets ready to jump.
+        const set = m.phase === 'start' && m.start.phase === 'set';
+        person(look, set ? kinds.takeoff(clamp(m.start.time / 0.25)) : kinds.dive(0, 0), x, y, scale);
         button(false);
       }
     }

@@ -67,6 +67,14 @@
     return p;
   }
 
+  // On the board, waiting for the "go": knees bent and arms swung back; `k` 0..1.
+  function takeoff(k) {
+    const p = make({ lift: -9 * k, lean: 7 * k });
+    p.legs = sides((s) => limb([s * 5, 12 - k, 10 * k], [s * 5, 2, 0]));
+    p.arms = sides((s) => arm([s * 13.5, lerp(37, 43, k), -11 * k], [s * 14, lerp(30, 42, k), -23 * k]));
+    return p;
+  }
+
   // Diving: straight body, or tucked for somersaults.
   function dive(tuck, roll) {
     const p = make({ roll });
@@ -273,7 +281,7 @@
   }
 
   const kinds = {
-    run, javelin, flop, plant, dive, swim, row, cycle, climb, surf, balance,
+    run, javelin, flop, plant, takeoff, dive, swim, row, cycle, climb, surf, balance,
     shoot, paddle, kick, keeper, fence, press, lotus, juggle, rifle,
   };
 
