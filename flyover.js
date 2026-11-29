@@ -58,7 +58,38 @@
     };
   }
 
-  const api = { SHOTS, DURATION, shotAt, pose };
+  // The camera facing one advert (see ads.js) on a screen of w x h logical pixels.
+  function adPose(ad, w, h) {
+    const arch = ad.n === undefined;
+    const s = arch ? ad.s : ad.s + ad.length / 2;
+    const p = Track.pointAt(s, arch ? 0 : ad.n);
+    const focal = 170;
+    const across = arch ? 2 * Track.HALF_WIDTH + 2.4 : ad.length + 3.5; // meters to fit
+    const dist = Math.max(arch ? 12 : 9, (across * focal) / (w * 0.92));
+    const high = arch ? 5 : 4;
+    const centre = (ad.low + ad.high) / 2;
+    return {
+      x: p.x, y: p.y,
+      // Arches are seen running up to them; boards from the track, slightly from behind.
+      heading: arch ? p.heading : p.heading - Math.sign(ad.n) * (Math.PI / 2 - 0.2),
+      dist, h: high, focal,
+      aim: 0.46 + (centre * focal) / (dist * h), // the advert ends up near the middle
+    };
+  }
+
+  // From pose a to pose b: k goes from 0 to 1. The camera climbs on long trips.
+  function between(a, b, k) {
+    if (k >= 1) return b;
+    const e = smooth(Math.max(0, k));
+    const turn = Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading));
+    const lift = Math.sin(Math.PI * e) * Math.min(14, Math.hypot(b.x - a.x, b.y - a.y) * 0.25);
+    const out = { heading: a.heading + turn * e };
+    for (const key of ['x', 'y', 'dist', 'h', 'focal', 'aim']) out[key] = lerp(a[key], b[key], e);
+    out.h += lift;
+    return out;
+  }
+
+  const api = { SHOTS, DURATION, shotAt, pose, adPose, between };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Flyover = api;
 })(this);

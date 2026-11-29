@@ -4,7 +4,8 @@
 
   const validEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) && value.length <= 254;
 
-  // What happens to a request: {email, company, slot}. Nothing for now: it is neither sent
+  // What happens to a request: {email, company, slot}, where slot is the chosen space and
+  // travels in a hidden field. Nothing for now: it is neither sent
   // nor stored. This is the place to save it once there is a database.
   function deliver() {}
 
@@ -12,12 +13,13 @@
   function create(doc) {
     const $ = (id) => doc.getElementById(id);
     const box = $('ad-modal'), form = $('ad-form'), email = $('ad-email'), company = $('ad-company');
-    const status = $('ad-status'), cancel = $('ad-close');
-    let slot = '';
+    const status = $('ad-status'), cancel = $('ad-close'), slot = $('ad-slot');
+    let sent = null; // called after a request is accepted
 
-    function open(chosen, { focus = true } = {}) {
-      slot = chosen;
+    function open(chosen, { focus = true, onSend = null } = {}) {
       form.reset();
+      slot.value = chosen;
+      sent = onSend;
       status.textContent = '';
       box.hidden = false;
       if (focus) email.focus();
@@ -32,13 +34,14 @@
 
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const data = { email: email.value.trim(), company: company.value.trim(), slot };
+      const data = { email: email.value.trim(), company: company.value.trim(), slot: slot.value };
       if (!validEmail(data.email)) {
         status.textContent = 'PLEASE ENTER A VALID EMAIL.';
         return;
       }
       deliver(data);
       close();
+      if (sent) sent();
     });
     cancel.addEventListener('click', close);
     // The game must not react to what is typed or pressed here.

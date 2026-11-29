@@ -30,10 +30,13 @@ hurdles and, in the long jump, makes that attempt a foul.
   the advertising boards and a descent to the runner's back. A tap, click or key skips them, and
   retries go straight to the start.
 - Advertising boards beside the track and banners over it offer their space (`ads.js`). Tapping
-  one during the drone shots, or the banner under the results, opens a form that asks for an
-  email (`contact.js`). The shots wait while it is open.
+  one (during the drone shots, on the start line of a touch screen or around the results), or the
+  banner under the results, opens the picker (`adpicker.js`): the drone flies from space to space
+  with the arrows (also swipes and arrow keys) and "Book this space" opens a form that asks for
+  an email (`contact.js`). The race waits meanwhile.
 - **The form does not send or store anything yet**: with a valid email it just closes. Connect
-  it in `deliver()` (`contact.js`), which receives `{email, company, slot}`.
+  it in `deliver()` (`contact.js`), which receives `{email, company, slot}`; `slot` is the chosen
+  space (`board-1`..`board-11`, `arch-1`..`arch-4` or `results`), kept in a hidden field.
 - Lanes share the same distance, so everyone starts on the same line.
 - Hitting a hurdle makes the runner stumble and lose speed.
 - Results show the winner and standings; late rivals fill in as they finish.

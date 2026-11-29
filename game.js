@@ -105,7 +105,22 @@
     weightlifting: WeightliftingUi.create(parts),
   };
   const contact = Contact.create(document); // form for advertisers
-  const advertise = (slot) => contact.open(slot, { focus: !mobile.isTouch() });
+    // Spaces for sale: browse them with the drone, then ask for one in the form.
+  const picker = AdPicker.create({
+    view,
+    touch: () => mobile.isTouch(),
+    book: (slot) => contact.open(slot, { focus: !mobile.isTouch(), onSend: () => closePicker() }),
+    close: () => closePicker(),
+  });
+  function openPicker(slot) {
+    if (document.pointerLockElement) document.exitPointerLock();
+    picker.open(slot, view.poseNow(race.player));
+    canvas.style.cursor = '';
+  }
+  function closePicker() {
+    picker.shut();
+    detector.reset(); // nothing done meanwhile starts the race
+  }
   const motion = Motion.create(window);
   const athlete = Avatar.createAvatar(Countries, Font, 4);
   for (const id of Object.keys(Events.specs)) {
@@ -124,7 +139,7 @@
     (state === 'event' && !active.resultsShown());
 
   function pause() {
-    if (paused || mobile.isTouch() || !inPlay()) return;
+    if (paused || mobile.isTouch() || !inPlay() || picker.isOpen()) return;
     paused = true;
     pausedAt = performance.now();
     if (active && active.pause) active.pause();
@@ -290,7 +305,7 @@
     if (typeof e.webkitDirectionInvertedFromDevice === 'boolean') {
       detector.naturalScroll = e.webkitDirectionInvertedFromDevice;
     }
-    if (paused) return;
+    if (paused || picker.isOpen()) return;
     detector.wheel(e, performance.now());
     if (state === 'event' && active.wheel) {
       const sign = detector.naturalScroll ? -1 : 1; // finger direction
@@ -308,7 +323,7 @@
     } catch (_) {}
   }
   window.addEventListener('mousemove', (e) => {
-    if (!paused && !mobile.fromTouch()) detector.move(e.movementY, performance.now());
+    if (!paused && !picker.isOpen() && !mobile.fromTouch()) detector.move(e.movementY, performance.now());
   });
 
   // Ignores accidental taps right after the results show up.
@@ -352,6 +367,11 @@
       const again = e.code === 'Escape' && performance.now() - pausedAt > ESC_GUARD;
       if (again || e.code === 'Enter') resume();
       else if (e.code === 'KeyM') openMenu();
+      return;
+    }
+    if (picker.isOpen()) {
+      e.preventDefault();
+      if (!e.repeat) picker.key(e);
       return;
     }
     if (e.repeat) return;
@@ -443,6 +463,10 @@
   }
 
   window.addEventListener('mousemove', (e) => {
+    if (picker.isOpen()) {
+      canvas.style.cursor = picker.hovering(...point(e)) ? 'pointer' : 'default';
+      return;
+    }
     const screen = state === 'menu' ? menu : homeScreen();
     if (!paused && state === 'event' && active.hover) active.hover(...point(e));
     if (paused) {
@@ -464,9 +488,11 @@
     const from = presses.get(e.pointerId);
     presses.delete(e.pointerId);
     if (e.button !== 0 || mobile.needsRotation() || !from) return;
+    if (picker.isOpen() && picker.swipe(e.clientX - from[0], e.clientY - from[1])) return;
     if (e.pointerType !== 'mouse' &&
         Math.hypot(e.clientX - from[0], e.clientY - from[1]) > TAP_SLOP) return;
     const [x, y] = point(e);
+    if (picker.isOpen()) { picker.click(x, y); return; }
     if (paused) {
       const boxes = pauseBoxes();
       if (over(boxes.resume, x, y)) resume();
@@ -479,25 +505,31 @@
     else if (state === 'event') active.click(x, y, e.pointerType);
     else if (state === 'intro') {
       const slot = view.advertAt(x, y);
-      if (slot) { advertise(slot); return; } // the shots wait while the form is open
+      if (slot) { openPicker(slot); return; } // the shots wait meanwhile
       skipIntro();
       if (e.pointerType === 'mouse' && !locked()) lockPointer();
     }
     else if (state === 'finished') {
       if (!resultsReady()) return;
       const boxes = resultsBoxes();
-      if (over(adBox(), x, y)) advertise('results');
+      // Adverts hidden behind the table do not count.
+      const slot = over(adBox(), x, y) ? 'results' : over(boxes.panel, x, y) ? null : view.advertAt(x, y);
+      if (slot) openPicker(slot);
       else if (over(boxes.retry, x, y)) start();
       else if (over(boxes.menu, x, y)) openMenu();
     } else if (e.pointerType !== 'mouse') {
+      // On the start line the adverts in sight can be tapped too.
+      const slot = state === 'start' ? view.advertAt(x, y) : null;
       if (over(quitBox(), x, y)) openMenu();
+      else if (slot) openPicker(slot);
     } else if (!locked()) lockPointer();
   });
 
   // ---------- Simulation ----------
 
   function update(dt, now) {
-    if (paused || mobile.needsRotation() || contact.isOpen()) {
+    if (paused || mobile.needsRotation() || contact.isOpen() || picker.isOpen()) {
+      if (picker.isOpen() && !mobile.needsRotation()) picker.update(dt);
       detector.update(now, true);
       return;
     }
@@ -761,7 +793,9 @@
     soundtrack();
     award();
     const shown = paused ? pausedAt : now; // animations stop too
-    if (state === 'title') {
+    if (picker.isOpen()) {
+      picker.draw(race, now);
+    } else if (state === 'title') {
       home.title.draw(profile.country, now, mobile.isTouch());
     } else if (state === 'events') {
       home.events.draw(mobile.isTouch());
@@ -783,7 +817,7 @@
       if (state !== 'finished') drawHud();
       drawOverlay();
     }
-    if (awarded) drawMedal();
+    if (awarded && !picker.isOpen()) drawMedal();
     if (paused) drawPause();
     // The sound may start by itself a moment after loading.
     if (!splash.hidden && !splashPressed && !sound.blocked()) closeSplash();

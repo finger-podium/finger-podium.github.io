@@ -1,5 +1,6 @@
 // Trackside advertising of the 400 m hurdles. Every space is free until a sponsor takes it:
-// tapping one opens the contact form (contact.js).
+// tapping one opens the picker of spaces (adpicker.js), which leads to the contact form
+// (contact.js).
 (function (root) {
   'use strict';
 
@@ -23,9 +24,18 @@
   const ARCHES = [['advertise', 62], ['ad', 168], ['white', 272], ['brand', 374]]
     .map(([id, s], i) => ({ ...OFFERS[id], slot: `arch-${i + 1}`, s, low: 3.3, high: 4.7 }));
 
+  // Every space on offer, in the order the picker shows them: along the track, then the
+  // banner under the results.
+  const SPACES = [
+    ...[...BOARDS, ...ARCHES].sort((a, b) => a.s - b.s)
+      .map((ad) => ({ slot: ad.slot, name: ad.n === undefined ? 'OVERHEAD BANNER' : 'TRACKSIDE BOARD' })),
+    { slot: 'results', name: 'RESULTS SCREEN' },
+  ];
+  const find = (slot) => BOARDS.find((ad) => ad.slot === slot) || ARCHES.find((ad) => ad.slot === slot) || null;
+
   // The advert at a screen position. `drawn` lists the pieces on screen, far ones first:
   // {slot, x0, y0, x1, y1}. Adverts too small to aim at do not count.
-  const MIN_WIDE = 14, MIN_TALL = 4, MARGIN = 3;
+  const MIN_WIDE = 6, MIN_TALL = 3, MARGIN = 5;
   function hit(drawn, x, y) {
     const size = {};
     for (const p of drawn) {
@@ -41,7 +51,7 @@
     return null;
   }
 
-  const api = { OFFERS, BOARDS, ARCHES, hit };
+  const api = { OFFERS, BOARDS, ARCHES, SPACES, find, hit };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Ads = api;
 })(this);

@@ -60,17 +60,25 @@
       cam.x = p.x - cam.fx * CAM_DIST; cam.y = p.y - cam.fy * CAM_DIST;
     }
 
-    // The camera of a drone shot, `t` seconds into the intro.
-    function fly(player, t) {
-      flying = false;
+    // The pose of the race camera behind the player (see flyover.js).
+    function chasePose(player) {
       rush = 0;
       aim(player);
       const p = Track.pointAt(player.s, Track.laneOffset(player.lane));
-      const chase = {
+      return {
         x: p.x, y: p.y, heading: p.heading, dist: CAM_DIST, h: CAM_H, focal: FOCAL,
         aim: (HORIZON + (CAM_H * FOCAL) / CAM_DIST) / H,
       };
-      const pose = Flyover.pose(t, chase, screenLayout.portrait, player.s);
+    }
+
+    let shown = null; // pose of the last drone frame, null behind the player
+
+    // Places the camera as a drone: `intro` is the seconds into the shots, or a pose.
+    function fly(player, intro) {
+      const chase = chasePose(player);
+      const pose = typeof intro === 'number'
+        ? Flyover.pose(intro, chase, screenLayout.portrait, player.s) : intro;
+      shown = pose;
       flying = true;
       FOCAL = pose.focal; CAM_H = pose.h;
       HORIZON = Math.round(pose.aim * H - (pose.h * pose.focal) / pose.dist);
@@ -552,9 +560,9 @@
       }
     }
 
-    // intro: seconds into the drone shots, or undefined during the competition.
+    // intro: seconds into the drone shots or a drone pose; undefined during the competition.
     function scene(race, now, intro) {
-      if (intro === undefined) aim(race.player);
+      if (intro === undefined) { shown = null; aim(race.player); }
       else fly(race.player, intro);
       adverts = [];
       // Camera shake at high speed.
@@ -601,6 +609,15 @@
     return {
       scene, minimap, text, rect, ctx, resize,
       advertAt: (x, y) => Ads.hit(adverts, x, y),
+      // The camera of the frame on screen, as a pose the drone can leave from.
+      poseNow: (player) => shown || chasePose(player),
+      // The screen rectangle taken by an advert in the last frame, or null.
+      advertBox(slot) {
+        const mine = adverts.filter((p) => p.slot === slot);
+        if (!mine.length) return null;
+        const x = Math.min(...mine.map((p) => p.x0)), y = Math.min(...mine.map((p) => p.y0));
+        return { x, y, w: Math.max(...mine.map((p) => p.x1)) - x, h: Math.max(...mine.map((p) => p.y1)) - y };
+      },
       get W() { return W; },
       get H() { return H; },
       get layout() { return screenLayout; },
