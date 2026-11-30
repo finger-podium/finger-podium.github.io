@@ -1008,7 +1008,7 @@
       // Full turns so far, next to the diver; the number jumps when it grows.
       const count = (r) => {
         if (!s.turns) return;
-        const since = (s.angle - s.turns * TAU) / (s.base + 1);
+        const since = (s.angle - s.turns * TAU) / spec.spinSpeed(s);
         const size = since < 0.2 && s.phase === 'air' ? 4 : 3;
         // Level with him; upright there is no room, so it sits over his shoulder.
         const label = `X${s.turns}`, cx = Math.min(w - 16, x + (portrait ? r + 1 : r + 18));
@@ -2103,7 +2103,9 @@
     const scenes = {
       sprint100, swimming, rowing, cycling, climbing, canoe, sailing, javelin, highJump, poleVault, diving,
       surfing, beam, trap, tableTennis, penalty, fencing,
+      golf: (m, look, finger) => golfArt(m, look, finger, stage(), say),
     };
+    const golfArt = GolfArt.create({ view, avatar, helpers: { line, disc, poly, shade } });
 
     return {
       draw(m, touch = true, finger = null) {
@@ -2116,7 +2118,9 @@
           // middle of the screen is busy, they go right under the score.
           const { hud } = stage();
           const y = m.spec.id === 'highJump' ? (portrait ? horizon + 90 : 156)
-            : ['beam', 'fencing'].includes(m.spec.id) ? hud + (portrait ? 34 : 26)
+            // On wide screens the golfer fills the bottom of the green: words go on top.
+            : m.spec.id === 'golf' ? (portrait ? view.layout.h - 62 : m.state.roll || m.state.phase === 'aim' ? 8 : 140)
+              : ['beam', 'fencing'].includes(m.spec.id) ? hud + (portrait ? 34 : 26)
               : portrait ? horizon + 12 : 66;
           text(flash.text, w / 2, y, flash.good ? '#5be37d' : '#e8505b', 2, 'center');
         }

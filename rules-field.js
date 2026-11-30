@@ -253,13 +253,14 @@
   // ---------- Diving ----------
 
   const FLIGHT = 8.4;     // seconds from the tower to the water without opening
-  const SPIN = 5;         // radians per second off the board
-  const SPIN_UP = 0.9;    // ...and how much faster every second
+  const SPIN = 3;         // radians per second off the board
+  const SPIN_UP = 1.6;    // ...and how much faster every second: over five times by the water
   const TOWER = 42;       // metres of the tower: room for ten somersaults and more
   const OPEN_FALL = 0.8;  // seconds from opening to the water
   define({
     id: 'diving', name: 'DIVING', kind: 'score', attempts: 3, start: true,
     FLIGHT, OPEN_FALL, TOWER,
+    spinSpeed: (s) => s.base + SPIN_UP * s.time, // while in the air
     // The rivals of the harder levels go for more somersaults.
     rival: (rng, level) => round(({ easy: 72, normal: 100, hard: 128 }[level.name] + (rng() - 0.5) * 24)
       * (level.rivals / { easy: 0.98, normal: 1.05, hard: 1.1 }[level.name])),
@@ -274,7 +275,7 @@
       tick(s, dt);
       if (s.phase === 'ready') go(s, 'air'); // off the board on the "go"
       if (s.phase === 'air') {
-        s.angle += (s.base + SPIN_UP * s.time) * dt;
+        s.angle += this.spinSpeed(s) * dt;
         s.turns = Math.floor(s.angle / (Math.PI * 2));
         if (s.time >= FLIGHT) this.enter(s);
       } else if (s.phase === 'open') {

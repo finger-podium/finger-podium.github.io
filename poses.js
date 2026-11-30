@@ -375,7 +375,29 @@
       const u = t % 2.4;
       return fence(smooth((u - 0.8) / 0.35) * (1 - smooth((u - 1.5) / 0.5)));
     },
+    // A slow backswing, the swing through the ball and the finish held.
+    golf: (t) => {
+      const u = t % 3.2;
+      const back = smooth((u - 0.3) / 0.9) * (1 - smooth((u - 1.35) / 0.2));
+      const through = smooth((u - 1.55) / 0.3) * (1 - smooth((u - 2.5) / 0.6));
+      return golfSwing(back, through);
+    },
   };
+
+  // Golfer with both hands on the club; `back` and `through` 0..1 from the address.
+  function golfSwing(back, through) {
+    const at = (a, b, c) => a.map((v, i) => v + (b[i] - v) * back + (c[i] - v) * through);
+    const hands = at([0, 30, 13], [6, 54, -13], [-5, 56, 6]);
+    return {
+      lift: -3, sway: 0, lean: 6 - 4 * Math.max(back, through), spin: 0, gloves: false,
+      legs: [-1, 1].map((s) => ({ knee: [s * 7, 11, 3], foot: [s * 9, 2, 0] })),
+      arms: [
+        { elbow: at([-10, 39, 8], [0, 48, 6], [-17, 46, -2]), hand: [hands[0] - 1, hands[1], hands[2]] },
+        { elbow: at([10, 39, 8], [17, 45, -4], [-1, 50, 9]), hand: [hands[0] + 1, hands[1], hands[2]] },
+      ],
+      props: [{ type: 'stick', from: hands, to: at([-1, 3, 27], [0, 78, -31], [4, 74, -22]), color: '#e8e8f0', width: 1.2 }],
+    };
+  }
 
   const api = { kinds, demos, make };
   if (typeof module !== 'undefined') module.exports = api;

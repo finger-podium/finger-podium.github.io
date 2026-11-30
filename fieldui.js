@@ -48,7 +48,7 @@
 
     // table: athletes in finishing order. columns: {labels, width, cell(athlete, i)}
     // where cell returns [text, highlighted].
-    function results({ title, role, table, columns, note, next }) {
+    function results({ title, role, table, columns, note, footnote, next }) {
       const { panel, retry, menu } = shell.resultsBoxes();
       const W = view.W;
       shell.panel(panel.x, panel.y, panel.w, panel.h);
@@ -60,8 +60,10 @@
       text('POS', left, head, '#9ab');
       text(role, left + 18, head, '#9ab');
       columns.labels.forEach((label, i) => text(label, column(i), head, '#9ab', 1, 'right'));
+      // A second note needs room: the rows of a wide screen sit closer.
+      const tall = view.layout.portrait, step = footnote && !tall ? 12 : 13;
       table.forEach((a, row) => {
-        const y = panel.y + 39 + row * 13;
+        const y = panel.y + 39 + row * step;
         if (a.isPlayer) rect(panel.x + 4, y - 3, panel.w - 8, 11, '#2b4a78');
         text(ordinal(row + 1), left, y, '#fff');
         Countries.drawFlag(ctx, a.country, left + 18, y - 1, 10.5, 7);
@@ -71,7 +73,8 @@
           text(value, column(i), y, highlight ? '#f9d56e' : '#d8d8e8', 1, 'right');
         });
       });
-      text(note, W / 2, panel.y + 120, '#9ab', 1, 'center');
+      text(note, W / 2, panel.y + (!footnote ? 120 : tall ? 119 : 112), footnote ? '#fff' : '#9ab', 1, 'center');
+      if (footnote) text(footnote, W / 2, panel.y + (tall ? 130 : 121), '#9ab', 1, 'center');
       const touch = mobile.isTouch();
       shell.button(retry, touch ? next : `${next} - ENTER`, '#5be37d');
       shell.button(menu, touch ? 'MENU' : 'MENU - M', '#9ab');

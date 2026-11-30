@@ -38,7 +38,7 @@ test('every bar of the tune lasts four beats and has a chord', () => {
 
 // A stand-in for the browser that writes down what is played.
 function fakeBrowser() {
-  const played = [], listeners = {};
+  const played = [], gains = [], listeners = {};
   const param = () => ({
     value: 0, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {},
   });
@@ -52,10 +52,10 @@ function fakeBrowser() {
       const data = new Float32Array(length);
       return { duration: length / rate, getChannelData: () => data };
     }
-    createGain() { return { gain: param(), connect: (to) => to }; }
+    createGain() { const node = { gain: param(), connect: (to) => { node.to = to; return to; } }; gains.push(node); return node; }
     createBufferSource() {
       const source = {
-        connect: (to) => to,
+        connect: (to) => { source.gain = to; return to; },
         start(at) { source.at = at; played.push(source); },
         stop() { source.stopped = true; },
       };
@@ -68,7 +68,7 @@ function fakeBrowser() {
   const sound = createAudio({ Synth: { render }, target });
   const names = (list = played) => list.map((s) =>
     Object.keys(LENGTH).find((n) => LENGTH[n] === s.buffer.duration));
-  return { played, listeners, sound, clock, names };
+  return { played, gains, listeners, sound, clock, names };
 }
 
 test('the sound reports that it waits for a gesture', () => {
@@ -135,4 +135,17 @@ test('each call of the starter cuts off the one before, until the menu silences 
   assert.ok(played[3].stopped && !played[4].stopped);
   sound.menu(true);
   assert.ok(played[4].stopped);
+});
+
+test('turning the music off leaves the announcer and the crowd heard', () => {
+  const { played, gains, listeners, sound, names } = fakeBrowser();
+  sound.enableMusic(false); // chosen before any gesture
+  listeners.keydown();
+  const bus = gains[0];
+  assert.strictEqual(bus.gain.value, 0);
+  const through = (name) => played[names().indexOf(name)].gain.to === bus;
+  assert.ok(through('music'));
+  assert.ok(!through('voice') && !through('cheer'));
+  sound.enableMusic(true);
+  assert.strictEqual(bus.gain.value, 1);
 });

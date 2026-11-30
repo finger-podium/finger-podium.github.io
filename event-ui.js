@@ -114,9 +114,14 @@
       keys: ['HIS SWORD STOPS: DRAG ACROSS IT', 'THEN CLICK WHERE TO HIT HIM', 'NOT WHERE HIS SWORD IS'],
       press: {},
     },
+    golf: {
+      // Its instructions are drawn on the course, where they change with the stroke.
+      touch: [], keys: [], own: true, press: {},
+    },
   };
 
-  const UNITS = { time: 'S', distance: 'M', height: 'M', score: 'PTS', duel: '' };
+  const UNITS = { time: 'S', distance: 'M', height: 'M', score: 'PTS', duel: '', strokes: '' };
+  const OVER_PAR = (d) => (d < 0 ? `${-d} UNDER PAR` : d > 0 ? `${d} OVER PAR` : 'EVEN PAR');
 
   // shell: shared pieces of the game (HUD helpers and navigation).
   function create(id, { view, detector, mobile, shell, avatar, motion }) {
@@ -345,8 +350,14 @@
         const held = (side) => touch.fingers().some((f) => f.side === side) || guide.hold[side].some((c) => keys.has(c));
         steer = (held('right') ? 1 : 0) - (held('left') ? 1 : 0);
       }
+      let drag = null;
+      if (spec.id === 'golf') {
+        const finger = touch.fingers()[0];
+        if (finger) drag = { dx: finger.x - finger.x0, dy: finger.y - finger.y0 };
+        steer = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
+      }
       return {
-        steer,
+        steer, drag,
         charge: detector.charge,
         tiltX: tilt ? tilt.x : null,
         tiltY: tilt ? tilt.y : null,
@@ -368,13 +379,17 @@
         newAttempt(); // no head start
         if (id === 'sprint100') mobile.buzz(35); // the first side is up
       }
+      if (match.state.calibrate) { // golf: the phone as held now aims at the hole
+        motion.calibrate();
+        match.state.calibrate = false;
+      }
       if (match.state.buzz) {
         mobile.buzz(match.state.buzz);
         match.state.buzz = 0;
       }
       if (before !== 'done' && match.phase === 'done') {
         const mark = spec.kind === 'duel' ? null : Events.result(match, match.player);
-        const better = spec.kind === 'time' ? mark < record : mark > record;
+        const better = Events.lowerWins(spec) ? mark < record : mark > record;
         if (mark !== null && (!record || better)) {
           record = mark;
           shell.save(`event.${id}.best`, record);
@@ -398,7 +413,11 @@
       const first = spec.kind === 'time' ? `TIME ${(s.done && s.mark !== null ? s.mark : s.time).toFixed(2)}`
         : spec.kind === 'height' ? `TRY ${match.misses + 1}/3`
           : many ? `TRY ${match.attempt + 1}/${match.attempts}` : spec.kind !== 'duel' ? 'ONE GO' : spec.KICKS ? `${spec.KICKS} KICKS EACH` : `FIRST TO ${spec.TOUCHES || spec.POINTS}`;
-      field.topLeft(first, spec.kind === 'duel' ? '' : `BEST ${fmt(record)}`);
+      field.topLeft(spec.id === 'golf' ? 'HOLE 1' : first, spec.kind === 'duel' ? '' : `BEST ${fmt(record)}`);
+      if (spec.id === 'golf') {
+        const next = s.phase === 'swing' || s.phase === 'aim';
+        field.topRight(`STROKE ${s.strokes + (next ? 1 : 0)}`, '');
+      }
       if (spec.kind === 'time') {
         const rivals = match.athletes.slice(1);
         const placed = rivals.filter((a) => a.plan[0] < (s.done ? s.mark : Infinity) &&
@@ -440,6 +459,7 @@
       let word;
       if (spec.kind === 'duel') word = s.mine > s.theirs ? 'YOU WIN!' : 'YOU LOSE';
       else if (spec.kind === 'height') word = match.cleared ? 'CLEARED!' : `${s.note || 'NO'}!`;
+      else if (spec.id === 'golf') word = s.note;
       else if (s.mark === null) word = `${s.note || 'NO MARK'}!`;
       else word = `${fmt(s.mark)} ${UNITS[spec.kind]}`;
       word = I18n.t(word);
@@ -461,8 +481,27 @@
       } else if (spec.kind === 'height') title = match.cleared ? `${fmt(s.bar)} CLEARED` : 'BAR DOWN';
       else title = s.mark === null ? `${s.note || 'NO MARK'}!` : `${fmt(s.mark)} ${UNITS[spec.kind]}`;
 
-      let columns;
-      if (spec.kind === 'distance' || (spec.kind === 'score' && match.attempts > 1)) {
+      let columns, golf = null;
+      if (spec.id === 'golf') {
+        // Once over, the title is what the player's score is called.
+        title = s.note;
+        const strokes = Math.floor(s.mark / 1000);
+        golf = {
+          role: 'GOLFER',
+          note: s.mark === null ? `YOUR RECORD ${fmt(record)}`
+            : `${strokes} ${strokes === 1 ? 'STROKE' : 'STROKES'} - ${OVER_PAR(strokes - spec.PAR)}`,
+          footnote: 'TIE: BEST TEE SHOT WINS',
+        };
+        columns = {
+          labels: ['STROKES', 'TEE'], width: 34,
+          cell(a, i) {
+            const v = Events.result(match, a);
+            if (v === null) return ['-', false];
+            const tee = v % 1000;
+            return [i === 0 ? fmt(v) : tee === 0 ? 'HOLED' : tee >= 99 ? 'WATER' : `${tee.toFixed(1)} M`, a.isPlayer && i === 0];
+          },
+        };
+      } else if (spec.kind === 'distance' || (spec.kind === 'score' && match.attempts > 1)) {
         const sum = spec.kind === 'score';
         const labels = Array.from({ length: match.attempts }, (_, i) => `${sum ? 'D' : 'T'}${i + 1}`);
         if (sum) labels.push('SUM');
@@ -499,6 +538,7 @@
       field.results({
         title, role: 'ATHLETE', table, columns, next,
         note: spec.kind === 'duel' ? spec.name : `YOUR RECORD ${fmt(record)} ${UNITS[spec.kind]}`,
+        ...golf,
       });
     }
 
@@ -518,7 +558,7 @@
           const { horizon } = view.layout;
           text('GO!', view.W / 2, horizon - 32, '#5be37d', 5, 'center');
         }
-        if (!spec.start && match.time < HOWTO_TIME && !busy()) howTo(false);
+        if (!spec.start && !guide.own && match.time < HOWTO_TIME && !busy()) howTo(false);
       }
       field.footer(false);
     }

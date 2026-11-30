@@ -18,7 +18,7 @@
 
   function createAudio({ Synth = root.Synth, target = root } = {}) {
     const Context = target.AudioContext || target.webkitAudioContext;
-    let context = null, master = null, started = false, enabled = true;
+    let context = null, musicBus = null, started = false, musicOn = true;
     let inMenu = true;
     let music = null, reaction = null, calling = null, intro = [];
     let duck = []; // [time, volume] of the music while the intro plays
@@ -33,12 +33,12 @@
       return buffers[name];
     }
 
-    function play(name, volume, at = context.currentTime, loop = false) {
+    function play(name, volume, at = context.currentTime, loop = false, to = context.destination) {
       const source = context.createBufferSource(), gain = context.createGain();
       source.buffer = buffer(name);
       source.loop = loop;
       gain.gain.value = volume;
-      source.connect(gain).connect(master);
+      source.connect(gain).connect(to);
       source.start(at);
       return { source, gain, ends: at + source.buffer.duration };
     }
@@ -65,7 +65,7 @@
     // for the crowd.
     function startMusic() {
       const now = context.currentTime, up = now + 0.3;
-      music = play('music', 0, now, true);
+      music = play('music', 0, now, true, musicBus);
       const volume = music.gain.gain;
       volume.setValueAtTime(0, now);
       volume.linearRampToValueAtTime(level(up), up);
@@ -99,9 +99,9 @@
       try {
         if (!context) {
           context = new Context();
-          master = context.createGain(); // everything goes through it: the sound switch
-          master.gain.value = enabled ? 1 : 0;
-          master.connect(context.destination);
+          musicBus = context.createGain(); // only the music goes through it: its switch
+          musicBus.gain.value = musicOn ? 1 : 0;
+          musicBus.connect(context.destination);
         }
         if (context.state !== 'running') {
           const resumed = context.resume();
@@ -160,16 +160,17 @@
       target.document.addEventListener('visibilitychange', () => hide(target.document.hidden));
     }
 
-    // The sound switch of the options. Muted, everything goes on in silence.
-    function enable(on) {
-      enabled = !!on;
-      if (master) master.gain.value = enabled ? 1 : 0;
+    // The music switch of the options. Off, the tune goes on in silence; the announcer,
+    // the starter and the crowd are still heard.
+    function enableMusic(on) {
+      musicOn = !!on;
+      if (musicBus) musicBus.gain.value = musicOn ? 1 : 0;
     }
 
     // True while the browser holds the sound back until the first tap or key.
     const blocked = () => !!context && context.state !== 'running';
 
-    return { unlock, menu, react, call, hide, blocked, enable };
+    return { unlock, menu, react, call, hide, blocked, enableMusic };
   }
 
   const api = { createAudio, VOICE_DELAY, AFTER_VOICE, MUSIC_LEAD };

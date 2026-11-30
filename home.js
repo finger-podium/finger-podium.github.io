@@ -33,7 +33,7 @@
       ['trap', 'TRAP SHOOTING', 'MOVE THE PHONE - TAP: SHOOT'],
       ['tableTennis', 'TABLE TENNIS', 'FAST SWIPE: FAST BALL'],
       ['penalty', 'PENALTY KICKS', 'TAP A SPOT - TAP THE POWER'],
-      ['judo', 'JUDO', 'COMING SOON', false],
+      ['golf', 'GOLF', 'PULL BACK - TILT - SWIPE UP'],
       ['fencing', 'FENCING', 'BLOCK - THEN CUT'],
     ].map(([id, name, hint, available = true]) => ({ id, name, available, hint })),
   ];

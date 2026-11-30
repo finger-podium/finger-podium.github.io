@@ -5,6 +5,7 @@ const Events = require('./events.js');
 const RaceRules = require('./rules-race.js');
 require('./rules-field.js');
 require('./rules-skill.js');
+require('./rules-golf.js');
 
 const ids = Object.keys(Events.specs);
 const DT = 1 / 60;
@@ -33,7 +34,7 @@ function play(id, { idle = false, seed = 1, difficulty = 'normal' } = {}) {
   throw new Error(`${id} never ends`);
 }
 
-test('there are seventeen newer events', () => assert.strictEqual(ids.length, 17));
+test('there are eighteen newer events', () => assert.strictEqual(ids.length, 18));
 
 for (const id of ids) {
   test(`${id}: a player can finish it and get a mark`, () => {
@@ -603,4 +604,140 @@ test('fencing: the attack lands where the sword was heading all along', () => {
     assert.strictEqual(s.move, 'attack');
     assert.deepStrictEqual(s.line, heading);
   }
+});
+
+// ---------- Golf ----------
+
+const golf = (seed = 4, difficulty = 'normal') => Events.createMatch('golf', { rng: seeded(seed), difficulty });
+function run(m, seconds, input = {}) {
+  for (let t = 0; t < seconds; t += DT) Events.step(m, DT, { ...IDLE, ...input });
+}
+// Drags the ball back by (dx, dy) and lets go with the arrow in the middle.
+function drive(m, dx, dy) {
+  const s = m.state, input = { drag: { dx, dy } };
+  run(m, 0.3, input);
+  for (let i = 0; i < 600 && Math.abs(m.spec.arrow(s)) > 0.05; i++) Events.step(m, DT, { ...IDLE, ...input });
+  Events.act(m, { type: 'release' });
+}
+
+test('golf: a longer drag carries further and the wind pushes the ball', () => {
+  const land = (dy, dx = 0) => {
+    const m = golf();
+    m.state.wind = 3;
+    drive(m, dx, dy);
+    return m.state.flight.to;
+  };
+  assert.ok(land(70).z > land(40).z + 30);
+  assert.ok(land(60).x > 4, 'drifts with the wind');
+  assert.ok(Math.abs(land(60, -3 * 2.2 / 0.35).x) < 3, 'aiming into the wind makes up for it');
+});
+
+test('golf: releasing with the arrow out of the green sends the ball wide', () => {
+  const m = golf();
+  m.state.wind = 0;
+  const input = { drag: { dx: 0, dy: 60 } };
+  run(m, 0.2, input);
+  for (let i = 0; i < 600 && m.spec.arrow(m.state) < 0.97; i++) Events.step(m, DT, { ...IDLE, ...input });
+  Events.act(m, { type: 'release' });
+  assert.ok(m.state.flight.to.x > 10);
+});
+
+test('golf: a short drag or sliding back up does not swing', () => {
+  const m = golf();
+  run(m, 0.2, { drag: { dx: 0, dy: 5 } });
+  Events.act(m, { type: 'release' });
+  run(m, 0.2, { drag: { dx: 0, dy: 50 } });
+  run(m, 0.2, { drag: { dx: 0, dy: -4 } });
+  Events.act(m, { type: 'release' });
+  assert.strictEqual(m.state.strokes, 0);
+  assert.strictEqual(m.state.phase, 'swing');
+});
+
+test('golf: water costs a stroke and the ball is dropped on dry ground', () => {
+  const m = golf();
+  const s = m.state, w = s.pond;
+  s.wind = 0;
+  const z = (w.from + w.to) / 2, x = w.side * 20;
+  drive(m, x / 0.35, (80 * z) / (s.pin.z * 1.25));
+  run(m, 3);
+  assert.strictEqual(s.strokes, 2);
+  assert.notStrictEqual(m.spec.ground(s, s.ball), 'water');
+});
+
+test('golf: near the pin the ball is putted, aiming with the tilt', () => {
+  const m = golf();
+  const s = m.state;
+  s.wind = 0;
+  s.slope = { x: 0, z: 0 };
+  drive(m, 0, (80 * (s.pin.z - 5)) / (s.pin.z * 1.25));
+  run(m, 4);
+  assert.strictEqual(s.phase, 'aim');
+  assert.ok(s.calibrate);
+  run(m, 0.5, { tiltX: 15 });
+  assert.ok(Math.abs(s.angle - 0.3) < 0.02);
+  run(m, 1, { tiltX: 0 });
+  const metres = s.line.far * 1.1, length = (metres * m.spec.scale(s.line.far)) / 1.5;
+  Events.act(m, { type: 'swipe', dx: 0, dy: -length, length, speed: 0.8 });
+  run(m, 6);
+  assert.ok(m.state.done, 'a straight firm putt on a flat green drops');
+  assert.strictEqual(Events.format(m.spec, m.state.mark), '2');
+});
+
+test('golf: without a sensor the swipe aims, unless the arrows already did', () => {
+  const rolled = (steer) => {
+    const m = golf(), s = m.state;
+    s.wind = 0;
+    drive(m, 0, (80 * (s.pin.z - 6)) / (s.pin.z * 1.25));
+    run(m, 4);
+    if (steer) { run(m, 0.2, { steer: 1 }); }
+    const aim = s.angle;
+    Events.act(m, { type: 'swipe', dx: 30, dy: -60, length: 67, speed: 0.8 });
+    return { aim, angle: Math.atan2(s.roll.vx * s.line.r.x + s.roll.vz * s.line.r.z, s.roll.vx * s.line.f.x + s.roll.vz * s.line.f.z) };
+  };
+  assert.ok(rolled(false).angle > 0.4);
+  const keys = rolled(true);
+  assert.ok(Math.abs(keys.angle - keys.aim) < 1e-6);
+});
+
+test('golf: fewer strokes win and a tie goes to the closer tee shot', () => {
+  const m = golf();
+  const { mark } = m.spec;
+  m.athletes.slice(1).forEach((a, i) => { a.plan = [mark(3, 5 + i)]; });
+  Object.assign(m.state, { done: true, mark: mark(3, 2) });
+  Events.step(m, DT);
+  assert.strictEqual(Events.standings(m)[0], m.player);
+  assert.ok(Events.won(m));
+  m.athletes[1].marks = [mark(2, 40)];
+  assert.ok(!Events.won(m));
+});
+
+test('golf: whoever does not play picks the ball up', () => {
+  const m = golf();
+  run(m, 200);
+  assert.strictEqual(m.state.mark, null);
+  assert.strictEqual(m.state.note, 'PICKED UP');
+});
+
+test('golf: off the green the ball is swung, even close to the pin', () => {
+  const m = golf(), s = m.state;
+  s.wind = 0;
+  const b = s.bunkers[0];
+  drive(m, (b.x - 0) / 0.35, (80 * b.z) / (s.pin.z * 1.25));
+  s.flight.to = { x: b.x, z: b.z };
+  run(m, 4);
+  assert.strictEqual(s.lie, 'sand');
+  assert.strictEqual(s.phase, 'swing');
+});
+
+test('diving: he spins faster and faster on the way down', () => {
+  const m = Events.createMatch('diving', { rng: seeded(6), starter: false });
+  Events.step(m, DT);
+  const turned = [];
+  for (let second = 0; second < 8; second++) {
+    const from = m.state.angle;
+    runFor(m, 1);
+    turned.push(m.state.angle - from);
+  }
+  turned.slice(1).forEach((a, i) => assert.ok(a > turned[i] + 1, `second ${i + 2}: ${turned}`));
+  assert.ok(turned[7] > turned[0] * 3.5);
 });

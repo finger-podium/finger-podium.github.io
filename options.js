@@ -1,4 +1,4 @@
-// The options screen (sound, language, starting over) and the pages behind it:
+// The options screen (music, language, starting over) and the pages behind it:
 // privacy and contact. No DOM access besides the view it draws on.
 (function (root) {
   'use strict';
@@ -40,12 +40,12 @@
     const wide = Math.min(W - 16, 220), x = Math.round((W - wide) / 2);
     const half = Math.floor((wide - 6) / 2);
     const y = portrait
-      ? { sound: top + 38, label: top + 74, flags: top + 83, links: top + 132, reset: H - bottom - 34 }
-      : { sound: 28, label: 56, flags: 64, links: 108, reset: 148 };
+      ? { music: top + 38, label: top + 74, flags: top + 83, links: top + 132, reset: H - bottom - 34 }
+      : { music: 28, label: 56, flags: 64, links: 108, reset: 148 };
       const dialog = box(x, Math.round((H - 98) / 2), wide, 98);
     return {
       back, title,
-      sound: box(x, y.sound, wide, portrait ? 28 : 22),
+      music: box(x, y.music, wide, portrait ? 28 : 22),
       label: { x: W / 2, y: y.label },
       language: (i) => box(x + i * (half + 6), y.flags, half, 36),
       link: (i) => (portrait ? box(x, y.links + i * 30, wide, 24) : box(x + i * (half + 6), y.links, half, 24)),
@@ -57,13 +57,13 @@
     };
   }
 
-  // settings: () => ({sound, language}).
+  // settings: () => ({music, language}).
   function create({ view, settings }) {
     const { ctx, rect, text } = view;
     let asking = false; // the window that confirms a reset
     const layout = () => boxes(view.layout);
 
-    // Actions: {type: 'sound'}, {type: 'language', id}, {type: 'reset'},
+    // Actions: {type: 'music'}, {type: 'language', id}, {type: 'reset'},
     // {type: 'screen', id}, {type: 'back'}, {type: 'changed'} or null.
     function click(screen, x, y) {
       const b = layout();
@@ -73,7 +73,7 @@
       }
       if (inside(b.back, x, y)) return screen === 'options' ? { type: 'back' } : { type: 'screen', id: 'options' };
       if (screen !== 'options') return null;
-      if (inside(b.sound, x, y)) return { type: 'sound' };
+      if (inside(b.music, x, y)) return { type: 'music' };
       const language = LANGUAGES.findIndex((_, i) => inside(b.language(i), x, y));
       if (language >= 0) return { type: 'language', id: LANGUAGES[language].id };
       const link = LINKS.findIndex((_, i) => inside(b.link(i), x, y));
@@ -88,7 +88,7 @@
       return yes ? { type: 'reset' } : { type: 'changed' };
     }
 
-    // Keys: S sound, L language, 1-2 the pages, R reset, Enter confirms it.
+    // Keys: M music, L language, 1-2 the pages, R reset, Enter confirms it.
     function key(screen, e) {
       const k = String(e.key).toLowerCase();
       if (asking) {
@@ -99,7 +99,7 @@
         return screen === 'options' ? { type: 'back' } : { type: 'screen', id: 'options' };
       }
       if (screen !== 'options') return null;
-      if (k === 's') return { type: 'sound' };
+      if (k === 'm') return { type: 'music' };
       if (k === 'l') {
         return { type: 'language', id: settings().language === 'es' ? 'en' : 'es' };
       }
@@ -113,7 +113,7 @@
       const b = layout();
       if (asking) return inside(b.yes, x, y) || inside(b.no, x, y);
       if (inside(b.back, x, y)) return true;
-      return screen === 'options' && [b.sound, b.reset, ...LANGUAGES.map((_, i) => b.language(i)),
+      return screen === 'options' && [b.music, b.reset, ...LANGUAGES.map((_, i) => b.language(i)),
         ...LINKS.map((_, i) => b.link(i))].some((at) => inside(at, x, y));
     }
 
@@ -134,12 +134,12 @@
         page.lines.forEach((line, i) => text(line, b.page.x, b.page.y + i * b.page.step, i ? '#d8d8e8' : '#fff', 1, 'center'));
         return;
       }
-      const { sound, language } = settings();
-      const s = b.sound;
+      const { music, language } = settings();
+      const s = b.music;
       rect(s.x, s.y, s.w, s.h, '#2b4a78');
-      text('SOUND', s.x + 8, middle(s), '#fff');
+      text('MUSIC', s.x + 8, middle(s), '#fff');
       const state = box(s.x + s.w - 62, s.y + 3, 58, s.h - 6);
-      button(state, sound ? 'ENABLED' : 'MUTED', sound ? '#5be37d' : '#9ab', '#10101c');
+      button(state, music ? 'ENABLED' : 'MUTED', music ? '#5be37d' : '#9ab', '#10101c');
 
       text('LANGUAGE', b.label.x, b.label.y, '#9ab', 1, 'center');
       LANGUAGES.forEach((option, i) => {
@@ -151,7 +151,7 @@
       });
       LINKS.forEach((id, i) => button(b.link(i), PAGES[id].title, '#f9d56e'));
       button(b.reset, 'RESET PROGRESS', '#e8505b', '#10101c');
-      if (!touch) text('S: SOUND - L: LANGUAGE - R: RESET - ESC', W / 2, view.layout.portrait ? H - 8 : 172, '#667', 1, 'center');
+      if (!touch) text('M: MUSIC - L: LANGUAGE - R: RESET - ESC', W / 2, view.layout.portrait ? H - 8 : 172, '#667', 1, 'center');
       if (asking) confirm(b, touch);
     }
 

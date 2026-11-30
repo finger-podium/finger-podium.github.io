@@ -56,15 +56,15 @@
 
   const mobile = Mobile.createMobile({ canvas, detector, Font, Layout });
   const sound = Sound.createAudio();
-  const settings = { sound: true, language: 'es' };
+  const settings = { music: true, language: 'es' };
   try {
-    settings.sound = localStorage.getItem('finger.sound') !== '0';
+    settings.music = localStorage.getItem('finger.music') !== '0';
     settings.language = localStorage.getItem('finger.language') || 'es';
   } catch (_) {}
   I18n.set(settings.language);
   settings.language = I18n.language;
   I18n.apply(document);
-  sound.enable(settings.sound);
+  sound.enableMusic(settings.music);
   let heard = null; // outcome the crowd has already reacted to
   sound.unlock(); // heard right away where the browser allows it
 
@@ -73,7 +73,7 @@
   const splash = document.getElementById('splash');
   let splashPressed = false;
   const closeSplash = () => { splash.hidden = true; };
-  splash.hidden = !settings.sound || !sound.blocked();
+  splash.hidden = !sound.blocked();
   splash.addEventListener('pointerdown', () => { splashPressed = true; });
   splash.addEventListener('click', closeSplash);
   window.addEventListener('keydown', (e) => {
@@ -215,10 +215,10 @@
 
   function optionsAction(action) {
     if (!action) return;
-    if (action.type === 'sound') {
-      settings.sound = !settings.sound;
-      sound.enable(settings.sound);
-      save('finger.sound', settings.sound ? '1' : '0');
+    if (action.type === 'music') {
+      settings.music = !settings.music;
+      sound.enableMusic(settings.music);
+      save('finger.music', settings.music ? '1' : '0');
     } else if (action.type === 'language') {
       I18n.set(action.id);
       settings.language = I18n.language;

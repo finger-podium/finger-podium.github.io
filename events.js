@@ -2,7 +2,8 @@
 // No DOM access.
 //
 // Every event is a spec added with `define`:
-//   id, name, kind      'time' | 'distance' | 'height' | 'score' | 'duel'
+//   id, name, kind      'time' | 'distance' | 'height' | 'score' | 'duel' | 'strokes'
+//                       ('time' and 'strokes': the lower, the better)
 //   attempts            tries per match ('distance' and 'score')
 //   create(env)         state of one attempt; env: {rng, level, bar}
 //   step(s, dt, input)  advances it; sets s.done, s.mark (null: no mark) and s.note
@@ -139,18 +140,20 @@
     return true;
   }
 
+  const lowerWins = (spec) => spec.kind === 'time' || spec.kind === 'strokes';
+
   // The single number an athlete is ranked by, or null.
   function result(m, a) {
     const marks = a.marks.filter((v) => v !== null && v !== undefined);
     if (!marks.length) return null;
     if (m.spec.kind === 'score') return round(marks.reduce((x, y) => x + y, 0));
-    if (m.spec.kind === 'time') return Math.min(...marks);
+    if (lowerWins(m.spec)) return Math.min(...marks);
     return Math.max(...marks);
   }
 
   // Best first; no mark goes last.
   function standings(m) {
-    const sign = m.spec.kind === 'time' ? 1 : -1;
+    const sign = lowerWins(m.spec) ? 1 : -1;
     const key = (a) => { const r = result(m, a); return r === null ? Infinity : sign * r; };
     return m.athletes.slice().sort((a, b) => (key(a) === key(b) ? 0 : key(a) - key(b)));
   }
@@ -164,12 +167,14 @@
     if (value === null || value === undefined) return '--';
     if (spec.kind === 'duel') return String(value);
     if (spec.kind === 'score') return value.toFixed(1);
+    // Golf marks carry the tee shot behind the strokes, to break ties.
+    if (spec.kind === 'strokes') return String(Math.floor(value / 1000));
     return value.toFixed(2);
   };
 
   const api = {
     DIFFICULTY, specs, define, clamp, near, round, createMatch, step, act, jumpTheGun, isOver, next,
-    result, standings, won, format,
+    result, standings, won, format, lowerWins,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Events = api;

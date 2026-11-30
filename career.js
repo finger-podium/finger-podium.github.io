@@ -48,6 +48,7 @@
     tableTennis: ['PING PONG', 'reflexes', 'aim'],
     penalty: ['PENALTY', 'aim', 'reflexes'],
     fencing: ['FENCING', 'reflexes', 'speed'],
+    golf: ['GOLF', 'aim', 'balance'],
   };
 
   // Free training. `gain` adds to bars; doping is a gamble.

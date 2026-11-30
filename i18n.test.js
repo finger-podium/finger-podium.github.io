@@ -34,7 +34,7 @@ test('every text of the options pages has a translation', () => {
 
 test('a reset erases the career and the records, not the athlete or the options', () => {
   const erased = ['career', 'archery.best', 'longjump.best', 'hurdles.best400v2', 'event.surfing.normal.best'];
-  const kept = ['finger.sound', 'finger.language', 'playerName', 'country', 'level'];
+  const kept = ['finger.music', 'finger.language', 'playerName', 'country', 'level'];
   for (const key of erased) assert.ok(Options.isProgress(key), key);
   for (const key of kept) assert.ok(!Options.isProgress(key), key);
 });
@@ -43,7 +43,7 @@ test('the options controls stay on screen and do not overlap', () => {
   for (const layout of [{ w: 320, h: 180, portrait: false, top: 0, bottom: 0 },
     { w: 180, h: 360, portrait: true, top: 10, bottom: 8 }]) {
     const b = Options.boxes(layout);
-    const all = [b.sound, b.language(0), b.language(1), b.link(0), b.link(1), b.reset];
+    const all = [b.music, b.language(0), b.language(1), b.link(0), b.link(1), b.reset];
     all.forEach((a, i) => {
       assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= layout.w && a.y + a.h <= layout.h);
       for (const c of all.slice(i + 1)) {

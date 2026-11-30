@@ -1,6 +1,6 @@
 # Finger Podium (PoC)
 
-Pixel-art Olympic games in 23 events (judo is coming next), controlled with a phone (touch and motion sensors) or a
+Pixel-art Olympic games in 24 events, controlled with a phone (touch and motion sensors) or a
 computer (trackpad, mouse and keyboard). Vanilla JavaScript and Canvas 2D. No dependencies,
 no build step.
 
@@ -9,7 +9,7 @@ no build step.
 | Classics | 400 m hurdles, long jump, shot put, archery, boxing, weightlifting |
 | Track and field | 100 m dash, javelin, high jump, pole vault, track cycling, speed climbing |
 | On the water | 100 m freestyle, diving, rowing, canoe slalom, surfing, sailing |
-| Skill and duels | Balance beam, trap shooting, table tennis, penalty kicks, judo (soon), fencing |
+| Skill and duels | Balance beam, trap shooting, table tennis, penalty kicks, golf, fencing |
 
 The goal of the career is a gold medal in every playable event, which opens the final.
 
@@ -172,7 +172,7 @@ All of them are one attempt at a time; javelin throws have three and heights end
 | Event | Phone | Computer |
 |---|---|---|
 | 100 m freestyle | Tap left and right in turn; tap when the ring around the next button is full for a whole stroke | A / L in turn |
-| Diving | The diver jumps off a 42 m tower on the "go" and spins, with time for ten somersaults; tap once while his head is in the green. Each full spin adds difficulty | Space once |
+| Diving | The diver jumps off a 42 m tower on the "go" and spins faster and faster, with time for ten somersaults and more; tap once while his head is in the green. Each full spin adds difficulty | Space once |
 | Rowing | The game lights the left, both or right button: tap it (two fingers also count as both). The sooner, the faster the boat; the wrong one drags it; the phone vibrates on every press | A / L / Space for left, right, both |
 | Canoe slalom | Two buttons: each tap is a stroke that moves the canoe to that side (rushed ones push less; the phone vibrates), holding one keeps turning; a missed gate adds 2 s. The rivals share the river: running into one costs speed, and one that hits you from behind shoves you ahead | A or Left / L or Right |
 | Sailing | Tilt to steer around buoys that zigzag across the course; red ones on their right, yellow on their left; good ones fill the power arrows | Left / Right arrows |
@@ -187,6 +187,7 @@ All of them are one attempt at a time; javelin throws have three and heights end
 | Balance beam | Swipe where the arrow points before its timer runs out: the sooner, the better the mark. Each hit is performed: leaps, flips, handstands, pirouettes, cartwheels and arabesques | Arrow keys |
 | Trap shooting | Move the phone to aim; tap to shoot | Mouse or arrows aim; click or Space |
 | Table tennis | Swipe up to drive, down to cut; the faster the swipe the faster the ball, its angle places it. High balls: swipe fast to smash. Too much power with poor timing goes out | Space fast, Up soft, Down cut; Left / Right place it |
+| Golf | One par 3 hole against 5 rivals. Drag the ball back for power (sideways against the wind) and let go with the arrow in the green. Drive and chip that way until the ball is on the green; there, tilt to aim reading the slope and swipe up to putt; longer is harder. Fewest strokes win; a tie goes to the closer tee shot | Drag the ball back with the mouse. Arrows aim the putt; drag up to hit |
 | Penalty kicks | Tap one of 8 spots, then tap while the power is in the green; in goal, tap where to dive | Arrows choose; Space confirms and kicks |
 | Fencing | Over the shoulder. The rival's sword keeps moving and stops dead as he attacks: swipe across it to block, then tap the spot of his body to hit (not the one his sword covers). The thrust plays in slow motion and he may dodge it, more so if you take long or repeat the spot; first to 5 | Drag the mouse to block and click the spot |
 
@@ -200,7 +201,7 @@ tuned on real phones.
 - Duels (table tennis, penalties, fencing): winning is gold, losing by 1 silver, by 2 or 3 bronze.
 - Boxing: winning is gold, a draw silver, losing on points bronze.
 - Any level counts. The best medal of each event shows on its card and on the runner setup.
-- Gold in all 23 playable events opens the final: the champion's podium.
+- Gold in all 24 playable events opens the final: the champion's podium.
 
 ## Training and form
 
@@ -213,7 +214,7 @@ bar (70%) and a second one (30%); the runner setup shows both.
 | Strength | Shot put, weightlifting, javelin |
 | Jump | Long jump, high jump, pole vault |
 | Stamina | 400 m hurdles, swimming, rowing, canoe, cycling |
-| Aim | Archery, trap, penalty kicks |
+| Aim | Archery, trap, penalty kicks, golf |
 | Balance | Diving, surfing, sailing, balance beam |
 | Reflexes | Boxing, table tennis, fencing |
 
@@ -243,7 +244,7 @@ Training is free: run, jump rope, lift weights, box jumps, target shooting, yoga
 and rest. **Doping** fills one random bar and takes 5 points from every other. After any session
 the athlete rests, and a see-through window with a countdown covers the buttons. The rest starts
 at **5 minutes** and grows by about 2 minutes with every event that has a medal (any colour), up
-to **1 hour** with all 23: `5 + 55 × medals / 23`, in whole minutes. Its length is set when
+to **1 hour** with all 24: `5 + 55 × medals / 24`, in whole minutes. Its length is set when
 training, so a medal won meanwhile does not extend it. A session that changes nothing (the bar is
 already full) needs no rest.
 
@@ -290,8 +291,9 @@ tap, click or key press only starts the sound.
   It stops when a competition starts and plays again back in the menus.
 - When the final table of a competition comes up, the crowd cheers if you won and boos if you
   did not (a draw counts as not winning).
-- Sound stops while the page is hidden. There is no mute button yet; use the volume of the
-  device. On iPhone the silent switch may mute it.
+- The options screen turns the music off; the announcer, the starter and the crowd are still
+  heard. For silence use the volume of the device.
+- Sound stops while the page is hidden. On iPhone the silent switch may mute it.
 
 The music (an original tune) and the false start beeps are generated in the browser by
 `synth.js`. The other sounds are stored in `sounds.js`.
@@ -435,9 +437,9 @@ Planned features are listed in [ROADMAP.md](ROADMAP.md).
 | `audio.js` | Sound playback: unlocking, menu music, starter and crowd reactions (testable) |
 | `career.js` / `career-ui.js` | Medals, training bars (testable), athlete, training and champion screens |
 | `events.js` | Matches, attempts and standings of the shared engine (testable) |
-| `rules-race.js`, `rules-field.js`, `rules-skill.js` | Rules and a test bot for 18 events |
+| `rules-race.js`, `rules-field.js`, `rules-skill.js`, `rules-golf.js` | Rules and a test bot for 18 events |
 | `event-ui.js` | Touch, tilt and keyboard input, HUD and results of those events |
-| `scenes.js` | Their drawings |
+| `scenes.js`, `golf-art.js` | Their drawings |
 | `touch.js` / `motion.js` | Gestures and tilt (testable) |
 | `poses.js` | Athlete poses of those events |
 | `art-more.js` | Their event cards |
