@@ -126,7 +126,10 @@
     }
 
     function text(str, x, y, color, size = 1, align = 'left') {
-      str = String(str).toUpperCase();
+      const written = String(str).toUpperCase();
+      str = I18n.t(written);
+      // A translation longer than the screen is written smaller.
+      if (str !== written) while (size > 1 && str.length * 4 * size > W - 4) size--;
       const width = str.length * 4 * size - size;
       if (align === 'center') x -= width / 2;
       if (align === 'right') x -= width;
@@ -137,6 +140,9 @@
         for (let i = 0; i < str.length; i++) {
           const g = Font.GLYPHS[str[i]];
           if (!g) continue;
+          for (const [col, row] of Font.MARKS[str[i]] || []) {
+            rect(x + dx + i * 4 * size + col * size, y + dx + row * size, size, size, c);
+          }
           for (let p = 0; p < 15; p++) {
             if (g[p] === '1') {
               rect(x + dx + i * 4 * size + (p % 3) * size, y + dx + Math.floor(p / 3) * size, size, size, c);
@@ -350,6 +356,13 @@
       for (let i = 0; i < letters.length; i++) {
         const g = Font.GLYPHS[letters[i]];
         if (!g) continue;
+        for (const [col, row] of Font.MARKS[letters[i]] || []) {
+          const u = i * 4 + col;
+          const corners = [at(u, row), at(u + 1, row), at(u + 1, row + 1), at(u, row + 1)];
+          if (corners.some((c) => c.d < NEAR)) continue;
+          corners.map(screen).forEach((p, n) => (n ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+          ctx.closePath();
+        }
         for (let row = 0; row < 5; row++) {
           for (let col = 0; col < 3; col++) {
             if (g[row * 3 + col] !== '1') continue;
@@ -384,7 +397,7 @@
         // The word reads left to right from whichever side the camera is on.
         const foot = Track.pointAt(ad.s + ad.length / 2, ad.n);
         const rightwards = (cam.x - foot.x) * Math.sin(foot.heading) - (cam.y - foot.y) * Math.cos(foot.heading) > 0;
-        const units = ad.text.length * 4 - 1;
+        const words = I18n.t(ad.text), units = words.length * 4 - 1;
         const unit = Math.min((ad.length - 0.8) / units, (ad.high - ad.low - 0.4) / 5);
         const margin = (ad.length - units * unit) / 2, head = ad.high - (ad.high - ad.low - 5 * unit) / 2;
         const along = (m) => (rightwards ? ad.s + m : ad.s + ad.length - m);
@@ -409,7 +422,7 @@
                 edge.map(screen).forEach((p, n) => (n ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
                 ctx.clip();
               }
-              paint(ad.text, (u, v) => view(along(margin + u * unit), ad.n, head - v * unit), ad.ink);
+              paint(words, (u, v) => view(along(margin + u * unit), ad.n, head - v * unit), ad.ink);
               ctx.restore();
             },
           });
@@ -431,14 +444,14 @@
             const face = [view(ad.s, -e, ad.low), view(ad.s, e, ad.low), view(ad.s, e, ad.high), view(ad.s, -e, ad.high)];
             poly(face, ad.back);
             spot(ad.slot, face);
-            const units = ad.text.length * 4 - 1;
+            const words = I18n.t(ad.text), units = words.length * 4 - 1;
             const unit = Math.min((2 * e - 0.8) / units, (ad.high - ad.low - 0.3) / 5);
             if (unit * screen(mid).s < 0.5) return;
             const foot = Track.pointAt(ad.s, 0);
             const ahead = (foot.x - cam.x) * Math.cos(foot.heading) + (foot.y - cam.y) * Math.sin(foot.heading);
             const turn = ahead > 0 ? 1 : -1;
             const head = ad.high - (ad.high - ad.low - 5 * unit) / 2;
-            paint(ad.text, (u, v) => view(ad.s, turn * (u - units / 2) * unit, head - v * unit), ad.ink);
+            paint(words, (u, v) => view(ad.s, turn * (u - units / 2) * unit, head - v * unit), ad.ink);
           },
         });
       }

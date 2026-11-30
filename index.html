@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -85,7 +85,7 @@
 <div id="ad-modal" hidden role="dialog" aria-modal="true" aria-labelledby="ad-title">
   <form id="ad-form" novalidate>
     <h2 id="ad-title">YOUR AD HERE</h2>
-    <p>Put your brand inside Finger Podium. Leave your email and we will contact you.</p>
+    <p id="ad-pitch">Put your brand inside Finger Podium. Leave your email and we will contact you.</p>
     <input id="ad-slot" type="hidden" name="slot">
     <label for="ad-email">Email</label>
     <input id="ad-email" type="email" name="email" autocomplete="email" maxlength="254" enterkeyhint="send" required>
@@ -94,13 +94,14 @@
     <p id="ad-status" role="status"></p>
     <button id="ad-send" type="submit">SEND</button>
     <button id="ad-close" type="button">CLOSE</button>
-    <small>We only use your email to reply about advertising.</small>
+    <small id="ad-note">We only use your email to reply about advertising.</small>
   </form>
 </div>
 <script src="input.js"></script>
 <script src="countries.js"></script>
 <script src="layout.js"></script>
 <script src="font.js"></script>
+<script src="i18n.js"></script>
 <script src="track.js"></script>
 <script src="race.js"></script>
 <script src="contest.js"></script>
@@ -144,6 +145,7 @@
 <script src="scenes.js"></script>
 <script src="event-ui.js"></script>
 <script src="career-ui.js"></script>
+<script src="options.js"></script>
 <script src="sounds.js"></script>
 <script src="synth.js"></script>
 <script src="audio.js"></script>

@@ -463,7 +463,7 @@
         const { panel, retry, menu } = shell.resultsBoxes();
         const { winner, how } = bout.result;
         shell.panel(panel.x, panel.y, panel.w, panel.h);
-        const title = winner === 'draw' ? 'DRAW' : winner === 'player' ? 'YOU WIN!' : `${bout.opponent.name} WINS!`;
+        const title = winner === 'draw' ? 'A DRAW' : winner === 'player' ? 'YOU WIN!' : `${bout.opponent.name} WINS!`;
         text(title, W / 2, panel.y + 12, '#f9d56e', 3, 'center');
         text(how === 'KO' ? 'KNOCKOUT' : 'ON POINTS', W / 2, panel.y + 38, '#fff', 2, 'center');
         [bout.player, bout.opponent].forEach((b, i) => {

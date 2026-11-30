@@ -16,14 +16,25 @@
     '.': '000000000000010', ':': '000010000010000', '!': '010010010000010', '-': '000000111000000',
     '/': '001001010100100', '%': '101001010100101', '+': '000010111010000', _: '000000000000111',
     '<': '001010100010001', '>': '100010001010100',
+    ',': '000000000010100', '?': '110001010000010', '¿': '010000010100011', '¡': '010000010010010',
+    "'": '010010000000000', '@': '111101111100111', '(': '001010010010001', ')': '100010010010100',
+    '°': '010101010000000',
   };
+
+  // Accented letters: the plain letter and a mark two rows above it, as [column, row].
+  const ACUTE = [[1, -2], [2, -2]];
+  const MARKS = {
+    'Á': ACUTE, 'É': ACUTE, 'Í': ACUTE, 'Ó': ACUTE, 'Ú': ACUTE,
+    'Ñ': [[0, -2], [1, -2], [2, -2]], 'Ü': [[0, -2], [2, -2]],
+  };
+  for (const letter of Object.keys(MARKS)) GLYPHS[letter] = GLYPHS[letter.normalize('NFD')[0]];
 
   const NAME_MAX = 8;
   // Keeps only characters the font can draw (accents are stripped).
   const cleanName = (value) => String(value || '').normalize('NFD').toUpperCase()
     .replace(/[^A-Z0-9 ]/g, '').replace(/^ +/, '').slice(0, NAME_MAX);
 
-  const api = { GLYPHS, NAME_MAX, cleanName };
+  const api = { GLYPHS, MARKS, NAME_MAX, cleanName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Font = api;
 })(this);

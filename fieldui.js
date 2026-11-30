@@ -16,7 +16,8 @@
 
     // Centred lines of small text on a translucent box; `x` moves its centre.
     // `x` may be a function of the box width.
-    function lines(list, y, x = view.W / 2) {
+    function lines(words, y, x = view.W / 2) {
+      const list = words.map((line) => I18n.t(line));
       const w = Math.max(...list.map((l) => l.length)) * 4 + 12;
       const centre = typeof x === 'function' ? x(w) : x;
       shade(centre - w / 2, y - 4, w, list.length * 9 + 4);

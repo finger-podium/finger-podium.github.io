@@ -213,7 +213,7 @@
       STATS.forEach((stat, i) => {
         const y = b.bars.y + i * b.bars.step;
         text(stat.name, b.bars.x, y, '#9ab');
-        bar(b.bars.x + 38, y, b.bars.w - 56, stat.id);
+        bar(b.bars.x + 46, y, b.bars.w - 64, stat.id);
         text(`${store.career.stats[stat.id]}`, b.bars.x + b.bars.w, y, '#fff', 1, 'right');
       });
       const wait = Career.wait(store.career);
@@ -222,9 +222,9 @@
         if (!touch && !wait && i === focus) rect(c.x - 1, c.y - 1, c.w + 2, c.h + 2, '#ffffff');
         rect(c.x, c.y, c.w, c.h, a.risky ? '#5a2b6e' : '#2b4a78');
         // The name and, below it, what it does to the bars: two to a line.
-        const gains = a.risky ? [] : Object.keys(a.gain).map((id) => `+ ${STATS.find((s) => s.id === id).name}`);
+        const gains = a.risky ? [] : Object.keys(a.gain).map((id) => `+${I18n.t(STATS.find((s) => s.id === id).name)}`);
         const lines = a.risky ? ['+ ONE BAR FULL', `- ${-a.others} THE OTHERS`]
-          : [gains.slice(0, 2).join('  '), ...gains.slice(2)];
+          : [gains.slice(0, 2).join(' '), ...gains.slice(2)];
         const top = c.y + Math.round((c.h - 7 - lines.length * 7) / 2) + 1;
         text(a.name, c.x + c.w / 2, top, '#fff', 1, 'center');
         lines.forEach((line, n) => text(line, c.x + c.w / 2, top + 8 + n * 7, a.risky ? '#f9d56e' : '#74acdf', 1, 'center'));
@@ -270,7 +270,7 @@
         let x = r.x + 4, y = r.y + (portrait ? 20 : 11);
         for (const [id, [short]] of helps) {
           const locked = Career.missing(career, id).length > 0;
-          const wide = short.length * 4 + 5;
+          const wide = I18n.t(short).length * 4 + 5;
           if (x + wide > r.x + r.w - 2) { x = r.x + 4; y += 8; }
           if (y + 5 > r.y + r.h) break;
           text(short, x, y, locked ? '#a85060' : MEDAL_COLORS[career.medals[id]] || '#bbc');

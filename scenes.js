@@ -123,7 +123,8 @@
       text(str, w / 2, (portrait ? horizon - 14 : 40) + dy, color, size, 'center');
     }
     // A banner on a dark plate, for words over a busy background.
-    function sign(str, color, size = 2, dy = 0) {
+    function sign(words, color, size = 2, dy = 0) {
+      const str = I18n.t(words);
       const { w, horizon, portrait } = stage();
       const y = (portrait ? horizon - 14 : 40) + dy, wide = str.length * 6 * size + 8;
       shade(Math.round((w - wide) / 2), y - 4, wide, 7 * size + 8, 0.75);
@@ -186,7 +187,8 @@
         .forEach((r) => draw(r.i, r.x, r.z));
     }
     // A big button; lit when it is the one to press.
-    function button(x, y, wide, tall, lit, name, label = null) {
+    function button(x, y, wide, tall, lit, word, label = null) {
+      const name = I18n.t(word);
       const size = name.length * 8 > wide - 4 ? 1 : 2;
       rect(x, y + 3, wide, tall, '#10101c');
       rect(x, y, wide, tall, lit ? '#f9d56e' : '#6a6a88');
@@ -762,7 +764,7 @@
       rect(hx + dx - 2, hy - dy - 2, 4, 4, '#d9283c');
       if (s.phase === 'angle') angleDial(s.angle, spec.BEST_THROW, 65, true);
       if (!s.done) {
-        const str = `LINE IN ${Math.max(0, left).toFixed(1)} M`, y = stage().hud + (portrait ? 18 : -14);
+        const str = I18n.t(`LINE IN ${Math.max(0, left).toFixed(1)} M`), y = stage().hud + (portrait ? 18 : -14);
         shade(stage().w / 2 - str.length * 2 - 5, y - 4, str.length * 4 + 10, 13);
         text(str, stage().w / 2, y, left < 4 ? '#ff8890' : '#fff', 1, 'center');
       }
@@ -1106,27 +1108,16 @@
 
     // The wave the board rides: bands of ever deeper water, light shining through the
     // high parts, foam sliding down the faces and the tall crests breaking.
+    // The sea under its surface: [px down, colour].
+    const SEA_BANDS = [[0, '#35d0c8'], [5, '#1aa8c0'], [15, '#1182b4'], [32, '#0c619c'], [58, '#09457c'], [96, '#072e5a']];
+    const sunk = (down, x) => down + Math.sin(x * 0.7 + down) * down * 0.12; // how deep a band starts at x
     function surfWave(s, spec, sx, sy, ppm, left) {
       const { w, h } = stage();
       const world = (x) => s.x + (x - left) / ppm;
       const surface = [];
       for (let x = -4; x <= w + 4; x += 3) surface.push([x, sy(spec.water(s.crests, world(x)).y)]);
-      const body = (down, color) => poly([[-4, h], ...surface.map(([x, y]) => [x, y + down + Math.sin(world(x) * 0.7 + down) * down * 0.12]), [w + 4, h]], color);
-      body(0, '#35d0c8');
-      body(5, '#1aa8c0');
-      body(15, '#1182b4');
-      body(32, '#0c619c');
-      body(58, '#09457c');
-      body(96, '#072e5a');
-      const near = s.crests.filter((c) => { const x = sx(c.x); return x > -90 && x < w + 90; });
-      for (const c of near) { // the thin water of a tall crest lets the light through
-        if (!c.size) continue;
-        ctx.globalAlpha = 0.35;
-        const glow = [];
-        for (let m = -7; m <= 3; m += 0.5) glow.push([sx(c.x + m), sy(spec.water(s.crests, c.x + m).y) + 3]);
-        poly([...glow, [sx(c.x), sy(c.h) + 34]], '#8cf8d8');
-        ctx.globalAlpha = 1;
-      }
+      const body = (down, color) => poly([[-4, h], ...surface.map(([x, y]) => [x, y + sunk(down, world(x))]), [w + 4, h]], color);
+      SEA_BANDS.forEach(([down, color]) => body(down, color));
       // Streaks of foam running along the faces.
       for (let n = Math.floor(world(-10) / 1.7); n * 1.7 < world(w + 10); n++) {
         const x = n * 1.7, deep = 8 + wrap(n * 13, 44);
@@ -1140,66 +1131,196 @@
       }
     }
 
-    // Over each tall crest the wave throws its lip at the rider: one sheet of water that
-    // rises out of the top of the wave, curls forward and lands on its own face, leaving
-    // a hollow underneath. Points are in units of the breaker, with the crest at 0, 0; a
-    // height of null sits on the water.
-    const LIP_OUT = [[26, null], [15, -4], [4, -15], [-9, -22], [-23, -21], [-34, -14], [-42, -3], [-45, 8], [-43, null]];
-    const LIP_IN = [[14, null], [7, 0], [-1, -5], [-10, -10], [-19, -11], [-27, -7], [-33, -1], [-37, 8], [-43, null]];
+    // Each tall crest is a breaking wave: the rider climbs its back and takes off over
+    // it, and ahead the lip is thrown forward, curling down to the right. Under it the
+    // hollow is one round sweep, from the tip over the top, back down the face and into
+    // the flat water. Points are measured from the crest: x in lip lengths, y in wave
+    // heights (downwards); a height of null sits on the water. This is the top: up the
+    // back of the wave to the tip of the lip, which never rises above the rider.
+    const CURL_OUT = [[-0.4, null], [-0.2, null], [0.04, -0.01], [0.5, -0.05], [0.98, 0.0], [1.38, 0.13], [1.65, 0.35]];
+    // The hollow: its middle (in lip lengths) and its radius (in wave heights).
+    const HOLLOW = { across: 1.2, radius: 0.37, widest: 0.64 };
+    // A smooth curve through some points: `n` steps between each two.
+    function smoothed(points, n = 5) {
+      const out = [];
+      for (let i = 0; i < points.length - 1; i++) {
+        const p = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(points.length - 1, i + 2)]];
+        for (let j = 0; j < n; j++) {
+          const t = j / n;
+          out.push([0, 1].map((a) => 0.5 * (2 * p[1][a] + (p[2][a] - p[0][a]) * t +
+            (2 * p[0][a] - 5 * p[1][a] + 4 * p[2][a] - p[3][a]) * t * t + (3 * p[1][a] - p[0][a] - 3 * p[2][a] + p[3][a]) * t * t * t)));
+        }
+      }
+      out.push(points[points.length - 1]);
+      return out;
+    }
+    // The water of a breaking wave, shaded pixel by pixel the way light goes through it:
+    // darkest deep down and in the pit under the curl, glowing turquoise where it is thin,
+    // with lines of flow that turn around the hollow. Painted once for each wave.
+    const SEA = ['#06284f', '#09396a', '#0c4c82', '#0f6196', '#1278a8', '#1a93b6', '#29b0c2', '#4bcdcb', '#86e6da', '#d8fbf0'];
+    const DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    const bodies = new WeakMap();
+    // The straight pieces of a path, and the distance from a point to the nearest one.
+    const pieces = (path) => path.slice(1).map(([bx, by], i) => {
+      const [ax, ay] = path[i], dx = bx - ax, dy = by - ay;
+      return { ax, ay, dx, dy, over: 1 / (dx * dx + dy * dy || 1),
+        x0: Math.min(ax, bx), x1: Math.max(ax, bx), y0: Math.min(ay, by), y1: Math.max(ay, by) };
+    });
+    function away(list, px, py) {
+      let best = Infinity;
+      for (const q of list) {
+        // Pieces whose box is already further than the best one are skipped.
+        const bx = px < q.x0 ? q.x0 - px : px > q.x1 ? px - q.x1 : 0, by = py < q.y0 ? q.y0 - py : py > q.y1 ? py - q.y1 : 0;
+        if (bx * bx + by * by >= best) continue;
+        let t = ((px - q.ax) * q.dx + (py - q.ay) * q.dy) * q.over;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = px - q.ax - q.dx * t, ey = py - q.ay - q.dy * t, d = ex * ex + ey * ey;
+        if (d < best) best = d;
+      }
+      return Math.sqrt(best);
+    }
+    // Where a shape's outline crosses the row at height y, from left to right.
+    function crossings(shape, y) {
+      const out = [];
+      for (let i = 0, j = shape.length - 1; i < shape.length; j = i++) {
+        const [ax, ay] = shape[i], [bx, by] = shape[j];
+        if (ay > y !== by > y) out.push(ax + ((y - ay) * (bx - ax)) / (by - ay));
+      }
+      return out.sort((p, q) => p - q);
+    }
+    const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    function surfBody(outer, inner, water, world, x, y, long, high) {
+      const left = x - 2.1 * long, right = x + 2.3 * long, floor = y + high * 1.5;
+      // The top: up the back of the wave and along the lip to its tip. Then back under the
+      // lip, down the face and out into the flat water ahead.
+      const top = [];
+      for (let px = left; px < x - 0.4 * long; px += 4) top.push([px, water(px)]);
+      top.push(...outer);
+      const under = inner.slice().reverse();
+      for (let px = inner[0][0] + 4; px <= right; px += 4) under.push([px, water(px)]);
+      const shape = [...top, ...under, [right, floor], [left, floor]];
+      const x0 = Math.floor(left), y0 = Math.floor(y - high * 0.15);
+      const image = document.createElement('canvas');
+      image.width = Math.ceil(right - left) + 1;
+      image.height = Math.ceil(floor - y0) + 1;
+      const paint = image.getContext('2d');
+      const pixels = paint.createImageData(image.width, image.height);
+      const surface = pieces(top), rim = pieces(inner);
+      const sea = SEA.map(rgb), bands = SEA_BANDS.map(([down, color]) => [down, rgb(color)]);
+      // What lies in each column: the water level and where along the sea it is.
+      const columns = Array.from({ length: image.width }, (_, i) => [water(x0 + i + 0.5), world(x0 + i + 0.5)]);
+      for (let j = 0; j < image.height; j++) {
+        const py = y0 + j + 0.5, cuts = crossings(shape, py);
+        let cut = 0;
+        for (let i = 0; i < image.width; i++) {
+          const px = x0 + i + 0.5;
+          while (cut < cuts.length && cuts[cut] <= px) cut++;
+          if (cut % 2 === 0) continue; // outside the wave
+          const noise = (DITHER[(j % 4) * 4 + (i % 4)] + 0.5) / 16;
+          const deep = (py - y) / high;
+          const skin = away(surface, px, py), hollow = away(rim, px, py);
+          const u = (px - x) / long;
+          let tone = 4.6 - 3.8 * clamp(deep);
+          tone += 4.2 * Math.exp(-skin / (high * 0.07)); // light along the surface
+          // Thin water lets the light through: the lip, and the rim of the hollow.
+          const lip = clamp((u - 0.15) / 0.9) * clamp(1 - deep / 0.75);
+          tone += 3.2 * lip * Math.exp(-hollow / (high * 0.2)) + 5 * Math.exp(-hollow / 1.8);
+          // The shadow of the pit, under the root of the lip and down the face.
+          tone -= 3.6 * Math.exp(-(((u - 0.42) / 0.44) ** 2) - (((deep - 0.56) / 0.36) ** 2));
+          // Lines of flow that follow the curve of the hollow, up the face and over into
+          // the lip, wider apart further out.
+          const ring = Math.sin(Math.pow(hollow, 0.72) * 1.3 + Math.sin(px * 0.045 + py * 0.08) * 1.3);
+          if (hollow > 2.5) tone += (ring > 0.62 ? 1.25 : ring < -0.7 ? -0.8 : 0) * clamp(1.25 - hollow / (high * 1.1));
+          const to = sea[Math.max(0, Math.min(sea.length - 1, Math.floor(tone + noise - 0.5)))];
+          // Under the surface it melts into the colours of the sea around it.
+          const under = py - columns[i][0];
+          let mix = 1;
+          if (under > 0) {
+            mix = clamp((px - left) / (1.1 * long)) * clamp((right - px) / (0.9 * long)) * clamp((floor - py) / (0.9 * high));
+            mix = Math.floor(mix * 12 + noise) / 12;
+          }
+          let from = to;
+          if (mix < 1) for (const [down, color] of bands) if (under >= sunk(down, columns[i][1])) from = color;
+          const at = (j * image.width + i) * 4;
+          for (let k = 0; k < 3; k++) pixels.data[at + k] = from[k] + (to[k] - from[k]) * mix;
+          pixels.data[at + 3] = 255;
+        }
+      }
+      paint.putImageData(pixels, 0, 0);
+      return { image, dx: x0 - Math.round(x), dy: y0 - Math.round(y), high: Math.round(high) };
+    }
+
     function surfBreakers(s, spec, sx, sy, ppm) {
       const { w } = stage();
       for (const c of s.crests) {
         const x = sx(c.x), y = sy(c.h);
-        if (!c.size || x < -80 || x > w + 100) continue;
-        const k = (ppm / 11) * (1.35 + (c.h - 4.4) * 0.14), beat = Math.sin(s.time * 9 + c.x);
-        const face = (dx) => (sy(spec.water(s.crests, c.x + (dx * k) / ppm).y) - y) / k + 1;
-        const at = ([dx, dy]) => [x + dx * k, y + dy * k];
-        const place = ([dx, dy], i) => [dx, dy === null ? face(dx) + 2 : dy + beat * (i / 8) * 1.2];
-        const outer = LIP_OUT.map(place), inner = LIP_IN.map(place);
-        // A line of the sheet, a fraction of the way from its skin to its underside.
-        const layer = (f) => outer.map((p, i) => at([p[0] + (inner[i][0] - p[0]) * f, p[1] + (inner[i][1] - p[1]) * f]));
-        // The hollow: between the underside of the lip and the face of the wave.
-        const floor = [-43, -34, -25, -16, -8, 0].map((dx) => [dx, face(dx) + 1]);
-        poly([...inner.slice(1).map(at), ...floor.map(at)], '#093f70');
-        poly([[-3, -3], [-12, -8], [-21, -7], [-27, -2], [-25, face(-25) - 2], [-9, face(-9) - 1]].map(at), '#062f58');
-        // The sheet of water, darkest underneath.
-        [[1, '#0c619c'], [0.76, '#1182b4'], [0.54, '#1aa8c0'], [0.34, '#35d0c8'], [0.13, '#eafcff']]
-          .forEach(([deep, color]) => poly([...layer(0), ...layer(deep).reverse()], color));
-        // Ridges of water running along it.
-        for (const [f, color] of [[0.24, '#8cf0dc'], [0.45, '#58dcd4'], [0.65, '#2fb4cc']]) {
-          const ridge = layer(f);
-          for (let i = 0; i < ridge.length - 1; i++) {
-            if (wrap(i - Math.floor(s.time * 12), 4) === 0) continue;
-            line(...ridge[i], ...ridge[i + 1], 1, color);
+        const long = (spec.BREAK / 1.2) * ppm;      // px of one lip length
+        const high = y < 0 ? 0 : sy(0) - y;         // px of the wave
+        if (!c.size || !high || x < -2 * long || x > w + 2 * long) continue;
+        const water = (px) => sy(spec.water(s.crests, c.x + (px - x) / ppm).y);
+        const place = ([u, v], i) => {
+          const px = x + u * long;
+          return [px, v === null ? water(px) + 1 : y + v * high + Math.sin(s.time * 6 + c.x + i * 0.7) * i * 0.2];
+        };
+        // The round hollow, resting on the flat water; its right side is the tip.
+        const ry = high * HOLLOW.radius, rx = Math.min(ry, long * HOLLOW.widest);
+        const cx = x + HOLLOW.across * long, cy = sy(0) - ry;
+        const outer = smoothed([...CURL_OUT.map(place), [cx + rx, cy]]);
+        // From the bottom of the circle, back and over the top, to the tip.
+        const inner = outer.map((_, i) => {
+          const turn = Math.PI * 1.5 * (1 - i / (outer.length - 1));
+          return [cx + Math.cos(turn) * rx, cy - Math.sin(turn) * ry];
+        });
+        // A line of the sheet, `f` of the way from the skin to the inner edge.
+        const layer = (f) => outer.map((p, i) => [p[0] + (inner[i][0] - p[0]) * f, p[1] + (inner[i][1] - p[1]) * f]);
+        const last = outer.length - 1;
+        let body = bodies.get(c);
+        if (!body || body.high !== Math.round(high)) {
+          const world = (px) => c.x + (px - x) / ppm;
+          bodies.set(c, (body = surfBody(outer, inner, water, world, x, y, long, high)));
+        }
+        ctx.drawImage(body.image, Math.round(x) + body.dx, Math.round(y) + body.dy);
+        // Water racing up the face and over into the lip: thin broken lines of light.
+        [[0.34, '#2f9fc0'], [0.58, '#58c6d0'], [0.8, '#a8f0e4']].forEach(([f, color], band) => {
+          const flow = layer(f);
+          for (let i = Math.floor(last * 0.34); i < last; i++) {
+            if (wrap(i + band * 4 - Math.floor(s.time * 22), 11) > 3) continue;
+            line(...flow[i], ...flow[i + 1], 1, color);
+          }
+        });
+        // The foam along the top, thicker towards the tip: shaded below, white above.
+        const skin = layer(0.04);
+        const from = Math.floor(last * 0.28);
+        for (const [dx, dy, shrink, color] of [[-1, 2.4, 0, '#9fd4ee'], [0, 0, 0, '#ffffff']]) {
+          for (let i = from; i <= last; i++) {
+            const grow = (i - from) / (last - from);
+            const r = Math.max(1, 0.4 + grow * grow * 4.6 + Math.sin(i * 2.3 + s.time * 11) * 0.8 - shrink);
+            disc(skin[i][0] + dx, skin[i][1] + dy + (i % 3), Math.round(r), color);
           }
         }
-        // Foam boiling along the front of the lip, with fingers reaching ahead.
-        const skin = layer(0.06);
-        for (let i = 3; i < skin.length; i++) {
-          const [px, py] = skin[i], r = Math.max(2, Math.round((1.4 + Math.min(i - 3, 4) * 0.7) * k));
-          disc(px, py + beat, r, '#ffffff');
-          disc(px + r * 0.5, py + r * 0.8 - beat, Math.max(1, r - 2), '#cdeff8');
-          if (i > 3 && i < 8) {
-            const reach = (6 + (i % 3) * 3 + beat * 2) * k;
-            line(px, py, px - reach, py + reach * 0.45, 2, '#ffffff');
-            rect(px - reach - 3 * k, py + reach * 0.45 + 3 * k, 2, 2, '#ffffff');
-          }
+        // The tip breaking into fingers and drops that pour down to the water.
+        const tip = skin[last], fall = Math.max(8, sy(0) - tip[1]);
+        for (let i = 0; i < 4; i++) {
+          const reach = fall * (0.3 + 0.12 * i) + Math.sin(s.time * 9 + i) * 3;
+          const px = tip[0] + 4 - i * 3.5, py = tip[1] + i;
+          line(px, py, px - reach * 0.2, py + reach, 3 - Math.floor(i / 2), '#ffffff');
         }
-        for (let i = 0; i < 18; i++) { // water pouring from the tip
-          const t = wrap(s.time * 2.6 + i / 18 + c.x, 1);
-          const [px, py] = at([-44 - Math.sin(i * 2.7) * 5 - t * 3, 2 + t * (face(-45) + 2)]);
-          rect(px, py, 2, 3 + (i % 3), i % 3 ? '#ffffff' : '#bdf2f4');
+        for (let i = 0; i < 26; i++) {
+          const t = wrap(s.time * 1.9 + i * 0.618, 1);
+          const px = tip[0] + Math.sin(i * 2.7) * 8 - t * 8, py = tip[1] + 3 + t * fall;
+          rect(px, py, i % 4 ? 1 : 2, i % 4 ? 2 : 3, i % 3 ? '#ffffff' : '#bdf2f4');
         }
-        for (let i = 0; i < 40; i++) { // the white water where it lands
-          const t = wrap(s.time * 2.1 + i * 0.618, 1);
-          const dx = -40 - t * 40 - (i % 5) * 3;
-          const [px, py] = at([dx, face(dx) - Math.sin(t * Math.PI) * (3 + (i % 4) * 4) + 1]);
-          disc(px, py, Math.max(1, Math.round((1 - t) * (3 + (i % 3)) * k * 0.85)), i % 4 ? '#ffffff' : '#cdeff8');
-        }
-        for (let i = 0; i < 24; i++) { // spray blown off the top
-          const t = wrap(s.time * 1.7 + i / 24, 1);
-          const [px, py] = at([-12 + t * 60 + (i % 3) * 4, -23 - Math.sin(t * Math.PI * 0.8) * (5 + (i % 4) * 3) + t * 8]);
+        for (let i = 0; i < 30; i++) { // spray flung forward off the lip
+          const t = wrap(s.time * 1.5 + i / 30, 1);
+          const px = x + (0.95 + t * 1.3) * long + (i % 3) * 4;
+          const py = y + high * (t * t * 0.75) - Math.sin(t * Math.PI * 0.7) * (3 + (i % 4) * 3);
           rect(px, py, t > 0.6 ? 1 : 2, t > 0.6 ? 1 : 2, '#ffffff');
+        }
+        for (let i = 0; i < 34; i++) { // white water churning where the lip comes down
+          const t = wrap(s.time * 2.1 + i * 0.618, 1);
+          const px = tip[0] - 14 + t * 34 + (i % 5) * 4;
+          const py = water(px) - Math.sin(t * Math.PI) * (2 + (i % 4) * 3);
+          disc(px, py, Math.max(1, Math.round((1 - t) * (2.4 + (i % 3)))), i % 4 ? '#ffffff' : '#cdeff8');
         }
       }
     }
@@ -1244,10 +1365,13 @@
     function surfing(m, look) {
       const s = m.state, spec = m.spec, { w, h, portrait } = stage();
       const ppm = portrait ? 11 : 10.5, size = portrait ? 0.85 : 0.7;
-      const left = w * 0.26, sea = portrait ? h * 0.68 : 142; // room to see what comes
-      const lift = Math.max(0, s.y - (portrait ? 11 : 7)); // the camera follows a big air up
+      // Heights are stretched so that the waves tower; slopes on screen follow.
+      const tall = portrait ? 1.8 : 1.4, up = ppm * tall;
+      const seen = (angle) => Math.atan2(Math.sin(angle) * tall, Math.cos(angle));
+      const left = w * 0.26, sea = portrait ? h * 0.72 : 148; // room to see what comes
+      const lift = Math.max(0, s.y - (portrait ? 7 : 4.5)); // the camera follows a big air up
       const sx = (x) => left + (x - s.x) * ppm;
-      const sy = (y) => sea - (y - lift) * ppm;
+      const sy = (y) => sea - (y - lift) * up;
       const at = (x) => spec.water(s.crests, x);
       surfSky(s, sea + Math.min(40, lift * ppm * 0.4));
       surfWave(s, spec, sx, sy, ppm, left);
@@ -1264,7 +1388,7 @@
         }
         const slope = at(x).slope;
         const off = Math.abs(Math.atan2(Math.sin(s.angle - slope), Math.cos(s.angle - slope)));
-        const dx = Math.cos(slope) * 22, dy = Math.sin(slope) * 22, py = sy(at(x).y) - 3;
+        const dx = Math.cos(seen(slope)) * 22, dy = Math.sin(seen(slope)) * 22, py = sy(at(x).y) - 3;
         line(sx(x) - dx, py + dy, sx(x) + dx, py - dy, 5, '#14101c');
         line(sx(x) - dx, py + dy, sx(x) + dx, py - dy, 3, off < 0.55 * s.ease ? '#3fff7f' : '#ff3a4a');
       }
@@ -1291,7 +1415,7 @@
         }
         ctx.save();
         ctx.translate(Math.round(x), Math.round(y));
-        ctx.rotate(-s.angle);
+        ctx.rotate(-seen(s.angle));
         surfboard(size);
         person(look, kinds.surf(s.air ? 0.85 : 0.4, s.air ? 0 : Math.sin(s.time * 3) * 1.5), 0, -3 * size, size, FRONT);
         ctx.restore();
@@ -1574,8 +1698,8 @@
         rect(x + to * width, y, (1 - to) * width, 8, '#d9283c');
         rect(x + mark * width - 1, y - 2, 3, 12, '#fff');
       } else {
-        const str = mine ? say('TAP ONE OF THE 8 SPOTS', 'ARROWS - THEN SPACE')
-          : s.dive ? 'READY...' : say('TAP WHERE TO DIVE', 'ARROWS - THEN SPACE');
+        const str = I18n.t(mine ? say('TAP ONE OF THE 8 SPOTS', 'ARROWS - THEN SPACE')
+          : s.dive ? 'READY...' : say('TAP WHERE TO DIVE', 'ARROWS - THEN SPACE'));
         const x = portrait ? w / 2 : str.length * 2 + 10;
         const y = portrait ? h - bottom - 18 : h - 14;
         shade(x - str.length * 2 - 5, y - 4, str.length * 4 + 10, 13);
@@ -1969,9 +2093,10 @@
       if (m.phase !== 'play') return;
       const words = s.move === 'attack' && !s.tried ? 'BLOCK!' : s.move === 'open' ? say('TAP A SPOT!', 'CLICK A SPOT!') : null;
       if (!words) return;
+      const said = I18n.t(words);
       const where = s.move === 'open' ? signs : f.y + f.size + 14; // over his head, clear of the spots
       const wx = s.move === 'open' ? middle : w / 2;
-      shade(Math.round(wx - words.length * 4 - 4), where - 3, words.length * 8 + 8, 17);
+      shade(Math.round(wx - said.length * 4 - 4), where - 3, said.length * 8 + 8, 17);
       text(words, wx, where, s.move === 'open' ? '#3fff7f' : '#f9d56e', 2, 'center');
     }
 

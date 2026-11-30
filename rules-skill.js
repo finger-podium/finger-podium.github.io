@@ -45,7 +45,9 @@
     const [h, more, length, longer] = SWELL[size];
     s.crests.push({ x: last.x + length + s.rng() * longer, h: h + s.rng() * more, size });
   }
+  const BREAK = 6; // metres of the steep front of a breaking wave, under its lip
   // Height and slope of the water at x: from each crest down to a trough and up again.
+  // A tall crest breaks: it drops away steeply ahead and the water stays flat after it.
   function water(crests, x) {
     let i = 0;
     while (i < crests.length - 2 && x >= crests[i + 1].x) i++;
@@ -54,6 +56,10 @@
     const down = x < trough;
     const from = down ? a.x : trough, span = Math.max(1, (down ? trough : b.x) - from);
     const h = down ? a.h : b.h, u = clamp((x - from) / span);
+    if (down && a.size) {
+      const front = Math.min(BREAK, span), v = clamp((x - a.x) / front);
+      return { y: a.h * (1 - v) ** 2, slope: Math.atan((-2 * a.h * (1 - v)) / front) };
+    }
     const swing = Math.cos(Math.PI * u);
     return {
       y: (h * (down ? 1 + swing : 1 - swing)) / 2,
@@ -62,7 +68,7 @@
   }
 
   define({
-    id: 'surfing', name: 'SURFING', kind: 'score', attempts: 1, WAVE, PACE, water,
+    id: 'surfing', name: 'SURFING', kind: 'score', attempts: 1, WAVE, PACE, BREAK, water,
     rival: scores(860, 260),
     create(env) {
       const s = base(env, {

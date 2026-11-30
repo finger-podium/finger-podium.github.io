@@ -36,7 +36,8 @@
       e.preventDefault();
       const data = { email: email.value.trim(), company: company.value.trim(), slot: slot.value };
       if (!validEmail(data.email)) {
-        status.textContent = 'PLEASE ENTER A VALID EMAIL.';
+        const warning = 'PLEASE ENTER A VALID EMAIL.';
+        status.textContent = root.I18n ? root.I18n.message(warning) : warning;
         return;
       }
       deliver(data);

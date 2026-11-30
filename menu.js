@@ -19,8 +19,8 @@
       name: box(10, 139, 158, 12),
       level: (i) => box(10 + i * 54, 155, 50, 11),
       start: box(190, 156, 120, 18),
-      back: { x: 4, y: 4, w: 54, h: 20 },
-      title: { x: 64, y: 9, align: 'left' },
+      back: { x: 4, y: 4, w: 60, h: 20 },
+      title: { x: 70, y: 9, align: 'left' },
       preview: box(180, 4, 130, 150),
       hint: { x: 10, y: 170, align: 'left' },
     };
@@ -40,8 +40,8 @@
       name: box(4, nameY, W - 8, 16),
       level: (i) => box(4 + i * 65, levelY, 62, 15),
       start,
-      back: { x: 4, y: top + 3, w: 54, h: 20 },
-      title: { x: (W + 58) / 2, y: top + 8, align: 'center' },
+      back: { x: 4, y: top + 3, w: 60, h: 20 },
+      title: { x: (W + 64) / 2, y: top + 8, align: 'center' },
       preview: box(4, top + 26, W - 8, flagsY - top - 30),
       hint: { x: W / 2, y: hint, align: 'center' },
     };
@@ -120,8 +120,8 @@
       rect(n.x, n.y, n.w, n.h, '#05050f');
       text('NAME:', n.x + 4, textY, '#9ab');
       const cursor = Math.floor(now / 400) % 2 && model.name.length < Font.NAME_MAX ? '_' : '';
-      if (model.name) text(model.name + cursor, n.x + 30, textY, '#fff');
-      else text(`${touch ? 'TAP TO TYPE' : 'TYPE YOUR NAME'}${cursor}`, n.x + 30, textY, '#667');
+      if (model.name) text(model.name + cursor, n.x + 34, textY, '#fff');
+      else text(`${I18n.t(touch ? 'TAP TO TYPE' : 'TYPE YOUR NAME')}${cursor}`, n.x + 34, textY, '#667');
 
       LEVELS.forEach((level, i) => {
         const l = b.level(i), selected = level === model.difficulty;
@@ -155,10 +155,10 @@
       text(country.name, cx, p.y + 4, '#fff', 1, 'center');
       if (event.medal) root.CareerUi.medal(rect, event.medal, p.x + p.w - 10, p.y + 3);
       (event.needs || []).forEach((need, i) => {
-        const y = p.y + p.h - 19 + i * 9, wide = p.w - 82;
+        const y = p.y + p.h - 19 + i * 9, wide = p.w - 88;
         text(need.name, p.x + 4, y, '#9ab');
-        rect(p.x + 40, y, wide, 5, '#25254a');
-        rect(p.x + 40, y, Math.round((wide * need.value) / 100), 5, i ? '#74acdf' : '#5be37d');
+        rect(p.x + 46, y, wide, 5, '#25254a');
+        rect(p.x + 46, y, Math.round((wide * need.value) / 100), 5, i ? '#74acdf' : '#5be37d');
         text(`${need.value}%`, p.x + p.w - 20, y, need.value < Career.MIN ? '#ff8890' : '#fff', 1, 'right');
         text(`-${need.cost}`, p.x + p.w - 4, y, '#f39c4a', 1, 'right'); // what playing costs
       });

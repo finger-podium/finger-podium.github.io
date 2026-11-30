@@ -56,6 +56,15 @@
 
   const mobile = Mobile.createMobile({ canvas, detector, Font, Layout });
   const sound = Sound.createAudio();
+  const settings = { sound: true, language: 'es' };
+  try {
+    settings.sound = localStorage.getItem('finger.sound') !== '0';
+    settings.language = localStorage.getItem('finger.language') || 'es';
+  } catch (_) {}
+  I18n.set(settings.language);
+  settings.language = I18n.language;
+  I18n.apply(document);
+  sound.enable(settings.sound);
   let heard = null; // outcome the crowd has already reacted to
   sound.unlock(); // heard right away where the browser allows it
 
@@ -64,7 +73,7 @@
   const splash = document.getElementById('splash');
   let splashPressed = false;
   const closeSplash = () => { splash.hidden = true; };
-  splash.hidden = !sound.blocked();
+  splash.hidden = !settings.sound || !sound.blocked();
   splash.addEventListener('pointerdown', () => { splashPressed = true; });
   splash.addEventListener('click', closeSplash);
   window.addEventListener('keydown', (e) => {
@@ -201,6 +210,27 @@
   const racing = () => state === 'running' || state === 'finished';
   const homeScreen = () => (state === 'title' ? home.title : state === 'events' ? home.events : null);
   const careerScreen = () => state === 'athlete' || state === 'training' || state === 'champion';
+  const optionScreen = () => Options.SCREENS.includes(state);
+  const options = Options.create({ view, settings: () => settings });
+
+  function optionsAction(action) {
+    if (!action) return;
+    if (action.type === 'sound') {
+      settings.sound = !settings.sound;
+      sound.enable(settings.sound);
+      save('finger.sound', settings.sound ? '1' : '0');
+    } else if (action.type === 'language') {
+      I18n.set(action.id);
+      settings.language = I18n.language;
+      I18n.apply(document);
+      save('finger.language', settings.language);
+    } else if (action.type === 'reset') {
+      try {
+        Object.keys(localStorage).filter(Options.isProgress).forEach((key) => localStorage.removeItem(key));
+      } catch (_) {}
+      location.reload(); // every screen reads its records again
+    } else homeAction(action);
+  }
 
   function show(screen) {
     state = screen;
@@ -354,6 +384,14 @@
       }
       return;
     }
+    if (optionScreen()) {
+      const action = e.repeat ? null : options.key(state, e);
+      if (action) {
+        e.preventDefault();
+        optionsAction(action);
+      }
+      return;
+    }
     if (careerScreen()) {
       const action = e.repeat ? null : careerUi.key(state, e, performance.now());
       if (action) {
@@ -482,6 +520,7 @@
     } else if (state === 'intro') canvas.style.cursor = view.advertAt(...point(e)) ? 'pointer' : 'default';
     else if (screen) canvas.style.cursor = screen.hovering(...point(e)) ? 'pointer' : 'default';
     else if (careerScreen()) canvas.style.cursor = careerUi.hovering(state, ...point(e)) ? 'pointer' : 'default';
+    else if (optionScreen()) canvas.style.cursor = options.hovering(state, ...point(e)) ? 'pointer' : 'default';
     else if (state === 'finished' || state === 'event') canvas.style.cursor = 'default';
   });
 
@@ -508,6 +547,7 @@
     }
     if (homeScreen()) homeAction(homeScreen().click(x, y));
     else if (careerScreen()) homeAction(careerUi.click(state, x, y, performance.now()));
+    else if (optionScreen()) optionsAction(options.click(state, x, y));
     else if (state === 'menu') menuAction(menu.click(profile, x, y));
     else if (state === 'event') active.click(x, y, e.pointerType);
     else if (state === 'intro') {
@@ -725,7 +765,7 @@
     // Invites to take one of the spaces while they are on screen.
     if (shot.id !== 'aerial' && Math.floor(introTime * 2.5) % 3 !== 2) {
       const invite = `${mobile.isTouch() ? 'TAP' : 'CLICK'} AN AD TO BOOK IT`;
-      const wide = invite.length * 4 + 9, y = H - lower - 15;
+      const wide = I18n.t(invite).length * 4 + 9, y = H - lower - 15;
       rect((W - wide) / 2, y, wide, 11, '#f9d56e');
       text(invite, W / 2, y + 3, '#10101c', 1, 'center');
     }
@@ -754,7 +794,7 @@
   // Music in the menus. In a competition, the crowd cheers or boos when the final table
   // comes up, and hushes when it goes away.
   function soundtrack() {
-    sound.menu(state === 'title' || state === 'events' || state === 'menu' || careerScreen());
+    sound.menu(state === 'title' || state === 'events' || state === 'menu' || careerScreen() || optionScreen());
     let outcome = null;
     if (state === 'finished') outcome = race.winner && race.winner.isPlayer ? 'win' : 'loss';
     else if (state === 'event') outcome = active.outcome();
@@ -786,7 +826,7 @@
     const y = Math.max(0, table.y - 19);
     const label = Career.champion(store.career) && awarded.fresh ? 'THE FINAL IS OPEN!'
       : `${awarded.fresh ? 'NEW ' : ''}${awarded.medal.toUpperCase()} MEDAL!`;
-    const wide = label.length * 4 + 28, x = Math.round((view.layout.w - wide) / 2);
+    const wide = I18n.t(label).length * 4 + 28, x = Math.round((view.layout.w - wide) / 2);
     panel(x, y, wide, 17);
     CareerUi.medal(rect, awarded.medal, x + 10, y + 1);
     text(label, x + 21, y + 6, CareerUi.MEDAL_COLORS[awarded.medal]);
@@ -798,6 +838,7 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (!contact.isOpen()) mobile.syncLayout(view.resize); // the keyboard shrinks the screen
+    I18n.keep(profile.name.trim());
     update(dt, now);
     soundtrack();
     award();
@@ -817,6 +858,8 @@
       });
     } else if (careerScreen()) {
       careerUi.draw(state, now, mobile.isTouch(), art);
+    } else if (optionScreen()) {
+      options.draw(state, mobile.isTouch());
     } else if (state === 'event') {
       active.draw(shown);
     } else if (state === 'intro') {

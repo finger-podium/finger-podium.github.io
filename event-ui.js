@@ -442,6 +442,7 @@
       else if (spec.kind === 'height') word = match.cleared ? 'CLEARED!' : `${s.note || 'NO'}!`;
       else if (s.mark === null) word = `${s.note || 'NO MARK'}!`;
       else word = `${fmt(s.mark)} ${UNITS[spec.kind]}`;
+      word = I18n.t(word);
       const size = word.length > 12 ? 2 : 3;
       field.shade(W / 2 - word.length * 2 * size - 6, y - 5, word.length * 4 * size + 12, 5 * size + 10);
       text(word, W / 2, y, s.mark === null && spec.kind !== 'duel' ? '#e8505b' : '#f9d56e', size, 'center');

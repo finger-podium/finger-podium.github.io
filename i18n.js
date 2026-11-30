@@ -1,0 +1,323 @@
+// Languages. The game is written in English; this turns each string into Spanish on its
+// way to the screen. A key with {} stands for any text, which is translated too.
+// No DOM access besides apply().
+(function (root) {
+  'use strict';
+
+  const LANGUAGES = ['es', 'en'];
+
+  const ES = {
+    // Title, events and runner setup
+    'SINGLE PLAYER': 'UN JUGADOR', 'MULTIPLAYER': 'MULTIJUGADOR', 'COMING SOON': 'PRÓXIMAMENTE', 'SOON': 'PRONTO',
+    'MY ATHLETE': 'MI ATLETA', 'TRAINING': 'ENTRENAR', 'OPTIONS': 'OPCIONES', 'PLAY THE FINAL!': '¡JUGAR LA FINAL!',
+    'GOLD {}/{} - WIN ALL FOR THE FINAL': 'OROS {}/{} - GANA TODOS PARA LA FINAL', 'GOLD {}/{}': 'OROS {}/{}',
+    'ENTER: PLAY - A: ATHLETE - T: TRAINING - O: OPTIONS': 'ENTER: JUGAR - A: ATLETA - T: ENTRENAR - O: OPCIONES',
+    'CHOOSE YOUR EVENT': 'ELIGE TU PRUEBA', 'ARROWS: MOVE - PAGE UP/DOWN - ENTER - ESC': 'FLECHAS: MOVER - RE/AV PÁG - ENTER - ESC',
+    'CLASSICS': 'CLÁSICOS', 'TRACK AND FIELD': 'ATLETISMO', 'ON THE WATER': 'EN EL AGUA', 'SKILL AND DUELS': 'DESTREZA Y DUELOS',
+    'TRAIN TO UNLOCK': 'ENTRENA MÁS', 'TRAIN TO UNLOCK THIS EVENT': 'ENTRENA PARA DESBLOQUEARLA',
+    '{} {}% - NEEDS {}%': '{} {}% - PIDE {}%', 'GO TRAIN': 'A ENTRENAR', 'CLOSE': 'CERRAR', 'BACK': 'VOLVER', '< BACK': '< ATRÁS',
+    'MENU': 'MENÚ', 'NAME:': 'NOMBRE:', 'TAP TO TYPE': 'TOCA PARA ESCRIBIR', 'TYPE YOUR NAME': 'ESCRIBE TU NOMBRE',
+    'EASY': 'FÁCIL', 'NORMAL': 'NORMAL', 'HARD': 'DIFÍCIL', 'START': 'EMPEZAR',
+    'ARROWS: COUNTRY - TAB: LEVEL - ESC: BACK': 'FLECHAS: PAÍS - TAB: NIVEL - ESC: VOLVER',
+    'TAP TO START': 'TOCA PARA JUGAR', 'CLICK TO START': 'HAZ CLIC', '{} - ENTER': '{} - ENTER', '{} - ESC': '{} - ESC',
+    '{} - M': '{} - M', 'PAUSED': 'PAUSA', 'RESUME': 'SEGUIR', 'RETRY': 'REPETIR', 'REMATCH': 'REVANCHA',
+
+    // Countries
+    'BRAZIL': 'BRASIL', 'MEXICO': 'MÉXICO', 'USA': 'EE.UU.', 'SPAIN': 'ESPAÑA', 'FRANCE': 'FRANCIA', 'JAPAN': 'JAPÓN',
+    'ITALY': 'ITALIA',
+
+    // Events
+    '400M HURDLES': '400M VALLAS', 'LONG JUMP': 'SALTO LARGO', 'SHOT PUT': 'LANZAR BALA', 'ARCHERY': 'TIRO CON ARCO',
+    'BOXING': 'BOXEO', 'WEIGHTLIFTING': 'HALTEROFILIA', '100M DASH': '100M LLANOS', 'JAVELIN': 'JABALINA',
+    'HIGH JUMP': 'SALTO ALTO', 'POLE VAULT': 'GARROCHA', 'TRACK CYCLING': 'CICLISMO', 'SPEED CLIMBING': 'ESCALADA',
+    '100M FREESTYLE': '100M LIBRE', 'DIVING': 'CLAVADOS', 'ROWING': 'REMO', 'CANOE SLALOM': 'CANOTAJE',
+    'SURFING': 'SURF', 'SAILING': 'VELA', 'BALANCE BEAM': 'VIGA', 'TRAP SHOOTING': 'TIRO AL PLATO',
+    'TABLE TENNIS': 'TENIS DE MESA', 'PENALTY KICKS': 'PENALES', 'JUDO': 'JUDO', 'FENCING': 'ESGRIMA',
+    'HURDLES': 'VALLAS', 'SHOT': 'BALA', 'WEIGHTS': 'PESAS', '100M': '100M', 'POLE': 'GARROCHA', 'SWIM': 'NADO',
+    'CANOE': 'CANOA', 'SURF': 'SURF', 'CYCLING': 'CICLISMO', 'CLIMB': 'ESCALAR', 'BEAM': 'VIGA', 'TRAP': 'PLATO',
+    'PING PONG': 'PING PONG', 'PENALTY': 'PENALES',
+
+    // Hints of the runner setup
+    'SWIPE DOWN: RUN - FLICK UP: JUMP': 'DESLIZA ABAJO: CORRE - ARRIBA: SALTA',
+    'CIRCLES: SPIN - SWIPE UP: THROW': 'CÍRCULOS: GIRA - ARRIBA: LANZA',
+    'PULL DOWN, AIM AND LIFT': 'TENSA, APUNTA Y SUELTA', 'TAP: PUNCH - TILT: DODGE': 'TOCA: PEGA - INCLINA: ESQUIVA',
+    'TAP LEFT AND RIGHT TO LIFT': 'TOCA IZQUIERDA Y DERECHA', 'TAP THE LIT SIDE - FAST': 'TOCA EL LADO ENCENDIDO',
+    'SWIPE DOWN: AIM - TAP: THROW': 'ABAJO: APUNTA - TOCA: LANZA', 'SWIPE UP - TAP: ANGLE': 'ARRIBA - TOCA: ÁNGULO',
+    'RUN - TRACE THE ARC': 'CORRE - TRAZA EL ARCO', 'TAP THE PEDALS IN TURN': 'ALTERNA LOS PEDALES',
+    'TOUCH THE LIT HOLDS': 'TOCA LAS TOMAS ENCENDIDAS', 'TAP IN TURN': 'TOCA ALTERNANDO',
+    'TAP WHEN HIS HEAD IS GREEN': 'TOCA CON LA CABEZA EN VERDE', 'TAP THE LIT BUTTON': 'TOCA EL BOTÓN ENCENDIDO',
+    'LEFT AND RIGHT BUTTONS': 'BOTONES IZQUIERDA Y DERECHA', 'TILT: LAND THE BOARD': 'INCLINA: ATERRIZA LA TABLA',
+    'TILT: STEER': 'INCLINA: DIRIGE', 'SWIPE THE ARROWS - FAST': 'SIGUE LAS FLECHAS - RÁPIDO',
+    'MOVE THE PHONE - TAP: SHOOT': 'MUEVE EL CELULAR - TOCA: DISPARA', 'FAST SWIPE: FAST BALL': 'GESTO RÁPIDO: BOLA RÁPIDA',
+    'TAP A SPOT - TAP THE POWER': 'ELIGE EL LUGAR Y LA FUERZA', 'BLOCK - THEN CUT': 'BLOQUEA Y ATACA',
+
+    // Athlete, training and the final
+    'SPEED': 'VELOCIDAD', 'STRENGTH': 'FUERZA', 'JUMP': 'SALTO', 'STAMINA': 'AGUANTE', 'AIM': 'PUNTERÍA',
+    'BALANCE': 'EQUILIBRIO', 'REFLEXES': 'REFLEJOS',
+    'RUN': 'CORRER', 'JUMP ROPE': 'SALTAR SOGA', 'LIFT WEIGHTS': 'HACER PESAS', 'BOX JUMPS': 'SALTO AL CAJÓN',
+    'TARGET SHOOTING': 'TIRO AL BLANCO', 'YOGA': 'YOGA', 'JUGGLING': 'MALABARES', 'REST': 'DESCANSAR', 'DOPING': 'DOPAJE',
+    '+ {}  + {}': '+ {}  + {}', '+ {}': '+ {}', '+{} {}': '+{} {}', '+ ONE BAR FULL': '+ UNA AL MÁXIMO',
+    '- {} THE OTHERS': '- {} LAS DEMÁS', 'THE REST {}': 'EL RESTO {}', 'ALREADY FULL': 'YA AL MÁXIMO',
+    'FREE TRAINING': 'ENTRENAMIENTO LIBRE', 'SEE MY ATHLETE': 'VER MI ATLETA', 'RESTING': 'DESCANSO',
+    'YOU HAVE TO WAIT {}': 'DEBES ESPERAR {}', '1 HOUR': '1 HORA', '{} MINUTES': '{} MINUTOS',
+    'TO TRAIN AGAIN': 'PARA VOLVER A ENTRENAR', 'THE FINAL': 'LA FINAL', 'OLYMPIC': 'CAMPEÓN', 'CHAMPION!': '¡OLÍMPICO!',
+    '{} GOLD MEDALS': '{} MEDALLAS DE ORO', 'THE FINAL IS OPEN!': '¡SE ABRIÓ LA FINAL!',
+    'GOLD MEDAL!': '¡MEDALLA DE ORO!', 'SILVER MEDAL!': '¡MEDALLA DE PLATA!', 'BRONZE MEDAL!': '¡MEDALLA DE BRONCE!',
+    'NEW GOLD MEDAL!': '¡NUEVA MEDALLA DE ORO!', 'NEW SILVER MEDAL!': '¡NUEVA MEDALLA DE PLATA!',
+    'NEW BRONZE MEDAL!': '¡NUEVA MEDALLA DE BRONCE!',
+
+    // Common to the competitions
+    'GO!': '¡YA!', 'GET READY': 'PREPÁRATE', 'ON YOUR MARKS': 'EN SUS MARCAS', 'SET': 'LISTOS',
+    'FALSE START': 'SALIDA EN FALSO', 'NEXT ONE {}': 'LA PRÓXIMA {}', 'DISQUALIFIES': 'DESCALIFICA',
+    'DISQUALIFIED': 'DESCALIFICADO', 'DQ': 'DQ', 'DNF': 'NT', 'RUNNING': 'CORRIENDO', 'RUNNER': 'ATLETA',
+    'ATHLETE': 'ATLETA', 'ARCHER': 'ARQUERO', 'JUMPER': 'SALTADOR', 'THROWER': 'LANZADOR', 'LIFTER': 'PESISTA',
+    'FINISH': 'META', 'TIME': 'TIEMPO', 'SCORE': 'PUNTOS', 'HEIGHT': 'ALTURA', 'POINTS': 'PUNTOS',
+    'TIME {}': 'TIEMPO {}', 'BEST {}': 'MEJOR {}', 'TRY {}': 'INTENTO {}', 'ONE GO': 'UN INTENTO',
+    '{} KICKS EACH': '{} TIROS CADA UNO', 'FIRST TO {}': 'GANA QUIEN LLEGUE A {}',
+    'YOU WIN!': '¡GANASTE!', 'YOU LOSE': 'PERDISTE', '{} WINS!': '¡GANA {}!', 'NO WINNER': 'SIN GANADOR', 'DRAW': 'TENSAR', 'A DRAW': 'EMPATE',
+    'CLEARED!': '¡SUPERADO!', '{} CLEARED': '{} SUPERADO', 'BAR DOWN': 'VARILLA ABAJO', 'NEXT JUMP': 'SIGUIENTE SALTO',
+    'NEXT TRY': 'SIGUIENTE INTENTO', 'NEXT THROW': 'SIGUIENTE TIRO', 'NEXT ARROW': 'SIGUIENTE FLECHA',
+    'NEXT LIFT': 'SIGUIENTE LEVANTADA', 'YOUR RECORD {}': 'TU RÉCORD {}', 'LEADER {}': 'LÍDER {}',
+    'ROUND {}': 'RONDA {}', 'TOTAL {}': 'TOTAL {}', '{} PTS': '{} PTS', 'NO': 'NULO', 'NO MARK': 'SIN MARCA',
+    'FOUL': 'NULO', 'IS A FOUL': 'ES NULO', 'TIME OUT': 'SIN TIEMPO', 'MISS': 'FALLO', 'MISSED': 'FALLASTE',
+    'PERFECT!': '¡PERFECTO!', 'PERFECT': 'PERFECTO', 'GOOD': 'BIEN', 'OK': 'OK', 'OK!': '¡BIEN!', 'LATE': 'TARDE',
+    'TOO SOON': 'MUY PRONTO', 'TOO EARLY': 'MUY PRONTO', 'TOO LATE': 'MUY TARDE', 'TOO SLOW': 'MUY LENTO',
+    'CLICK TO CAPTURE THE POINTER': 'CLIC PARA CAPTURAR EL PUNTERO',
+    'CLICK ELSEWHERE OR PRESS A KEY TO SKIP': 'CLIC FUERA O UNA TECLA PARA SALTAR',
+    'TAP ELSEWHERE TO SKIP': 'TOCA FUERA PARA SALTAR', 'PODIUM STADIUM': 'ESTADIO PODIUM',
+
+    // Hurdles
+    'OUCH!': '¡AUCH!', 'JUMP!': '¡SALTA!', 'POWER': 'FUERZA', 'HURDLES CLEARED {}': 'VALLAS SUPERADAS {}',
+    'SWIPE DOWN TO RUN - FLICK UP TO JUMP': 'ABAJO: CORRE - ARRIBA: SALTA',
+
+    // Advertising
+    'YOUR AD HERE': 'TU MARCA AQUÍ', 'ADVERTISE HERE': 'ANUNCIA AQUÍ', 'YOUR BRAND HERE': 'TU LOGO AQUÍ',
+    'OVERHEAD BANNER': 'PASACALLE', 'TRACKSIDE BOARD': 'CARTEL DE PISTA', 'RESULTS SCREEN': 'PANTALLA FINAL',
+    'FINAL RESULTS': 'RESULTADOS', 'CHOOSE YOUR AD SPACE': 'ELIGE TU ESPACIO', 'BOOK THIS SPACE': 'RESERVAR',
+    'CLOSE - ESC': 'CERRAR - ESC', 'YOUR AD HERE - TAP TO BOOK': 'TU MARCA AQUÍ - TOCA',
+    'YOUR AD HERE - CLICK TO BOOK': 'TU MARCA AQUÍ - HAZ CLIC', 'TAP AN AD TO BOOK IT': 'TOCA UN ANUNCIO PARA RESERVAR',
+    'CLICK AN AD TO BOOK IT': 'CLIC EN UN ANUNCIO PARA RESERVAR',
+
+    // Archery
+    'PULL DOWN TO DRAW': 'DESLIZA ABAJO PARA TENSAR', 'MOVE TO AIM - LIFT TO SHOOT': 'MUEVE: APUNTA - LEVANTA: TIRA',
+    'MOVE THE MOUSE TO AIM': 'MUEVE EL MOUSE PARA APUNTAR', 'HOLD CLICK AND PULL BACK': 'MANTÉN EL CLIC Y TIRA ATRÁS',
+    'LET GO TO SHOOT': 'SUELTA PARA TIRAR', 'THE WIND CARRIES THE ARROW': 'EL VIENTO DESVÍA LA FLECHA',
+    'AIM THE OTHER WAY': 'APUNTA AL OTRO LADO', 'YOUR ARM IS SHAKING!': '¡TE TIEMBLA EL BRAZO!',
+    'ARROW {}': 'FLECHA {}', 'WIND': 'VIENTO', 'WIND: {}': 'VIENTO: {}', '{} + {}': '{} + {}', '{} CM {}': '{} CM {}',
+    'UP': 'ARRIBA', 'DOWN': 'ABAJO', 'LEFT': 'IZQ', 'RIGHT': 'DER', 'UP RIGHT': 'ARR. DER', 'DOWN RIGHT': 'AB. DER',
+    'DOWN LEFT': 'AB. IZQ', 'UP LEFT': 'ARR. IZQ', 'OFF THE TARGET': 'FUERA DEL BLANCO', 'SHOT!': '¡FLECHA!',
+
+    // Boxing
+    'DODGED!': '¡ESQUIVADO!', 'BLOCKED': 'BLOQUEADO', 'A / D: PUNCH': 'A / D: GOLPEAR',
+    'HIT WHEN HIS GUARD IS DOWN': 'PEGA CUANDO BAJE LA GUARDIA', 'ARROWS: DODGE': 'FLECHAS: ESQUIVAR',
+    'OR CLICK AND DRAG': 'O HAZ CLIC Y ARRASTRA', 'TAP LEFT OR RIGHT: PUNCH': 'TOCA UN LADO: GOLPEA',
+    'SWIPE SIDEWAYS: DODGE': 'DESLIZA AL COSTADO: ESQUIVA', 'TILT THE PHONE: DODGE': 'INCLINA EL CELULAR: ESQUIVA',
+    'ON POINTS': 'POR PUNTOS', 'HEALTH {} - HITS {}': 'VIDA {} - GOLPES {}', 'FIGHT!': '¡A PELEAR!', 'TIME!': '¡TIEMPO!',
+    'KO': 'KO', 'KNOCKOUT': 'NOCAUT',
+
+    // Long jump
+    'SWIPE DOWN TO RUN': 'DESLIZA ABAJO PARA CORRER', 'AT THE BOARD: FLICK UP': 'EN LA TABLA: DESLIZA ARRIBA',
+    'THEN TAP TO SET THE ANGLE': 'LUEGO TOCA PARA EL ÁNGULO', 'CLICK TO SET THE ANGLE': 'CLIC PARA FIJAR EL ÁNGULO',
+    'GREAT LEGS!': '¡QUÉ PIERNAS!', 'SWIPE DOWN!': '¡CORRE!', 'OVER BY {}': 'PASADO {}', 'BOARD -{}': 'TABLA -{}',
+    'ANGLE {}  {}': 'ÁNGULO {}  {}', 'LANDING +{}': 'CAÍDA +{}', 'BOARD {}M': 'TABLA {}M', 'JUMP {}/{}': 'SALTO {}/{}',
+    'RELEASE SPACE!': '¡SUELTA ESPACIO!', 'TAP TO SET ANGLE': 'TOCA: FIJA EL ÁNGULO',
+    'CLICK TO SET ANGLE': 'CLIC: FIJA EL ÁNGULO',
+
+    // Shot put
+    'NOW!': '¡AHORA!', 'THROW {}/{}': 'TIRO {}/{}', 'DRAW CIRCLES TO SPIN': 'DIBUJA CÍRCULOS PARA GIRAR',
+    'SWIPE UP WHEN IT TURNS GREEN': 'ARRIBA CUANDO ESTÉ VERDE', 'MOVE IN CIRCLES TO SPIN': 'MUEVE EN CÍRCULOS',
+    'DO NOT HIT THE PIGEONS': 'NO LE PEGUES A LAS PALOMAS', 'KEEP SPINNING!': '¡SIGUE GIRANDO!',
+    'SWIPE UP!': '¡HACIA ARRIBA!', 'WAIT FOR GREEN': 'ESPERA EL VERDE', 'PIGEON! NO MARK': '¡PALOMA! SIN MARCA',
+    'PIGEON': 'PALOMA', 'WRONG WAY': 'AL REVÉS', 'WRONG WAY!': '¡AL REVÉS!', 'OUT OF THE SECTOR': 'FUERA DEL SECTOR',
+    'GREAT THROW!': '¡GRAN TIRO!', 'TOO FLAT': 'MUY BAJO', 'TOO STEEP': 'MUY ALTO', 'NO THROW': 'SIN TIRO',
+
+    // Weightlifting
+    'TAP': 'TOCA', 'TAP {}': 'TOCA {}', '{} KG': '{} KG', 'TO BEAT: {} KG': 'A SUPERAR: {} KG',
+    'CHOOSE YOUR WEIGHT': 'ELIGE TU PESO', 'A / L: WEIGHT - ENTER: LIFT': 'A / L: PESO - ENTER: LEVANTAR',
+    'LIFT': 'LEVANTAR', 'NO LIFT': 'NULO', '{} KG!': '¡{} KG!', 'LIFT {}/{}': 'INTENTO {}/{}', 'BEAT {}': 'SUPERA {}',
+    'UNSTABLE!': '¡INESTABLE!', 'TAP {} FASTER': 'TOCA {} MÁS RÁPIDO', 'PULL!': '¡TIRA!',
+    'TAP LEFT + RIGHT EVENLY': 'IZQ + DER PAREJO', 'TAP A + L EVENLY': 'A + L PAREJO', 'GET UNDER!': '¡METE EL CUERPO!',
+    'JERK!': '¡ENVIÓN!', 'HOLD IT!': '¡AGUANTA!', 'ONE TAP PER SIDE ON GREEN': 'UN TOQUE POR LADO EN VERDE',
+    'GOOD LIFT!': '¡VÁLIDO!', 'LOST BALANCE': 'SIN EQUILIBRIO', 'TOO HEAVY': 'MUY PESADO', 'WATCH': 'MIRA',
+
+    // Instructions of the other events
+    'TAP THE SIDE THAT LIGHTS UP': 'TOCA EL LADO QUE SE ENCIENDE', 'THE FASTER THE BETTER': 'CUANTO MÁS RÁPIDO, MEJOR',
+    'A OR L: THE SIDE THAT LIGHTS UP': 'A O L: EL LADO ENCENDIDO', 'TAP LEFT AND RIGHT IN TURN': 'ALTERNA IZQUIERDA Y DERECHA',
+    'TAP WHEN THE RING IS FULL': 'TOCA CON EL ARO LLENO', 'A AND L IN TURN': 'ALTERNA A Y L',
+    'PRESS WHEN THE RING IS FULL': 'PULSA CON EL ARO LLENO', 'TAP THE BUTTON THAT LIGHTS UP': 'TOCA EL BOTÓN ENCENDIDO',
+    'LEFT - BOTH - RIGHT': 'IZQ - AMBOS - DER', 'A: LEFT  L: RIGHT  SPACE: BOTH': 'A: IZQ  L: DER  ESPACIO: AMBOS',
+    'PRESS THE OAR THAT LIGHTS UP': 'PULSA EL REMO ENCENDIDO', 'TAP LEFT AND RIGHT: PEDAL': 'IZQ Y DER: PEDALEA',
+    'KEEP THE CADENCE IN THE GREEN': 'RITMO SIEMPRE EN VERDE', 'A AND L IN TURN: PEDAL': 'ALTERNA A Y L: PEDALEA',
+    'TOUCH THE HOLD THAT LIGHTS UP': 'TOCA LA TOMA ENCENDIDA', 'TWO RED ONES: BOTH AT ONCE': 'DOS ROJAS: LAS DOS A LA VEZ',
+    'A: LEFT  L: RIGHT': 'A: IZQ  L: DER', 'SPACE: BOTH': 'ESPACIO: AMBAS',
+    'TAP LEFT OR RIGHT: PADDLE THERE': 'TOCA UN LADO: REMA HACIA ALLÍ', 'HOLD TO KEEP TURNING': 'MANTÉN PARA SEGUIR GIRANDO',
+    'PASS THROUGH THE GATES': 'PASA POR LAS PUERTAS', 'A OR LEFT ARROW: GO LEFT': 'A O FLECHA IZQ: IZQUIERDA',
+    'L OR RIGHT ARROW: GO RIGHT': 'L O FLECHA DER: DERECHA', 'RED BUOY: PASS ON ITS RIGHT': 'BOYA ROJA: PASA POR LA DERECHA',
+    'YELLOW: PASS ON ITS LEFT': 'AMARILLA: POR LA IZQUIERDA', 'ARROWS: STEER': 'FLECHAS: DIRIGIR',
+    'SWIPE DOWN: RUN': 'DESLIZA ABAJO: CORRE', 'PAST THE YELLOW LINE SWIPE DOWN': 'PASADA LA LÍNEA, DESLIZA ABAJO',
+    'THEN TAP WHEN THE ANGLE IS GREEN': 'Y TOCA CON EL ÁNGULO EN VERDE', 'ARROWS ALTERNATE: RUN': 'ALTERNA FLECHAS: CORRE',
+    'PAST THE YELLOW LINE: SPACE': 'PASADA LA LÍNEA: ESPACIO', 'SPACE AGAIN IN THE GREEN': 'ESPACIO OTRA VEZ EN VERDE',
+    'NEAR THE BAR SWIPE UP: TAKE OFF': 'CERCA DE LA VARILLA: ARRIBA', 'TAP WHEN THE ANGLE IS GREEN': 'TOCA CON EL ÁNGULO EN VERDE',
+    'NEAR THE BAR SPACE: TAKE OFF': 'CERCA DE LA VARILLA: ESPACIO', 'THE POLE PLANTS BY ITSELF': 'LA GARROCHA SE CLAVA SOLA',
+    'TRACE THE ARC FROM START': 'TRAZA EL ARCO DESDE EL INICIO', 'THEN DRAG THE MOUSE ON THE ARC': 'ARRASTRA EL MOUSE POR EL ARCO',
+    'HE JUMPS ON THE GO AND SPINS': 'SALTA Y GIRA CON LA SEÑAL', 'TAP WHEN HIS HEAD IS IN THE GREEN': 'TOCA CON LA CABEZA EN VERDE',
+    'MORE SPINS: MORE POINTS': 'MÁS GIROS: MÁS PUNTOS', 'SPACE: HEAD IN THE GREEN': 'ESPACIO: CABEZA EN VERDE',
+    'TILT: TURN THE BOARD IN THE AIR': 'INCLINA: GIRA LA TABLA EN EL AIRE',
+    'LAND ALONG THE SLOPE OF THE WAVE': 'CAE SIGUIENDO LA OLA', 'FULL SPINS SCORE MORE': 'LOS GIROS SUMAN MÁS',
+    'ARROWS: TURN THE BOARD IN THE AIR': 'FLECHAS: GIRA LA TABLA', 'SWIPE WHERE THE ARROW POINTS': 'DESLIZA HACIA LA FLECHA',
+    'ARROW KEYS: AS SHOWN': 'FLECHAS: LA QUE SE MUESTRA', 'MOVE THE PHONE: AIM': 'MUEVE EL CELULAR: APUNTA',
+    'TAP: SHOOT': 'TOCA: DISPARA', 'MOUSE OR ARROWS: AIM': 'MOUSE O FLECHAS: APUNTA', 'CLICK OR SPACE: SHOOT': 'CLIC O ESPACIO: DISPARA',
+    'SWIPE UP: HIT - SWIPE DOWN: CUT': 'ARRIBA: PEGA - ABAJO: CORTA', 'FASTER SWIPE: FASTER BALL': 'GESTO RÁPIDO: BOLA RÁPIDA',
+    'THE SWIPE ANGLE PLACES IT': 'EL ÁNGULO LA DIRIGE', 'SPACE: FAST  UP: SOFT  DOWN: CUT': 'ESPACIO: FUERTE  ARR: SUAVE  AB: CORTE',
+    'HOLD LEFT OR RIGHT TO PLACE IT': 'MANTÉN IZQ O DER PARA UBICARLA',
+    'SHOOT: TAP A SPOT - THEN THE GREEN': 'TIRA: ELIGE LUGAR Y TOCA EN VERDE', 'SAVE: TAP WHERE TO DIVE': 'ATAJA: TOCA DÓNDE LANZARTE',
+    'ARROWS: CHOOSE A SPOT': 'FLECHAS: ELIGE EL LUGAR', 'SPACE: CONFIRM AND KICK': 'ESPACIO: CONFIRMA Y PATEA',
+    'HIS SWORD STOPS: SWIPE ACROSS IT': 'SI FRENA SU ESPADA: CRÚZALA', 'THEN TAP WHERE TO HIT HIM': 'LUEGO TOCA DÓNDE ATACAR',
+    'NOT WHERE HIS SWORD IS': 'NO DONDE ESTÁ SU ESPADA', 'HIS SWORD STOPS: DRAG ACROSS IT': 'SI FRENA SU ESPADA: CRÚZALA',
+    'THEN CLICK WHERE TO HIT HIM': 'LUEGO HAZ CLIC DÓNDE ATACAR',
+
+    // Calls during the events
+    'GREAT TAKE-OFF!': '¡GRAN DESPEGUE!', 'RAN INTO THE BAR: FOUL': 'CHOCÓ LA VARILLA: NULO', 'NO JUMP': 'SIN SALTO',
+    'TOUCHED IT: FOUL': 'LA TOCÓ: NULO', 'BAR DOWN: FOUL': 'VARILLA ABAJO: NULO', 'PERFECT VAULT!': '¡SALTO PERFECTO!',
+    'NEVER OPENED': 'NO SE ABRIÓ', 'BAD ENTRY': 'MALA ENTRADA', 'NULL DIVE!': '¡CLAVADO NULO!', 'RIP ENTRY!': '¡ENTRADA LIMPIA!',
+    'GOOD ENTRY': 'BUENA ENTRADA', 'WOBBLY': 'INESTABLE', 'WRONG SIDE': 'LADO EQUIVOCADO', 'USE THE OTHER ARM': 'USA EL OTRO BRAZO',
+    'FULL STROKE': 'BRAZADA COMPLETA', 'WRONG OAR': 'OTRO REMO', 'SLIP!': '¡RESBALÓN!', 'LEAP!': '¡SALTO!',
+    'PUSHED AHEAD!': '¡EMPUJÓN!', 'CRASH!': '¡CHOQUE!', 'CLEAN GATE': 'PUERTA LIMPIA', 'MISSED +{}S': 'FALLASTE +{}S',
+    'POWER UP': 'IMPULSO', 'CLEAN AIR +{}': 'AÉREO LIMPIO +{}', 'AIR +{}': 'AÉREO +{}', '{} AIR +{}': 'AÉREO {} +{}',
+    'WIPEOUT!': '¡AL AGUA!', 'SPLIT LEAP': 'SALTO ABIERTO', 'STRADDLE JUMP': 'SALTO CARPADO', 'BACK FLIP': 'MORTAL ATRÁS',
+    'HANDSTAND': 'VERTICAL', 'CARTWHEEL': 'MEDIA LUNA', 'PIROUETTE': 'PIRUETA', 'ARABESQUE': 'ARABESCO',
+    'HIT!': '¡ACIERTO!', 'LOST': 'PERDIDO', 'SMASH!': '¡REMATE!', 'FAST!': '¡RÁPIDA!', 'CUT': 'CORTE', 'SOFT': 'SUAVE',
+    'DRIVE': 'GOLPE', 'OUT': 'FUERA', 'ACE!': '¡ACE!', 'WINNER!': '¡PUNTAZO!', 'GOAL!': '¡GOL!', 'OUT!': '¡AFUERA!',
+    'SAVED!': '¡ATAJADA!', 'GOAL AGAINST': 'GOL EN CONTRA', 'HE MISSED!': '¡LA ERRÓ!', 'GREAT SAVE!': '¡ATAJADÓN!',
+    'TOUCH!': '¡TOCADO!', 'HIT': 'GOLPE', 'PARRIED!': '¡PARADA!', 'BLOCK! NOW HIT HIM': '¡BLOQUEO! AHORA ATACA',
+
+    // On screen during the events
+    'LEFT OAR!': '¡REMO IZQUIERDO!', 'RIGHT OAR!': '¡REMO DERECHO!', 'BOTH OARS!': '¡AMBOS REMOS!', 'BOTH': 'AMBOS',
+    'SPACE': 'ESPACIO', 'PEDAL': 'PEDALEA', 'CADENCE': 'RITMO', 'LEGS': 'PIERNAS', 'RIVAL': 'RIVAL',
+    'TOO FAST: LEGS BURNING!': '¡MUY RÁPIDO: ARDEN LAS PIERNAS!', 'GATE {}  +{}S': 'PUERTA {}  +{}S', '< LEFT': '< IZQ',
+    'RIGHT >': 'DER >', '{} DEG  NOW!': '{}° ¡AHORA!', '{} DEG': '{}°', 'LINE IN {} M': 'LÍNEA EN {} M',
+    'TAP IN THE GREEN!': '¡TOCA EN VERDE!', 'SPACE IN THE GREEN!': '¡ESPACIO EN VERDE!', 'SWIPE DOWN: AIM!': '¡ABAJO: APUNTA!',
+    'SPACE: AIM!': '¡ESPACIO: APUNTA!', 'BAR {}': 'VARILLA {}', 'SWIPE UP AT THE GREEN': 'ARRIBA EN EL VERDE',
+    'SPACE AT THE GREEN': 'ESPACIO EN EL VERDE', 'TRACE THE ARC!': '¡TRAZA EL ARCO!', 'DRAG ALONG THE ARC!': '¡SIGUE EL ARCO!',
+    'KEEP RUNNING!': '¡SIGUE CORRIENDO!', 'OPEN!': '¡ABRE!', '{} SPIN': '{} GIRO', '{} SPINS': '{} GIROS',
+    'JUDGES {}  X {}': 'JUECES {}  X {}', 'NEVER OPENED: NO SCORE': 'NO SE ABRIÓ: SIN PUNTOS',
+    'OUTSIDE THE GREEN: NO SCORE': 'FUERA DEL VERDE: SIN PUNTOS', 'MATCH THE SLOPE!': '¡IGUALA LA PENDIENTE!',
+    'ELEMENT {}': 'ELEMENTO {}', 'CLEAN {}  FALLS {}': 'LIMPIOS {}  CAÍDAS {}', '{} HITS': '{} ACIERTOS',
+    'SWIPE UP TO SERVE': 'DESLIZA ARRIBA PARA SACAR', 'SPACE TO SERVE': 'ESPACIO PARA SACAR',
+    'HIGH: SWIPE FAST!': '¡ALTA: GESTO RÁPIDO!', 'HIGH: SPACE!': '¡ALTA: ESPACIO!', 'SWIPE NOW!': '¡PEGA YA!',
+    'SPACE NOW!': '¡ESPACIO YA!', 'TAP IN THE GREEN': 'TOCA EN VERDE', 'SPACE IN THE GREEN': 'ESPACIO EN VERDE',
+    'TAP ONE OF THE 8 SPOTS': 'TOCA UNO DE LOS 8 LUGARES', 'ARROWS - THEN SPACE': 'FLECHAS Y ESPACIO',
+    'READY...': 'PREPARADO...', 'TAP WHERE TO DIVE': 'TOCA DÓNDE LANZARTE', 'SLOW MOTION': 'CÁMARA LENTA', 'BLOCK!': '¡BLOQUEA!',
+    'TAP A SPOT!': '¡TOCA UN PUNTO!', 'CLICK A SPOT!': '¡ELIGE UN PUNTO!',
+
+    // Options
+    'SOUND': 'SONIDO', 'ENABLED': 'ACTIVADO', 'YOU': 'TÚ', 'EAT': 'COMER', 'MUTED': 'APAGADO', 'LANGUAGE': 'IDIOMA', 'ESPAÑOL': 'ESPAÑOL',
+    'ENGLISH': 'ENGLISH', 'S: SOUND - L: LANGUAGE - R: RESET - ESC': 'S: SONIDO - L: IDIOMA - R: REINICIAR - ESC',
+    'YES, ERASE - ENTER': 'SÍ - ENTER', 'CANCEL - ESC': 'CANCELAR - ESC', 'PRIVACY': 'PRIVACIDAD',
+    'CONTACT': 'CONTACTO', 'RESET PROGRESS': 'REINICIAR PROGRESO', 'RESET PROGRESS?': '¿REINICIAR TODO?',
+    'MEDALS, TRAINING AND RECORDS': 'MEDALLAS, ENTRENAMIENTO Y RÉCORDS', 'WILL BE ERASED FOR GOOD.': 'SE BORRAN PARA SIEMPRE.',
+    'NAME, COUNTRY AND OPTIONS STAY.': 'NOMBRE, PAÍS Y OPCIONES SE QUEDAN.', 'YES, ERASE': 'SÍ, BORRAR', 'CANCEL': 'CANCELAR',
+
+    // Privacy
+    'YOUR PROGRESS, NAME AND OPTIONS': 'TU PROGRESO, NOMBRE Y OPCIONES',
+    'ARE SAVED ONLY IN THIS BROWSER.': 'SE GUARDAN SOLO EN ESTE NAVEGADOR.',
+    'THE GAME HAS NO ACCOUNTS, COOKIES': 'EL JUEGO NO TIENE CUENTAS, COOKIES',
+    'OR TRACKING OF ITS OWN.': 'NI SEGUIMIENTO PROPIO.',
+    'THE MOTION SENSOR IS ONLY USED': 'EL SENSOR DE MOVIMIENTO SE USA',
+    'TO PLAY, ON THIS DEVICE.': 'SOLO PARA JUGAR, EN ESTE EQUIPO.',
+    'THE AD FORM DOES NOT SEND OR': 'EL FORMULARIO DE ANUNCIOS NO',
+    'STORE YOUR EMAIL YET.': 'ENVÍA NI GUARDA TU EMAIL AÚN.',
+    'THE SITE IS HOSTED BY GITHUB PAGES,': 'EL SITIO ESTÁ EN GITHUB PAGES,',
+    'WHICH MAY LOG TECHNICAL DATA': 'QUE PUEDE REGISTRAR DATOS',
+    'SUCH AS YOUR IP ADDRESS.': 'TÉCNICOS COMO TU DIRECCIÓN IP.',
+    // Contact
+    'QUESTIONS, IDEAS OR PROBLEMS?': '¿DUDAS, IDEAS O PROBLEMAS?', 'TO ADVERTISE IN THE GAME,': 'PARA ANUNCIAR EN EL JUEGO,',
+    'TAP AN AD IN THE HURDLES.': 'TOCA UN ANUNCIO EN LAS VALLAS.', 'A CONTACT ADDRESS IS COMING SOON.': 'PRONTO HABRÁ UN EMAIL DE CONTACTO.',
+  };
+
+  // Text of the page itself, by element: [selector, attribute or null, English, Spanish].
+  const PAGE = [
+    ['#splash', 'aria-label', 'Tap to start', 'Toca para jugar'],
+    ['#rotate', null, 'ROTATE YOUR TABLET TO PLAY', 'GIRA TU TABLET PARA JUGAR'],
+    ['#name-input', 'placeholder', 'YOUR NAME', 'TU NOMBRE'],
+    ['#name-input', 'aria-label', 'Runner name', 'Nombre del atleta'],
+    ['#ad-title', null, 'YOUR AD HERE', 'TU MARCA AQUÍ'],
+    ['#ad-pitch', null, 'Put your brand inside Finger Podium. Leave your email and we will contact you.',
+      'Pon tu marca dentro de Finger Podium. Deja tu email y te contactaremos.'],
+    ['label[for="ad-company"]', null, 'Company (optional)', 'Empresa (opcional)'],
+    ['#ad-send', null, 'SEND', 'ENVIAR'],
+    ['#ad-close', null, 'CLOSE', 'CERRAR'],
+    ['#ad-note', null, 'We only use your email to reply about advertising.',
+      'Solo usamos tu email para responderte sobre publicidad.'],
+  ];
+  const MESSAGES = { 'PLEASE ENTER A VALID EMAIL.': 'ESCRIBE UN EMAIL VÁLIDO.' };
+
+  const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Keys with {} as patterns, the most specific first.
+  const patterns = Object.keys(ES).filter((key) => key.includes('{}'))
+    .sort((a, b) => b.replace(/\{\}/g, '').length - a.replace(/\{\}/g, '').length)
+    .map((key) => ({ match: new RegExp(`^${key.split('{}').map(escape).join('(.+?)')}$`), to: ES[key] }));
+
+  let language = 'es';
+  const cache = new Map();
+  const outputs = new Set(Object.values(ES));
+  let player = ''; // the player's name: never translated
+  const missed = new Set(); // strings drawn without a translation, for the checks
+
+  function spanish(str) {
+    if (str === player) return str;
+    if (Object.prototype.hasOwnProperty.call(ES, str)) return ES[str];
+    const place = /^(\d+)(ST|ND|RD|TH)($|\/.*)/.exec(str);
+    if (place) return `${place[1]}°${place[3]}`;
+    for (const { match, to } of patterns) {
+      const found = match.exec(str);
+      if (!found) continue;
+      let i = 1;
+      return to.replace(/\{\}/g, () => spanish(found[i++]));
+    }
+    // A call with an exclamation mark added to a known one.
+    if (str.endsWith('!') && ES[str.slice(0, -1)]) return `¡${ES[str.slice(0, -1)]}!`;
+    if (/[A-Z]{3}/.test(str) && !outputs.has(str)) missed.add(str);
+    return str;
+  }
+
+  // An upper case string as it reads in the current language.
+  function t(str) {
+    if (language === 'en') return str;
+    let out = cache.get(str);
+    if (out === undefined) {
+      out = spanish(str);
+      if (cache.size > 4000) cache.clear(); // counters make endless strings
+      cache.set(str, out);
+    }
+    return out;
+  }
+
+  const api = {
+    LANGUAGES, ES, PAGE, missed, t,
+    get language() { return language; },
+    set(next) {
+      language = LANGUAGES.includes(next) ? next : 'es';
+      cache.clear();
+    },
+    keep(name) {
+      if (name === player) return;
+      player = name;
+      cache.clear();
+    },
+    // Messages of the HTML forms, written as normal sentences.
+    message: (str) => (language === 'es' && MESSAGES[str]) || str,
+    apply(doc) {
+      doc.documentElement.lang = language;
+      for (const [selector, attribute, en, es] of PAGE) {
+        const element = doc.querySelector(selector);
+        if (!element) continue;
+        const value = language === 'es' ? es : en;
+        if (attribute) element.setAttribute(attribute, value);
+        else element.textContent = value;
+      }
+    },
+  };
+  if (typeof module !== 'undefined') module.exports = api;
+  else root.I18n = api;
+})(this);

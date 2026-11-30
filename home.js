@@ -54,15 +54,15 @@
         title: [{ text: 'FINGER PODIUM', x: W / 2, y: 10, size: 4 }],
         podium: { cx: W / 2, base: 126, step: 50, height: 32, scale: 0.8 },
         modes: [box(4, 146, 75, 22), box(241, 146, 75, 22)],
-        extras: [box(83, 146, 75, 22), box(162, 146, 75, 22)],
+        extras: [box(83, 146, 75, 22), box(162, 146, 75, 22), box(W - 50, 5, 46, 15)], // options in the corner
         tally: box(70, 130, 180, 13),
         hint: { x: W / 2, y: 172 },
       };
     }
     const hint = H - bottom - 10;
     const multi = box(10, hint - 34, W - 20, 24);
-    const half = (W - 26) / 2;
-    const extras = [box(10, multi.y - 32, half, 26), box(16 + half, multi.y - 32, half, 26)];
+    const third = (W - 28) / 3;
+    const extras = [0, 1, 2].map((i) => box(10 + i * (third + 4), multi.y - 32, third, 26));
     const single = box(10, extras[0].y - 36, W - 20, 30);
     const tally = box(10, single.y - 19, W - 20, 15);
     const titleY = top + 14;
@@ -122,6 +122,7 @@
   const EXTRAS = [
     { id: 'athlete', name: 'MY ATHLETE', key: 'a' },
     { id: 'training', name: 'TRAINING', key: 't' },
+    { id: 'options', name: 'OPTIONS', key: 'o' },
   ];
 
   // art: createArt() result; only needed by the draw functions.
@@ -263,7 +264,7 @@
       } else {
         text(`GOLD ${golds()}/${playable()} - WIN ALL FOR THE FINAL`, t.x + t.w / 2, middle(t), '#f9d56e', 1, 'center');
       }
-      if (!touch) text('ENTER: PLAY - A: ATHLETE - T: TRAINING', boxes.hint.x, boxes.hint.y, '#667', 1, 'center');
+      if (!touch) text('ENTER: PLAY - A: ATHLETE - T: TRAINING - O: OPTIONS', boxes.hint.x, boxes.hint.y, '#667', 1, 'center');
     }
 
     function drawEvents(touch) {

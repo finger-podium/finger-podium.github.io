@@ -18,7 +18,7 @@
 
   function createAudio({ Synth = root.Synth, target = root } = {}) {
     const Context = target.AudioContext || target.webkitAudioContext;
-    let context = null, started = false;
+    let context = null, master = null, started = false, enabled = true;
     let inMenu = true;
     let music = null, reaction = null, calling = null, intro = [];
     let duck = []; // [time, volume] of the music while the intro plays
@@ -38,7 +38,7 @@
       source.buffer = buffer(name);
       source.loop = loop;
       gain.gain.value = volume;
-      source.connect(gain).connect(context.destination);
+      source.connect(gain).connect(master);
       source.start(at);
       return { source, gain, ends: at + source.buffer.duration };
     }
@@ -97,7 +97,12 @@
     function unlock() {
       if (!Context) return;
       try {
-        if (!context) context = new Context();
+        if (!context) {
+          context = new Context();
+          master = context.createGain(); // everything goes through it: the sound switch
+          master.gain.value = enabled ? 1 : 0;
+          master.connect(context.destination);
+        }
         if (context.state !== 'running') {
           const resumed = context.resume();
           if (resumed) resumed.catch(() => {});
@@ -155,10 +160,16 @@
       target.document.addEventListener('visibilitychange', () => hide(target.document.hidden));
     }
 
+    // The sound switch of the options. Muted, everything goes on in silence.
+    function enable(on) {
+      enabled = !!on;
+      if (master) master.gain.value = enabled ? 1 : 0;
+    }
+
     // True while the browser holds the sound back until the first tap or key.
     const blocked = () => !!context && context.state !== 'running';
 
-    return { unlock, menu, react, call, hide, blocked };
+    return { unlock, menu, react, call, hide, blocked, enable };
   }
 
   const api = { createAudio, VOICE_DELAY, AFTER_VOICE, MUSIC_LEAD };

@@ -307,7 +307,7 @@
         rect(x, y, at.w, at.h, lit ? '#f9d56e' : '#6a6a88');
         if (lit) rect(x + 3, y + 3, at.w - 6, 3, '#fff6d0');
         if (down) rect(x + 3, y + 5, at.w - 6, 3, '#ffffff');
-        const label = mobile.isTouch() ? name : letter;
+        const label = I18n.t(mobile.isTouch() ? name : letter);
         text(label, x + at.w / 2, y + at.h / 2 - 5, '#10101c', label.length * 8 > at.w - 4 ? 1 : 2, 'center');
       });
     }
@@ -353,7 +353,7 @@
       rect(x, y, 11, h, '#14101c');
       rect(x + 1, y + 1, 9, h - 2, '#2d2850');
       rect(x + 1, y + h - 1 - fill, 9, fill, '#4fc3f7');
-      text('UP', x + 5, y - 8, '#bdb6e0', 1, 'center');
+      text('UP', x + 11, y - 8, '#bdb6e0', 1, 'right');
     }
 
     // The two bars of the hold, each with a marker swinging over a green zone.

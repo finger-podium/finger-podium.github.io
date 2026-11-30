@@ -393,10 +393,11 @@
             rect: (u, v, w, h, color) => fill(from + u * k, top + v, w * k,
               Math.min(h, box.h - v), shade(color, light)),
             text(str, u, v, color, size) { // centred on u
-              str = String(str);
+              str = I18n.t(String(str).toUpperCase());
               let cx = u - (str.length * 4 * size - size) / 2;
               for (const ch of str) {
                 const glyph = Font.GLYPHS[ch];
+                for (const [col, row] of Font.MARKS[ch] || []) d.rect(cx + col * size, v + row * size, size, size, color);
                 for (let p = 0; glyph && p < 15; p++) {
                   if (glyph[p] === '1') d.rect(cx + (p % 3) * size, v + Math.floor(p / 3) * size, size, size, color);
                 }
