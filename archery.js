@@ -16,6 +16,7 @@
   const DROP = 1.3;         // m lost at zero draw; nothing at full draw
   const PUSH = 0.065;       // m per second the sight drifts for each m/s of wind
   const BUFFET = 0.004;     // m of shudder on the sight for each m/s of wind
+  const DEFLECT = 0.055;    // m the arrow is blown off its line for each m/s of wind
   const TOUCH_WIND = 0.4;   // share of the wind's effect on touch screens, where aiming is harder
   const CALMEST = 0.5;      // share of the level's wind that always blows
   const STEADY = 2.5;       // seconds before the arm starts to tire
@@ -120,7 +121,9 @@
       return false;
     }
     const at = sight(c);
-    c.impact = { x: at.x, y: at.y - (1 - c.draw) * DROP };
+    // The wind that blows at the release carries the arrow: aim into it.
+    c.blown = c.wind.speed * DEFLECT;
+    c.impact = { x: at.x + c.blown, y: at.y - (1 - c.draw) * DROP };
     c.phase = 'flight';
     c.time = 0;
     return true;
@@ -159,7 +162,7 @@
   const standings = (c) => Contest.byTotal(c.athletes);
 
   const api = {
-    ARROWS, DISTANCE, RADIUS, RING, MIN_DRAW, FLIGHT_TIME, PUSH, BUFFET, TOUCH_WIND, REACH, DIFFICULTY,
+    ARROWS, DISTANCE, RADIUS, RING, MIN_DRAW, FLIGHT_TIME, PUSH, BUFFET, DEFLECT, TOUCH_WIND, REACH, DIFFICULTY,
     score, createContest, pull, drawTo, moveAim, sway, sight, loose, step, nextArrow, isOver, standings,
     total: Contest.total,
   };

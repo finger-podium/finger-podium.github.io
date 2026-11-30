@@ -88,8 +88,9 @@
   const JUMP_ZONE = 10;   // m before it where a held finger counts
   const BEST_JUMP = 45;   // degrees
   const JUMP_RISE = 45;   // degrees per second
+  const TOUCH = 0.04;     // m the body has to pass above the bar not to take it along
   define({
-    id: 'highJump', name: 'HIGH JUMP', kind: 'height', run: true, JUMP_AT, JUMP_ZONE, BEST_JUMP,
+    id: 'highJump', name: 'HIGH JUMP', kind: 'height', run: true, JUMP_AT, JUMP_ZONE, BEST_JUMP, TOUCH,
     bars: [1.9, 2.0, 2.1, 2.18, 2.24, 2.28, 2.32, 2.36, 2.4, 2.45],
     rival: (rng, level) => {
       const bars = [2.1, 2.18, 2.24, 2.28, 2.32, 2.36];
@@ -127,9 +128,11 @@
         if (p >= 0.5 && !s.judged) {
           s.judged = true;
           s.clear = s.jump.peak;
-          if (s.clear < s.bar) { s.buzz = 200; say(s, 'BAR DOWN', false); }
+          // Touching the bar takes it down: a foul.
+          s.down = s.clear < s.bar + TOUCH;
+          if (s.down) { s.buzz = 300; say(s, s.clear >= s.bar - 0.06 ? 'TOUCHED IT: FOUL' : 'BAR DOWN: FOUL', false); }
         }
-        if (p >= 1.15) end(s, s.clear >= s.bar ? s.bar : null, s.clear >= s.bar ? null : 'NO');
+        if (p >= 1.15) end(s, s.down ? null : s.bar, s.down ? 'FOUL' : null);
       }
     },
     act(s, a) {

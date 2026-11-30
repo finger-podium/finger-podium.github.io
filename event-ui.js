@@ -16,7 +16,6 @@
   const tap = (side) => ({ type: 'press', side });
   const stroke = (side) => ({ type: 'stroke', side });
   const move = (dir) => ({ type: 'move', dir });
-  const lift = (side) => ({ type: 'release', side });
 
   const GUIDES = {
     sprint100: {
@@ -25,13 +24,12 @@
       press: { KeyA: tap('left'), KeyL: tap('right'), ArrowLeft: tap('left'), ArrowRight: tap('right') },
     },
     swimming: {
-      touch: ['HOLD AN ARM - LET GO WHEN FULL', 'STOP STROKING TO BREATHE', 'AT THE WALL: SWIPE UP'],
-      keys: ['HOLD A OR L - LET GO WHEN FULL', 'STOP STROKING TO BREATHE', 'SPACE: TURN'], tilt: true,
+      touch: ['TAP LEFT - RIGHT: RING FULL', 'STOP A MOMENT TO BREATHE', 'AT THE WALL: SWIPE UP'],
+      keys: ['A - L IN TURN: RING FULL', 'STOP A MOMENT TO BREATHE', 'SPACE: TURN'], tilt: true,
       press: { KeyA: tap('left'), KeyL: tap('right'), Space: { type: 'flick' } },
-      release: { KeyA: lift('left'), KeyL: lift('right') },
     },
     rowing: {
-      touch: ['SWIPE DOWN THE OAR THAT LIGHTS', 'BOTH LIT: USE BOTH FINGERS', 'THE FASTER THE BETTER'],
+      touch: ['TAP THE BUTTON THAT LIGHTS UP', 'LEFT - BOTH - RIGHT', 'THE FASTER THE BETTER'],
       keys: ['A: LEFT  L: RIGHT  SPACE: BOTH', 'PRESS THE OAR THAT LIGHTS UP', 'THE FASTER THE BETTER'],
       press: { Space: { type: 'both' }, KeyA: { ...stroke('left'), key: true }, KeyL: { ...stroke('right'), key: true } },
     },
@@ -46,13 +44,13 @@
       press: { KeyA: tap('left'), KeyL: tap('right'), ArrowLeft: tap('left'), ArrowRight: tap('right'), Space: { type: 'both' } },
     },
     canoe: {
-      touch: ['SWIPE DOWN: LEFT THEN RIGHT', 'TILT: STEER THROUGH THE GATES'],
+      touch: ['TAP LEFT THEN RIGHT: PADDLE', 'TILT: STEER THROUGH THE GATES'],
       keys: ['A AND L IN TURN: PADDLE', 'ARROWS: STEER'], tilt: true,
       press: { KeyA: { ...stroke('left'), key: true }, KeyL: { ...stroke('right'), key: true } },
     },
     sailing: {
-      touch: ['TILT: STEER AND BALANCE', 'RED BUOY: PASS ON ITS RIGHT', 'YELLOW: PASS ON ITS LEFT'],
-      keys: ['ARROWS: STEER AND BALANCE', 'RED BUOY: PASS ON ITS RIGHT', 'YELLOW: PASS ON ITS LEFT'],
+      touch: ['TILT: STEER', 'RED BUOY: PASS ON ITS RIGHT', 'YELLOW: PASS ON ITS LEFT'],
+      keys: ['ARROWS: STEER', 'RED BUOY: PASS ON ITS RIGHT', 'YELLOW: PASS ON ITS LEFT'],
       tilt: true, press: {},
     },
     javelin: {
@@ -186,6 +184,8 @@
       if (spec.id === 'fencing' && a.type === 'swipe') {
         a = { type: 'slash', a: onBox(a.x - a.dx, a.y - a.dy), b: onBox(a.x, a.y) };
       }
+      // Rowing has three buttons across the screen.
+      if (spec.id === 'rowing' && a.type === 'press' && a.x !== undefined) a.oar = ['left', 'both', 'right'][Events.clamp(Math.floor((a.x / view.W) * 3), 0, 2)];
       if (spec.id === 'climbing' && a.type === 'press' && a.x !== undefined) a.hit = scenes.holdAt(a.x, a.y, match.state);
       if (spec.id === 'penalty' && a.type === 'press') a.spot = scenes.spotAt(a.x, a.y);
       if (spec.aims && a.type === 'tap' && !motion.tilt()) match.state.aim = onField(a.x, a.y);
@@ -289,8 +289,6 @@
 
     function keyUp(e) {
       keys.delete(e.code);
-      const action = guide.release && guide.release[e.code];
-      if (action) act({ ...action });
     }
 
     function click(x, y, pointerType) {
@@ -354,7 +352,10 @@
       const before = match.phase;
       Events.step(match, dt, gather(dt, now));
       if (match.call) shell.call(match.call);
-      if (match.call === 'go') newAttempt(); // no head start
+      if (match.call === 'go') {
+        newAttempt(); // no head start
+        if (id === 'sprint100') mobile.buzz(35); // the first side is up
+      }
       if (match.state.buzz) {
         mobile.buzz(match.state.buzz);
         match.state.buzz = 0;
@@ -416,6 +417,8 @@
 
     // The controls leave as soon as the player gets going.
     const busy = () => (spec.run && detector.charge > 0.2) ||
+      // Fencing clears the view as soon as the rival moves.
+      (spec.id === 'fencing' && (match.state.move !== 'guard' || match.state.mine + match.state.theirs > 0)) ||
       (match.state.phase !== undefined && !['run', 'ready', 'spin', 'play'].includes(match.state.phase));
 
     function mark() {
@@ -487,7 +490,7 @@
     }
 
     function render() {
-      scenes.draw(match, mobile.isTouch());
+      scenes.draw(match, mobile.isTouch(), touch.fingers()[0] || null);
       if (resultsShown()) {
         results();
         return;

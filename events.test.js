@@ -137,13 +137,27 @@ test('rowing: the wrong oar drags the boat', () => {
   assert.strictEqual(s.speed, 0);
 });
 
-test('rowing: two swipes down at once count as both oars', () => {
-  const m = Events.createMatch('rowing', { rng: seeded(5), starter: false });
-  m.state.ask = 'both';
+test('rowing: two fingers at once count as both oars, and so does the middle button', () => {
+  const call = () => {
+    const m = Events.createMatch('rowing', { rng: seeded(5), starter: false });
+    m.state.ask = 'both';
+    return m;
+  };
+  const two = call();
+  Events.act(two, { type: 'press', oar: 'left' });
+  runFor(two, 0.1);
+  Events.act(two, { type: 'press', oar: 'right' });
+  assert.ok(two.state.speed > 1);
+  const one = call();
+  Events.act(one, { type: 'press', oar: 'both' });
+  assert.ok(one.state.speed > 1);
+  assert.ok(one.state.buzz > 0);
+});
+
+test('rowing: a swipe does nothing any more', () => {
+  const m = underway('rowing');
   Events.act(m, { type: 'swipe', dir: 'down', side: 'left' });
-  runFor(m, 0.1);
-  Events.act(m, { type: 'swipe', dir: 'down', side: 'right' });
-  assert.ok(m.state.speed > 1);
+  assert.strictEqual(m.state.speed, 0);
 });
 
 // Diving: presses `after` seconds into the fall (null: never).
@@ -326,7 +340,7 @@ test('fencing: a stroke across the sword blocks, then across the green line scor
     const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = [-(b[1] - a[1]) / 2, (b[0] - a[0]) / 2];
     Events.act(m, { type: 'slash', a: [mid[0] - n[0], mid[1] - n[1]], b: [mid[0] + n[0], mid[1] + n[1]] });
   };
-  runFor(m, 1.5);
+  runFor(m, 2.7);
   assert.strictEqual(m.state.move, 'attack');
   cross();
   assert.strictEqual(m.state.move, 'open');
@@ -336,7 +350,7 @@ test('fencing: a stroke across the sword blocks, then across the green line scor
 
 test('fencing: an attack nobody blocks is a touch against', () => {
   const m = underway('fencing');
-  runFor(m, 3.5);
+  runFor(m, 4.7);
   assert.strictEqual(m.state.theirs, 1);
 });
 
@@ -349,30 +363,31 @@ function underway(id, difficulty = 'normal') {
   return Events.createMatch(id, { rng: seeded(5), starter: false, difficulty });
 }
 
-// Swimming: holds an arm until its ring reaches `fill`.
-function arm(m, side, fill) {
+// Swimming: taps an arm once the ring of the last stroke reaches `fill`.
+function arm(m, side, fill = 1) {
+  while (m.spec.fill(m.state) < fill) Events.step(m, DT, IDLE);
   Events.act(m, { type: 'press', side });
-  while (m.state.hold && m.spec.fill(m.state) < fill) Events.step(m, DT, IDLE);
-  Events.act(m, { type: 'release', side });
 }
 
-test('swimming: letting go with the ring full pushes more than too soon', () => {
+test('swimming: a tap on a full ring pushes more than a rushed one', () => {
   const full = underway('swimming'), soon = underway('swimming');
-  arm(full, 'left', 1);
-  arm(soon, 'left', 0.4);
+  for (const [m, fill] of [[full, 1], [soon, 0.4]]) {
+    arm(m, 'left');
+    arm(m, 'right', fill);
+  }
   assert.strictEqual(full.state.flash.text, 'FULL STROKE');
   assert.strictEqual(soon.state.flash.text, 'TOO SOON');
-  assert.ok(full.state.speed > soon.state.speed + 0.3);
+  assert.ok(full.state.speed > soon.state.speed + 0.2);
 });
 
-test('swimming: the same arm twice hardly pulls, and an arm held on slips', () => {
+test('swimming: the same arm twice does nothing, and letting go has no effect', () => {
   const m = underway('swimming');
-  arm(m, 'left', 1);
-  arm(m, 'left', 1);
+  arm(m, 'left');
+  const { speed } = m.state;
+  Events.act(m, { type: 'release', side: 'left' });
+  Events.act(m, { type: 'press', side: 'left' });
+  assert.strictEqual(m.state.speed, speed);
   assert.strictEqual(m.state.flash.text, 'USE THE OTHER ARM');
-  Events.act(m, { type: 'press', side: 'right' });
-  runFor(m, 1.5);
-  assert.strictEqual(m.state.hold, null);
 });
 
 test('swimming: tilting to breathe fills the lungs', () => {
@@ -385,7 +400,7 @@ test('swimming: tilting to breathe fills the lungs', () => {
 test('swimming: stopping brings the head up and fills the lungs quickly', () => {
   const m = underway('swimming');
   m.state.air = 0.2;
-  runFor(m, 1.4);
+  runFor(m, 1.9);
   assert.ok(m.state.resting || m.state.air > 0.9);
   assert.ok(m.state.air > 0.85, `${m.state.air}`);
 });
@@ -394,12 +409,37 @@ test('canoe: alternate strokes go faster than the same side', () => {
   const paddle = (sides) => {
     const m = underway('canoe');
     for (let i = 0; i < 8; i++) {
-      Events.act(m, { type: 'swipe', dir: 'down', side: sides[i % 2] });
+      Events.act(m, { type: 'press', side: sides[i % 2] });
       runFor(m, 0.3);
     }
     return m.state.s;
   };
   assert.ok(paddle(['left', 'right']) > paddle(['left', 'left']) + 2);
+});
+
+test('canoe: rushed strokes pull less than strokes in time', () => {
+  const paddle = (every) => {
+    const m = underway('canoe');
+    for (let i = 0; i * every < 3; i++) {
+      Events.act(m, { type: 'press', side: i % 2 ? 'right' : 'left' });
+      runFor(m, every);
+    }
+    return m.state.s;
+  };
+  assert.ok(paddle(0.3) > paddle(0.08));
+});
+
+test('high jump: brushing the bar is a foul', () => {
+  const jump = (over) => {
+    const m = underway('highJump');
+    const s = m.state;
+    Object.assign(s, { phase: 'air', time: 0, jump: { peak: s.bar + over } });
+    while (!s.done) Events.step(m, DT, IDLE);
+    return s;
+  };
+  assert.strictEqual(jump(0.02).note, 'FOUL');
+  assert.strictEqual(jump(0.02).mark, null);
+  assert.ok(jump(0.1).mark > 0);
 });
 
 test('canoe: a missed gate adds two seconds', () => {
@@ -418,20 +458,20 @@ test('sailing: the right side of a buoy adds an arrow and the wrong one empties 
   for (const [buoy, side] of [[first, 1], [second, -1]]) {
     m.state.s = buoy.at - 0.01;
     m.state.speed = 5;
-    m.state.heel = m.state.wind = m.state.windTo = 0;
+    m.state.helm = m.state.wind = m.state.windTo = 0;
     m.state.x = buoy.x + side * (buoy.red ? 1 : -1);
     Events.step(m, DT, IDLE);
     assert.strictEqual(m.state.power, side > 0 ? 1 : 0);
   }
 });
 
-test('sailing: leaning too far capsizes the boat', () => {
+test('sailing: the phone steers and the boat never capsizes', () => {
   const m = underway('sailing');
   m.state.windTo = m.state.wind = 1;
   m.state.change = 100;
-  tilted(m, 1, 30);
-  assert.ok(m.state.down > 0);
-  assert.strictEqual(m.state.flash.text, 'CAPSIZE!');
+  tilted(m, 3, 45);
+  assert.strictEqual(m.state.x, m.spec.HALF);
+  assert.ok(m.state.speed > 4);
 });
 
 // Surfing: brings the board down `off` radians away from the slope.

@@ -28,8 +28,8 @@
     spinSpeed: 0.65,   // turns per second of the athlete in full swing
     graceMs: 350,      // pause in the circles that goes unnoticed (a swipe fits in it)
     spinUp: 2.5,       // how fast he gets going, per second
-    windDown: 1.5,     // seconds from full swing to a stop
-    idleLeak: 3,       // power is lost this many times faster while not circling
+    windDown: 1.1,     // seconds from full swing to a stop
+    idleLeak: 8,       // power is lost this many times faster while not circling
     aimWindowMs: 450,  // longest swipe followed back to where it began
     aimBend: 35,       // degrees a swipe may bend and still be the same swipe
   };

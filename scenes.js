@@ -112,15 +112,6 @@
       const inside = good && value >= good[0] && value <= good[1];
       rect(x, y + 1, clamp(value) * w, 4, inside ? '#5be37d' : color);
     }
-    // A marker that moves along a bar from -1 to 1, with a target.
-    function needle(label, value, x, y, w, target = null) {
-      shade(x - 3, y - 9, w + 6, 20);
-      text(label, x + w / 2, y - 7, '#fff', 1, 'center');
-      rect(x, y + 2, w, 3, '#333');
-      rect(x + w / 2, y, 1, 7, '#9ab');
-      if (target !== null) rect(x + ((clamp(target, -1, 1) + 1) / 2) * w - 4, y, 9, 7, '#1f6f3a');
-      rect(x + ((clamp(value, -1, 1) + 1) / 2) * w - 1, y - 1, 3, 9, '#f9d56e');
-    }
     // Gauges stack at the bottom of the screen; slot 0 is the lowest.
     function slot(n = 0, width = null) {
       const { w, h, bottom, portrait } = stage();
@@ -194,20 +185,26 @@
         .sort((a, b) => b.z - a.z || (a.i ? -1 : 1))
         .forEach((r) => draw(r.i, r.x, r.z));
     }
-    // Two big buttons for the thumbs; the one to tap next is lit.
-    function pads(last, label) {
+    // A big button; lit when it is the one to press.
+    function button(x, y, wide, tall, lit, name, label = null) {
+      const size = name.length * 8 > wide - 4 ? 1 : 2;
+      rect(x, y + 3, wide, tall, '#10101c');
+      rect(x, y, wide, tall, lit ? '#f9d56e' : '#6a6a88');
+      if (lit) rect(x + 3, y + 3, wide - 6, 3, '#fff6d0');
+      text(name, x + wide / 2, y + tall / 2 - (label ? 9 : 5), '#10101c', size, 'center');
+      if (label) text(label, x + wide / 2, y + tall / 2 + 5, '#10101c', 1, 'center');
+    }
+    // Two big buttons for the thumbs. `lit` says which: 'left', 'right' or neither.
+    function pads(lit, label) {
       const { w, h, bottom, portrait } = stage();
       const wide = portrait ? w / 2 - 10 : 54, tall = portrait ? 70 : 48;
       const y = h - bottom - tall - (portrait ? 8 : 6);
       [['LEFT', 'A', 6], ['RIGHT', 'L', w - wide - 6]].forEach(([name, key, x], i) => {
-        const next = last !== (i ? 'right' : 'left');
-        rect(x, y + 3, wide, tall, '#10101c');
-        rect(x, y, wide, tall, next ? '#f9d56e' : '#8a8aa8');
-        text(say(name, key), x + wide / 2, y + tall / 2 - (label ? 9 : 5), '#10101c', 2, 'center');
-        if (label) text(label, x + wide / 2, y + tall / 2 + 5, '#10101c', 1, 'center');
+        button(x, y, wide, tall, lit === (i ? 'right' : 'left'), say(name, key), label);
       });
       return y;
     }
+    const otherSide = (side) => (side === 'left' ? 'right' : 'left');
 
     function sprint100(m, look) {
       const s = m.state, { w, h, bottom, portrait } = stage();
@@ -226,13 +223,8 @@
         stand(i ? lookOf(m.athletes[i], i) : look, moving ? kinds.run(i ? metres * 0.34 + i : s.cycle) : kinds.run(0, 0), x, z);
       });
       course(m, 100);
-      const y = pads(s.ask === 'left' ? 'right' : 'left');
-      if (m.phase === 'play') {
-        const side = s.ask === 'left' ? -1 : 1;
-        const ax = w / 2 + side * (portrait ? 44 : 70), ay = portrait ? stage().hud + 62 : 52;
-        shade(ax - 24, ay - 20, 48, 40, 0.6);
-        arrow(s.ask, ax, ay, s.trip > 0 ? '#e8505b' : '#f9d56e');
-      }
+      // The button to tap lights up; it blinks off after each tap so that two in a row show.
+      const y = pads(m.phase === 'play' && (s.wait > 0.07 || !s.strides) ? s.ask : null);
       gauge('SPEED', s.speed / 12.5, portrait ? (w - 150) / 2 : (w - 110) / 2,
         portrait ? y - 14 : h - bottom - 12, portrait ? 150 : 110);
     }
@@ -263,28 +255,25 @@
       if (breathing) rect(hx + (breathing > 0 ? 1 : -6) * k, o.y - 17 * k, 5 * k, 7 * k, who.skin); // the face
     }
 
-    // The two arm buttons, with the ring that fills while one is held.
+    // The two arm buttons: the ring around the next one fills while the other pulls.
     function armButtons(s, spec) {
       const { w, h, bottom, portrait } = stage();
       const r = portrait ? 32 : 21;
       const y = h - bottom - r - (portrait ? 16 : 9);
+      const next = s.last ? otherSide(s.last) : null;
       ['left', 'right'].forEach((side, i) => {
         const x = portrait ? (i ? w - 50 : 50) : i ? w - r - 12 : r + 12;
-        const held = s.hold && s.hold.side === side;
-        const next = !s.hold && s.last !== side;
+        const turn = !next || next === side;
+        const fill = Math.min(1, spec.fill(s)), full = fill >= spec.FULL;
         disc(x, y, r + 3, '#10101c');
-        disc(x, y, r, held || next ? '#f9d56e' : '#8a8aa8');
-        text(held ? 'HOLD' : say(side.toUpperCase(), i ? 'L' : 'A'), x, y - 5, '#10101c', portrait ? 2 : 1, 'center');
-        if (!held) return;
-        const fill = spec.fill(s), full = fill >= spec.FULL[0] && fill <= spec.FULL[1];
-        const color = full ? '#5be37d' : fill > 1 ? '#e8505b' : '#fff';
+        disc(x, y, r, turn && full ? '#5be37d' : turn ? '#f9d56e' : '#6a6a88');
+        text(say(side.toUpperCase(), i ? 'L' : 'A'), x, y - 5, '#10101c', portrait ? 2 : 1, 'center');
+        if (!turn || !next) return;
         for (let a = 0; a < 1; a += 0.0125) {
-          const turn = a * TAU - Math.PI / 2;
-          const done = a <= fill;
-          const goal = a >= spec.FULL[0]; // where to let go
-          const size = done ? 6 : goal ? 5 : 2;
-          rect(x + Math.cos(turn) * (r + 8) - size / 2, y + Math.sin(turn) * (r + 8) - size / 2, size, size,
-            done ? color : goal ? '#1f6f3a' : '#cfeaff');
+          const angle = a * TAU - Math.PI / 2;
+          const done = a <= fill, size = done ? 6 : 2;
+          rect(x + Math.cos(angle) * (r + 8) - size / 2, y + Math.sin(angle) * (r + 8) - size / 2, size, size,
+            done ? (full ? '#5be37d' : '#fff') : '#cfeaff');
         }
       });
       return y - r;
@@ -319,12 +308,12 @@
           }, 0);
           return;
         }
-        // Your arms follow the buttons: the held one pulls, the other comes back.
+        // Your arms follow the taps: the tapped one pulls, the other comes back.
         const k = clamp(spec.fill(s));
         swimmer(look, x, z, (side) => {
           const name = side < 0 ? 'left' : 'right';
-          if (s.hold) return s.hold.side === name ? { pull: k, over: false } : { pull: k, over: true };
-          return s.last === name ? { pull: 1, over: false } : { pull: 0, over: false };
+          if (!s.hold) return { pull: 0, over: false };
+          return s.hold.side === name ? { pull: k, over: false } : { pull: k, over: k < 1 };
         }, s.breathing);
       });
       course(m, 100);
@@ -354,15 +343,6 @@
       }
       const p = project(...on(0, -0.3, -0.2));
       if (p) person(who, kinds.row(k), p.x, p.y, p.s / 40, FRONT);
-    }
-
-    // Where the two thumbs row, as [left, right] boxes.
-    function oarPads() {
-      const { w, h, bottom, portrait } = stage();
-      const wide = portrait ? 84 : 48, tall = portrait ? 96 : 54;
-      const y = h - bottom - tall - (portrait ? 24 : 6);
-      return portrait ? [[w / 4 - wide / 2, y, wide, tall], [(w * 3) / 4 - wide / 2, y, wide, tall]]
-        : [[6, y, wide, tall], [w - wide - 6, y, wide, tall]];
     }
 
     // Which way the wind blows, large: one to three arrow heads, blinking when it turns.
@@ -415,23 +395,15 @@
         });
       shell(look, 0, 0, k, '#f4f4f4', 0);
       course(m, 200);
-      const pads = oarPads(), width = portrait ? 150 : 110, gx = Math.round((w - width) / 2);
-      gauge('SPEED', s.speed / 7.5, gx, portrait ? pads[0][1] - 12 : h - bottom - 12, width);
+      // A button for each oar and one for both, across the screen like the three thirds.
+      const wide = Math.floor(w / 3) - 6, tall = portrait ? 72 : 22; // low on wide screens, to see the boat
+      const py = h - bottom - tall - (portrait ? 8 : 6), width = portrait ? 150 : 110;
       const live = m.phase === 'play' && s.pause <= 0;
+      gauge('SPEED', s.speed / 7.5, portrait ? Math.round((w - width) / 2) : 8, py - 12, width);
       if (live) sign({ left: 'LEFT OAR!', right: 'RIGHT OAR!', both: 'BOTH OARS!' }[s.ask], '#f9d56e', 2, portrait ? -16 : 2);
-      pads.forEach(([x, y, wide, tall], i) => {
-        const lit = live && (s.ask === 'both' || s.ask === (i ? 'right' : 'left')), cx = x + wide / 2;
-        shade(x, y, wide, tall, 0.55);
-        if (lit) {
-          ctx.globalAlpha = 0.35;
-          rect(x, y, wide, tall, '#f9d56e');
-          ctx.globalAlpha = 1;
-        }
-        const color = lit ? '#f9d56e' : '#667';
-        for (const edge of [y, y + tall - 2]) rect(x, edge, wide, 2, color);
-        for (const edge of [x, x + wide - 2]) rect(edge, y, 2, tall, color);
-        text(say(i ? 'RIGHT OAR' : 'LEFT OAR', i ? 'L' : 'A'), cx, y + 5, '#fff', 1, 'center');
-        arrow('down', cx, y + tall / 2 + 2, color);
+      [['left', 'LEFT', 'A'], ['both', 'BOTH', 'SPACE'], ['right', 'RIGHT', 'L']].forEach(([oar, name, key], i) => {
+        const bw = portrait ? wide : 62, x = portrait ? 3 + i * Math.floor(w / 3) : [6, Math.round((w - bw) / 2), w - bw - 6][i];
+        button(x, py, bw, tall, live && s.ask === oar, say(name, key));
       });
     }
 
@@ -470,7 +442,7 @@
         bike(i ? lookOf(m.athletes[i], i) : look, x, z, metres * 0.4, paint[i]);
       });
       course(m, 500);
-      const y = pads(s.last, 'PEDAL');
+      const y = pads(s.last === 'left' ? 'right' : s.last === 'right' ? 'left' : null, 'PEDAL');
       const [from, to] = spec.green(s);
       const gy = portrait ? y - 14 : h - bottom - 12;
       const [cx, lx, size] = portrait ? [10, w / 2 + 8, w / 2 - 18] : [w / 2 - 86, w / 2 + 8, 78];
@@ -628,17 +600,9 @@
       course(m, 150);
       const done = s.gates.filter((g) => g.passed !== null).length;
       if (m.phase === 'play') text(`GATE ${done}/${spec.GATES}  +${s.penalty}S`, w / 2, hud + (portrait ? 44 : 10), s.penalty ? '#ff8890' : '#fff', 1, 'center');
-      const pads = oarPads(), width = portrait ? 150 : 110, gx = Math.round((w - width) / 2);
-      gauge('SPEED', s.speed / 6, gx, h - bottom - 12, width);
-      pads.forEach(([x, y, wide, tall], i) => {
-        const side = i ? 'right' : 'left', lit = s.last !== side, cx = x + wide / 2;
-        shade(x, y, wide, tall, 0.55);
-        const color = lit ? '#f9d56e' : '#9ab';
-        for (const edge of [y, y + tall - 1]) rect(x, edge, wide, 1, color);
-        for (const edge of [x, x + wide - 1]) rect(edge, y, 1, tall, color);
-        text(say(i ? 'RIGHT' : 'LEFT', i ? 'L' : 'A'), cx, y + 4, '#fff', 1, 'center');
-        arrow('down', cx, y + tall / 2 + 2, color);
-      });
+      const y = pads(s.last ? otherSide(s.last) : m.phase === 'play' ? 'left' : null, 'PADDLE');
+      const width = portrait ? 150 : 110;
+      gauge('SPEED', s.speed / 6, Math.round((w - width) / 2), portrait ? y - 14 : h - bottom - 12, width);
     }
 
     // A sailing boat seen from behind, leaning by `lean` radians around its keel.
@@ -701,7 +665,7 @@
           for (const dy of [-1, 1]) line(p.x + side * (reach + 3), y, p.x + side * (reach - 5), y + dy * 7, 4, '#fff');
         }
       }
-      const lean = s.down > 0 ? (s.heel >= 0 ? 1 : -1) * 1.35 : s.heel * 0.55;
+      const lean = s.helm * 0.22 + s.wind * 0.1; // into the turn and with the gust
       dinghy(look, s.x, 0, lean, '#74acdf', true);
       for (let i = 0; i < 8; i++) {
         const p = project(s.x + ((i % 4) - 1.5) * 0.25, 0, -0.6 - (i % 3) * 0.4);
@@ -709,7 +673,7 @@
       }
       course(m, spec.distance);
       if (m.phase === 'play') windSign(s, portrait ? -3 : 0);
-      // Power arrows and how far the boat leans.
+      // Power arrows.
       const base = h - bottom - (portrait ? 40 : 28);
       const mid = portrait ? w / 2 : 50, low = portrait ? 0 : 20; // in a corner on wide screens
       text('POWER', mid, base - 20 + low, '#fff', 1, 'center');
@@ -718,11 +682,6 @@
         poly([[x, base + low - 12], [x + 7, base + low - 4], [x - 7, base + low - 4]], color);
         rect(x - 3, base + low - 4, 6, 8, color);
       }
-      const width = portrait ? 150 : 110, gx = Math.round((w - width) / 2), gy = h - bottom - 12;
-      needle('LEAN', s.heel, gx, gy, width);
-      for (const side of [0, width - 12]) rect(gx + side, gy + 2, 12, 3, '#d9283c');
-      rect(gx + ((clamp(s.heel, -1, 1) + 1) / 2) * width - 1, gy - 1, 3, 9, '#f9d56e');
-      if (Math.abs(s.heel) > 0.82 && s.down <= 0) banner(say('TILT BACK!', 'LEAN BACK!'), '#e8505b', 2, portrait ? 0 : 22);
     }
 
     // ---------- Field ----------
@@ -819,7 +778,7 @@
         space.poly([[-3.2, 0, z0], [3.2, 0, z0], [3.2, 0.5, z0], [-3.2, 0.5, z0]], '#2b52a8');
       };
       const uprights = () => {
-        const down = s.judged && s.clear < s.bar;
+        const down = s.judged && s.down;
         const fall = down ? clamp((flight - 0.5) * 2.5) * (s.bar - 0.55) : 0;
         for (const x of [-2.2, 2.2]) {
           space.poly([[x - 0.07, 0, bar], [x + 0.07, 0, bar], [x + 0.07, 2.55, bar], [x - 0.07, 2.55, bar]], '#e8e8f0');
@@ -833,7 +792,8 @@
       if (s.phase === 'air') {
         // Up over the bar and down onto the mat, turning the back to it.
         const z = flight < 0.5 ? flight * 2 * bar : bar + (flight - 0.5) * 3;
-        const peak = s.jump.peak + 0.12;
+        // A clean jump goes visibly over the bar; a touch carries the body into it.
+        const peak = s.jump.peak < s.bar + spec.TOUCH ? Math.min(s.jump.peak, s.bar) : Math.max(s.jump.peak + 0.2, s.bar + 0.3);
         const middle = flight < 0.5 ? lerp(0.9, peak, Math.sin(Math.PI * flight))
           : Math.max(0.8, lerp(0.9, peak, Math.sin(Math.PI * Math.min(1, flight))));
         const jumper = () => stand(look, kinds.flop(clamp(flight * 2), Math.min(1, flight * 2) * 1.5), 0, z, middle - 0.9, false);
@@ -1198,7 +1158,6 @@
       rect(w / 2 - half, net - 10, half * 2, 2, '#fff');
       for (let x = -half; x < half; x += 6) rect(w / 2 + x, net - 8, 1, 9, '#ccd');
       const b = s.ball;
-      let px = w / 2 + 30;
       if (b) {
         const depth = clamp(b.depth, -0.25, 1);
         const [x, y] = spot(b.x, depth);
@@ -1215,17 +1174,52 @@
           }
         }
         disc(x, y - 8 - hop, size + (lob ? 2 : 0), lob ? '#f9d56e' : '#fff');
-        px = w / 2 + clamp(b.dir > 0 ? 0 : b.x, -1, 1) * near.half * 0.7 + 14;
       }
-      const py = near.y + 18 - (s.swing > 0 ? 18 : 0);
-      line(px + 4, py + 6, px + 14, py + 24, 6, '#7a5a34');
-      disc(px, py, 12, '#14101c'); disc(px, py, 11, '#d52b1e');
+      // The paddle waits near the middle and goes for the ball as it comes close; then
+      // drifts back. It turns through each stroke.
+      let follow = 0, side = 0;
+      if (b && b.dir < 0) { follow = clamp((0.65 - b.depth) / 0.45); side = b.x; }
+      else if (b && b.dir > 0) { follow = clamp(1 - (b.depth - 0.1) / 0.4); side = b.from; }
+      const home = w / 2 + 16, reach = spot(clamp(side, -1, 1), 0.07)[0] + (side < -0.15 ? -9 : 9);
+      const px = lerp(home, b && b.dir === 0 ? w / 2 + 18 : reach, follow);
+      const restTurn = 0.45 + (clamp(side, -1, 1) * 0.7 - 0.45) * follow;
+      const through = s.swing > 0 ? 1 - s.swing / m.spec.SWING : null;
+      paddle(px, near.y + 12, restTurn, through, s.stroke);
       duelScore(m, s);
       if (s.speed && b && b.dir > 0) text(`${s.speed} KM/H`, w / 2, stage().hud + 19, s.speed > 85 ? '#f39c4a' : '#fff', portrait ? 2 : 1, 'center');
       if (m.phase !== 'play' || !b) return;
       const words = b.dir === 0 ? say('SWIPE UP TO SERVE', 'SPACE TO SERVE')
         : b.dir < 0 && b.depth < 0.28 ? (b.high ? say('HIGH: SWIPE FAST!', 'HIGH: SPACE!') : say('SWIPE NOW!', 'SPACE NOW!')) : null;
-      if (words) text(words, w / 2, portrait ? h - bottom - 52 : h - 14, '#f9d56e', b.dir === 0 && !portrait ? 1 : 2, 'center');
+      if (words) text(words, w / 2, portrait ? h - bottom - 24 : h - 14, '#f9d56e', b.dir === 0 && !portrait ? 1 : 2, 'center');
+    }
+
+    // The table tennis paddle at rest turned by `rest`, or `through` 0..1 of a stroke:
+    // it winds to the outside and sweeps across; a cut goes flat and down.
+    function paddle(x, y, rest, through, stroke) {
+      const at = (p) => {
+        const k = 1 - (1 - p) ** 2, { hand, cut } = stroke;
+        const wound = Math.sin(Math.PI * p);
+        return cut
+          ? { x: x - hand * 22 * k * (1 - p * 0.5), y: y - 20 * (1 - k) * wound + 12 * wound, turn: hand * lerp(0.2, 2.1, k) }
+          : { x: x - hand * 20 * wound, y: y - 30 * wound, turn: hand * lerp(1.5, -1.5, k) };
+      };
+      const blade = (pose, alpha) => {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(Math.round(pose.x), Math.round(pose.y));
+        ctx.rotate(pose.turn);
+        const oval = (r, color) => poly(Array.from({ length: 14 }, (_, i) => [Math.cos((i / 14) * TAU) * r, Math.sin((i / 14) * TAU) * r * 1.08]), color);
+        rect(-5, 11, 10, 22, '#10101c');
+        rect(-3, 12, 6, 20, '#c8964f');
+        rect(-3, 12, 2, 20, '#e8bd7a');
+        oval(16, '#10101c');
+        oval(14, stroke.cut && through !== null ? '#2a2a3a' : '#d52b1e');
+        rect(-8, -9, 7, 3, '#ff8a7a');
+        ctx.restore();
+      };
+      if (through === null) return blade({ x, y, turn: rest }, 1);
+      for (let i = 3; i > 0; i--) if (through - i * 0.14 > 0) blade(at(through - i * 0.14), 0.4 - i * 0.1);
+      blade(at(through), 1);
     }
 
     function duelScore(m, s) {
@@ -1344,51 +1338,157 @@
       }
     }
     // Seen through your own eyes, like the boxing.
-    function fencing(m, look) {
-      const s = m.state, spec = m.spec, { w, h, ground, scale, horizon, portrait, bottom } = stage();
+    // A sword from its grip to its tip, with the cross guard.
+    function sword(hilt, tip, wide, color) {
+      const dx = tip[0] - hilt[0], dy = tip[1] - hilt[1], long = Math.hypot(dx, dy) || 1;
+      const ux = dx / long, uy = dy / long, guard = wide * 1.8;
+      line(hilt[0] - ux * wide * 2, hilt[1] - uy * wide * 2, hilt[0], hilt[1], wide, '#6b3e1d');
+      line(hilt[0], hilt[1], tip[0], tip[1], wide + 3, '#10101c');
+      line(hilt[0], hilt[1], tip[0], tip[1], wide, color);
+      line(hilt[0], hilt[1], tip[0] - ux * 3, tip[1] - uy * 3, Math.max(1, wide / 3), '#ffffff');
+      line(hilt[0] + uy * guard, hilt[1] - ux * guard, hilt[0] - uy * guard, hilt[1] + ux * guard, wide * 0.8 + 2, '#10101c');
+      line(hilt[0] + uy * guard, hilt[1] - ux * guard, hilt[0] - uy * guard, hilt[1] + ux * guard, wide * 0.8, '#f2c14e');
+    }
+    // The sword arm, from the shoulder to the hand, with the elbow hanging.
+    function swordArm(who, shoulder, hand, wide) {
+      const elbow = [(shoulder[0] + hand[0]) / 2, (shoulder[1] + hand[1]) / 2 + wide * 1.6];
+      for (const [a, c, color, size] of [[shoulder, elbow, who.kit.shirt, wide * 1.2], [elbow, hand, who.skin, wide]]) {
+        line(...a, ...c, size + 3, '#10101c');
+        line(...a, ...c, size, color);
+      }
+      disc(hand[0], hand[1], Math.round(wide * 0.8), who.skin);
+    }
+    function spark([x, y], k) {
+      for (let i = 0; i < 9; i++) {
+        const a = i * 0.7 + 0.3, from = 4 + k * 26, to = from + 14 * (1 - k) + (i % 3) * 4;
+        line(x + Math.cos(a) * from, y + Math.sin(a) * from, x + Math.cos(a) * to, y + Math.sin(a) * to, 3, i % 2 ? '#fff' : '#f9d56e');
+      }
+      if (k < 0.5) disc(x, y, Math.round(10 * (1 - k)), '#fff');
+    }
+
+    const swing = []; // where the tip of your sword has just been
+
+    function fencing(m, look, finger) {
+      const s = m.state, spec = m.spec, { w, h, ground, scale, portrait, bottom } = stage();
       indoors(ground - 20);
       rect(0, ground - 6, w, h, '#4a3a33');
       for (const side of [-1, 1]) line(w / 2 + side * 26, ground - 6, w / 2 + side * w * 0.75, h, 3, '#9a9ab0');
       const f = drawBox(), at = ([x, y]) => [f.x + x * f.size, f.y + y * f.size];
+      const mix = (a, c, k) => [lerp(a[0], c[0], k), lerp(a[1], c[1], k)];
       const coming = s.move === 'attack' ? clamp(s.t / spec.tell(s)) : 0;
-      const lunge = s.move === 'struck' ? 1 : s.move === 'attack' ? coming * 0.5 : 0;
+
+      // ---- the rival, who holds his sword and swings it at you
       const foe = lookOf(m.athletes[1], 1);
-      const back = s.move === 'open' || s.move === 'scored';
-      const size = scale * (portrait ? (back ? 2.3 : 2.5 + lunge * 0.45) : back ? 1.7 : 1.85 + lunge * 0.35);
-      person(foe, kinds.fence(lunge, 'high'), w / 2 + (back ? 6 : 0), ground + (back ? -2 : 4 + lunge * 10), size, FRONT);
+      const hurt = s.move === 'open' || s.move === 'scored';
+      const lunge = s.move === 'struck' ? 1 : coming * 0.6;
+      const size = scale * (portrait ? 1.9 : 1.45) * (hurt ? 0.94 : 1 + lunge * 0.14);
+      const reel = s.move === 'open' ? Math.sin(s.t * 22) * 4 * clamp(1 - s.t) : s.move === 'scored' ? 8 * clamp(s.t * 4) : 0;
+      const fx = w * (portrait ? 0.6 : 0.56) + reel, fy = ground + (hurt ? -6 : lunge * 8) - (portrait ? 12 : 0);
+      const pose = kinds.fence(lunge, 'high');
+      pose.props = [];
+      pose.arms[1].hidden = true;
+      person(foe, pose, fx, fy, size, FRONT);
+      const shoulder = [fx - 11 * size, fy - (45 - 6) * size];
+      const reachOf = size * 17, long = f.size * 0.42;
+      let hand = [shoulder[0] - reachOf * 0.5, shoulder[1] + reachOf * 0.6];
+      let tip = [hand[0] + long * 0.35, hand[1] - long * 0.94];
+      let wide = 4;
+      if (s.move === 'attack' || s.move === 'struck') {
+        // The end of his swing is the shown line: the grip at its nearer end.
+        let [a, c] = [at(s.line.a), at(s.line.b)];
+        if (Math.hypot(c[0] - shoulder[0], c[1] - shoulder[1]) < Math.hypot(a[0] - shoulder[0], a[1] - shoulder[1])) [a, c] = [c, a];
+        const wound = [shoulder[0] - reachOf * 0.7, shoulder[1] - reachOf * 0.5];
+        // Raised behind, opposite to where it will land.
+        const away = [wound[0] - (c[0] - a[0]) * 0.35, wound[1] - Math.abs(c[1] - a[1]) * 0.2 - long * 0.8];
+        if (s.move === 'struck') {
+          const past = clamp(s.t * 5);
+          hand = mix(a, [a[0] + 20, a[1] + 50], past);
+          tip = mix(c, [c[0] + 30, c[1] + 70], past);
+          wide = 9;
+        } else if (coming < 0.35) {
+          const k = coming / 0.35;
+          hand = mix(hand, wound, k);
+          tip = mix(tip, away, k);
+          wide = 4 + k;
+        } else {
+          const k = ((coming - 0.35) / 0.65) ** 1.4;
+          hand = mix(wound, a, k);
+          tip = mix(away, c, k);
+          wide = 5 + k * 5;
+        }
+        if (s.move === 'attack') { // where it is going to be
+          ctx.globalAlpha = 0.3;
+          line(...a, ...c, 9, '#ff8890');
+          ctx.globalAlpha = 1;
+        }
+      } else if (hurt) { // knocked aside
+        const k = clamp(s.t * 6);
+        hand = [shoulder[0] - reachOf * (0.5 + 0.6 * k), shoulder[1] + reachOf * (0.6 - 0.5 * k)];
+        tip = [hand[0] - long * 0.75 * k + long * 0.35 * (1 - k), hand[1] - long * 0.55];
+      }
+      swordArm(foe, shoulder, hand, 3.2 * size * (0.8 + wide / 22));
+      sword(hand, tip, wide, s.move === 'attack' && coming > 0.72 ? '#ff8890' : '#d8dce8');
+
       if (s.move === 'attack') {
-        // His sword grows as it comes; across it is where yours has to go.
+        // Across his sword is where yours has to go.
         const [ax, ay] = at(s.line.a), [bx, by] = at(s.line.b);
-        const wide = 4 + coming * 7;
-        line(ax, ay, bx, by, wide + 4, '#10101c');
-        line(ax, ay, bx, by, wide, coming > 0.7 ? '#ff8890' : '#e8e8f0');
-        line(ax, ay, bx, by, 2, '#fff');
-        disc(ax, ay, Math.round(5 + coming * 5), '#c9a227');
-        const dx = bx - ax, dy = by - ay, long = Math.hypot(dx, dy);
-        const mx = (ax + bx) / 2, my = (ay + by) / 2, nx = -dy / long, ny = dx / long;
-        if (!s.tried) for (let k = -26; k <= 26; k += 6) if (Math.abs(k) > 8) rect(mx + nx * k - 1, my + ny * k - 1, 3, 3, '#f9d56e');
+        const dx = bx - ax, dy = by - ay, length = Math.hypot(dx, dy);
+        const mx = (ax + bx) / 2, my = (ay + by) / 2, nx = -dy / length, ny = dx / length;
+        if (!s.tried) for (let k = -30; k <= 30; k += 6) if (Math.abs(k) > 8) rect(mx + nx * k - 2, my + ny * k - 2, 4, 4, '#f9d56e');
         rect(f.x, f.y + f.size + 3, f.size, 4, '#333');
         rect(f.x, f.y + f.size + 3, f.size * (1 - coming), 4, coming > 0.7 ? '#e8505b' : '#f9d56e');
       } else if (s.move === 'open') {
         const [ax, ay] = at(s.line.a), [bx, by] = at(s.line.b);
         const beat = Math.floor(s.t * 10) % 2;
-        line(ax, ay, bx, by, 8 + beat * 2, '#10101c');
-        line(ax, ay, bx, by, 5 + beat * 2, '#3fff7f');
+        line(ax, ay, bx, by, 7 + beat * 2, '#10101c');
+        line(ax, ay, bx, by, 4 + beat * 2, '#3fff7f');
         const left = 1 - s.t / spec.opening(s);
         rect(f.x, f.y + f.size + 3, f.size, 4, '#333');
         rect(f.x, f.y + f.size + 3, f.size * clamp(left), 4, '#3fff7f');
       }
+
+      // ---- you, from behind the shoulder, the sword following your finger
+      const mine = scale * (portrait ? 1.85 : 1.35);
+      const x = w * (portrait ? 0.24 : 0.28), y = h - bottom + (portrait ? 16 : 22);
+      const stance = kinds.fence(s.slash ? Math.sin(Math.PI * clamp(s.slash.t / 0.3)) * 0.6 : 0, 'high');
+      stance.props = [];
+      stance.arms[1].hidden = true;
+      person(look, stance, x, y, mine, 0);
+      const root = [x + 10 * mine, y - 39 * mine];
+      const rest = [root[0] + (portrait ? 28 : 24), root[1] - 4];
+      const blade = portrait ? 92 : 66;
+      // The hand goes some of the way; the blade points at the target.
+      const held = (target) => {
+        const grip = mix(rest, target, 0.28);
+        const dx = target[0] - grip[0], dy = target[1] - grip[1], d = Math.hypot(dx, dy) || 1;
+        return [grip, [grip[0] + (dx / d) * blade, grip[1] + (dy / d) * blade]];
+      };
+      const guard = [rest[0] - 14, rest[1] - 90];
+      let target = guard;
       if (s.slash) {
-        path([s.slash.a, s.slash.b], 6, '#74acdf');
-        path([s.slash.a, s.slash.b], 2, '#fff');
-      }
-      // Your blade, from the bottom of the screen.
-      const hx = w * 0.74, hy = h - bottom - 16;
-      const tip = s.slash ? at(s.slash.b) : [w * 0.56, h * (portrait ? 0.72 : 0.7)];
-      line(hx, hy, tip[0], tip[1], 5, '#10101c');
-      line(hx, hy, tip[0], tip[1], 3, '#e8e8f0');
-      disc(hx, hy, 10, '#c9a227');
-      line(hx, hy, hx + 18, h, 13, look.skin);
+        const through = clamp(s.slash.t / 0.12);
+        target = mix(at(s.slash.a), at(s.slash.b), 1 - (1 - through) ** 2);
+        // The sweep of the cut.
+        ctx.globalAlpha = 0.5 * clamp(1 - s.slash.t / 0.3);
+        for (let k = 0; k < through; k += 0.2) {
+          const one = held(mix(at(s.slash.a), at(s.slash.b), k))[1];
+          const two = held(mix(at(s.slash.a), at(s.slash.b), Math.min(through, k + 0.2)))[1];
+          poly([root, one, two], k > through - 0.45 ? '#cfefff' : '#74acdf');
+        }
+        ctx.globalAlpha = 1;
+        path([s.slash.a, mix(s.slash.a, s.slash.b, through)], 3, '#cfefff');
+      } else if (finger) target = [finger.x, finger.y];
+      const [grip, point] = held(target);
+      if (finger && !s.slash) swing.push({ tip: point, at: s.time });
+      while (swing.length && (s.time - swing[0].at > 0.18 || swing[0].at > s.time)) swing.shift();
+      ctx.globalAlpha = 0.3;
+      for (let i = 1; i < swing.length; i++) poly([grip, swing[i - 1].tip, swing[i].tip], '#cfefff');
+      ctx.globalAlpha = 1;
+      swordArm(look, root, grip, 6 * mine);
+      sword(grip, point, 6, '#9fe4ff');
+
+      if (s.move === 'open' && s.t < 0.3) spark(mix(at(s.line.a), at(s.line.b), 0.5), s.t / 0.3);
+      if (s.move === 'scored' && s.t < 0.35) spark(mix(at(s.line.a), at(s.line.b), 0.5), s.t / 0.35);
       if (s.move === 'struck') {
         ctx.globalAlpha = 0.3 * clamp(1 - s.t);
         rect(0, 0, w, h, '#d9283c');
@@ -1397,7 +1497,9 @@
       duelScore(m, s);
       if (m.phase !== 'play') return;
       const words = s.move === 'attack' && !s.tried ? 'BLOCK!' : s.move === 'open' ? 'CUT THE GREEN!' : null;
-      if (words) text(words, w / 2, f.y + f.size + 12, s.move === 'open' ? '#3fff7f' : '#f9d56e', 2, 'center');
+      if (!words) return;
+      shade(Math.round(w / 2 - words.length * 4 - 4), f.y + f.size + 9, words.length * 8 + 8, 17);
+      text(words, w / 2, f.y + f.size + 12, s.move === 'open' ? '#3fff7f' : '#f9d56e', 2, 'center');
     }
 
     const scenes = {
@@ -1406,9 +1508,9 @@
     };
 
     return {
-      draw(m, touch = true) {
+      draw(m, touch = true, finger = null) {
         touching = touch;
-        scenes[m.spec.id](m, lookOf(m.player, 0));
+        scenes[m.spec.id](m, lookOf(m.player, 0), finger);
         const flash = m.state.flash;
         if (flash && m.phase === 'play') {
           const { w, horizon, portrait } = stage();

@@ -332,6 +332,7 @@
         const lines = mobile.isTouch()
           ? ['PULL DOWN TO DRAW', 'MOVE TO AIM - LIFT TO SHOOT']
           : ['MOVE THE MOUSE TO AIM', 'HOLD CLICK AND PULL BACK', 'LET GO TO SHOOT'];
+        lines.push('THE WIND PUSHES THE ARROW');
         ui.lines(lines, portrait ? y + scope + 18 : y + scope + 12);
       } else if (contest.held > 3) {
         text('YOUR ARM IS SHAKING!', x, y + scope + 14, '#e8505b', 1, 'center');
@@ -373,7 +374,9 @@
       else if (contest.phase === 'landed') {
         const { points } = contest.result;
         const y = top + 28;
-        ui.shade(W / 2 - 52, y - 6, 104, 37);
+        const blown = Math.round(Math.abs(contest.blown || 0) * 100);
+        ui.shade(W / 2 - 52, y - 6, 104, blown ? 47 : 37);
+        if (blown) text(`WIND: ${blown} CM ${contest.blown < 0 ? 'LEFT' : 'RIGHT'}`, W / 2, y + 32, '#74acdf', 1, 'center');
         text(points ? `${points}` : 'MISS', W / 2, y, points >= 9 ? '#f9d56e' : '#fff', 4, 'center');
         text(points === 10 ? 'PERFECT!' : points ? 'POINTS' : 'OFF THE TARGET', W / 2, y + 23, '#fff', 1, 'center');
       } else if (contest.time < 0.5) text('SHOT!', W / 2, view.layout.horizon - 40, '#fff', 3, 'center');

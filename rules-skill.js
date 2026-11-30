@@ -26,9 +26,10 @@
   // crest. In the air, tilting turns it; it has to come down along the slope of the water.
   const WAVE = 35;
   const GRAVITY = 10;
-  const CRUISE = 9;          // m/s on the water
-  const TURNING = 4.2;       // radians per second with the phone at full tilt
-  const DEAD = 3, LEAN = 32; // degrees of tilt that do nothing, and that turn at full speed
+  const CRUISE = 13;         // m/s on the water
+  const TURNING = 2.8;       // radians per second with the phone at full tilt
+  const DEAD = 4, LEAN = 50; // degrees of tilt that do nothing, and that turn at full speed
+  const SMOOTH = 7;          // how fast the board follows the phone, per second
   const FORGIVE = 0.75;      // radians off the slope a landing can be
   const TAU = Math.PI * 2;
   const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -63,7 +64,7 @@
     rival: scores(540, 170),
     create(env) {
       const s = base(env, {
-        x: 0, y: 0, vx: CRUISE, vy: 0, angle: 0, air: null, down: 0, points: 0, falls: 0,
+        x: 0, y: 0, vx: CRUISE, vy: 0, angle: 0, tilt: 0, air: null, down: 0, points: 0, falls: 0,
         crests: [{ x: -14, h: 1.6, size: 1 }, { x: 14, h: 1.8, size: 1 }],
       });
       for (let i = 0; i < 4; i++) crest(s);
@@ -74,6 +75,7 @@
     off: (s) => wrapAngle(s.angle - water(s.crests, s.x).slope),
     step(s, dt, input) {
       tick(s, dt);
+      s.tilt += ((input.tiltX || 0) - s.tilt) * Math.min(1, dt * SMOOTH);
       while (s.crests[s.crests.length - 1].x < s.x + 60) crest(s);
       if (s.crests[1].x < s.x - 30) s.crests.shift();
       const before = s.x;
@@ -82,14 +84,14 @@
         s.vy -= GRAVITY * dt;
         s.x += s.vx * dt;
         s.y += s.vy * dt;
-        const tilt = input.tiltX || 0;
+        const tilt = s.tilt;
         const lean = clamp((Math.abs(tilt) - DEAD) / (LEAN - DEAD)) ** 1.3 * Math.sign(tilt);
         const turn = -lean * TURNING * dt; // right: nose down
         s.angle += turn;
         s.air.turned += turn;
         if (s.air.t > 0.25 && s.vy < 0 && s.y <= water(s.crests, s.x).y) this.land(s);
       } else {
-        const cruise = s.down > 0 ? 5 : CRUISE;
+        const cruise = s.down > 0 ? 7 : CRUISE;
         s.vx += (cruise - s.vx) * Math.min(1, dt * 0.8);
         s.x += s.vx * dt;
         const here = water(s.crests, s.x);
@@ -129,7 +131,7 @@
     wipeout(s) {
       s.down = 1.8;
       s.falls++;
-      s.vx = 4;
+      s.vx = 6;
       s.buzz = 400;
       say(s, 'WIPEOUT!', false);
     },
@@ -209,6 +211,8 @@
 
   const CLAYS = 15;
   // The field is 1 wide and 1 high; y grows downwards.
+  const REACH_DEG = 64;  // degrees of tilt from one side of the field to the other
+  const STEADY = 11;     // how fast the sight follows the phone, per second
   define({
     id: 'trap', name: 'TRAP SHOOTING', kind: 'score', attempts: 1, CLAYS, aims: true,
     rival: (rng, level) => clamp(Math.round((11.2 + (rng() - 0.5) * 4) * level.rivals), 0, CLAYS),
@@ -227,8 +231,10 @@
     step(s, dt, input) {
       tick(s, dt);
       if (input.tiltX !== null) {
-        s.aim.x = clamp(0.5 + input.tiltX / 34);
-        s.aim.y = clamp(0.45 - input.tiltY / 34); // inverted, like a real sight
+        // The sight follows the phone smoothly; vertically inverted, like a real one.
+        const k = Math.min(1, dt * STEADY);
+        s.aim.x += (clamp(0.5 + input.tiltX / REACH_DEG) - s.aim.x) * k;
+        s.aim.y += (clamp(0.45 - input.tiltY / REACH_DEG) - s.aim.y) * k;
       } else if (input.aim) s.aim = { x: clamp(input.aim.x), y: clamp(input.aim.y) };
       if (s.shot && (s.shot.t += dt) > 0.25) s.shot = null;
       const c = s.clay;
@@ -255,7 +261,7 @@
       c.shot = true; // one cartridge per clay
       s.shot = { t: 0 };
       s.buzz = 60;
-      if (Math.hypot((c.x - s.aim.x) * 1.1, c.y - s.aim.y) < 0.085 * s.ease) {
+      if (Math.hypot((c.x - s.aim.x) * 1.1, c.y - s.aim.y) < 0.07 * s.ease) {
         c.broken = 0.001;
         s.hits++;
         say(s, 'HIT!');
@@ -264,7 +270,8 @@
     bot(s) {
       const c = s.clay;
       return {
-        input: { tiltX: c ? (c.x - 0.5) * 34 : 0, tiltY: c ? (0.45 - c.y) * 34 : 0 },
+        // Leads a little, since the sight trails behind.
+        input: { tiltX: c ? (c.x + c.vx / STEADY - 0.5) * REACH_DEG : 0, tiltY: c ? (0.45 - c.y - c.vy / STEADY) * REACH_DEG : 0 },
         actions: c && c.t > 0.6 ? [{ type: 'shoot' }] : [],
       };
     },
@@ -274,12 +281,13 @@
 
   const POINTS = 7;
   const SERVE_WAIT = 6; // seconds before a held serve goes by itself
+  const SWING = 0.3;    // seconds the paddle takes to go through a stroke
   // The ball goes from depth 0 (the player's end) to 1 (the rival's end); x -1..1.
   // How fast the swipe is decides how fast the ball leaves: a fast one can be an ace.
   define({
-    id: 'tableTennis', name: 'TABLE TENNIS', kind: 'duel', POINTS,
+    id: 'tableTennis', name: 'TABLE TENNIS', kind: 'duel', POINTS, SWING,
     create: (env) => base(env, {
-      mine: 0, theirs: 0, ball: null, rivalX: 0, wait: 1, rally: 0, swing: 0, serves: 0, speed: null,
+      mine: 0, theirs: 0, ball: null, rivalX: 0, wait: 1, rally: 0, swing: 0, stroke: { hand: 1, cut: false }, serves: 0, speed: null,
     }),
     serve(s) {
       s.rally = 0;
@@ -351,7 +359,9 @@
       const b = s.ball;
       const swipe = a.type === 'swipe' && (a.dir === 'up' || a.dir === 'down' || Math.abs(a.dy) > 12);
       if (!swipe && a.type !== 'hit') return;
-      s.swing = 0.2;
+      // Forehand or backhand by the side the ball is on, for the paddle to turn.
+      s.swing = SWING;
+      s.stroke = { hand: b && b.x < -0.15 ? -1 : 1, cut: a.type === 'hit' ? !!a.cut : a.dy > 0 };
       if (!b || b.dir > 0) return;
       const power = a.type === 'hit' ? a.power : clamp((a.speed - 0.25) / 1.15);
       const cut = a.type === 'hit' ? !!a.cut : a.dy > 0;
@@ -522,7 +532,7 @@
   define({
     id: 'fencing', name: 'FENCING', kind: 'duel', TOUCHES, crosses,
     create: (env) => base(env, {
-      mine: 0, theirs: 0, move: 'guard', t: 0, wait: 1.4, line: null, tried: false, slash: null,
+      mine: 0, theirs: 0, move: 'guard', t: 0, wait: 2.6, line: null, tried: false, slash: null,
     }),
     // Seconds of each phase.
     tell: (s) => Math.max(0.75, (TELL * s.ease) / s.strength),

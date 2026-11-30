@@ -68,14 +68,14 @@ hurdles and, in the long jump, makes that attempt a foul.
 - Three attempts, 10 seconds each to spin and throw. The best mark wins.
 - Circles build power and keep the athlete spinning at a pace of his own (0.5 / 0.65 / 0.8 turns
   per second in easy / normal / hard), however fast they are drawn. When they stop, he winds
-  down to a standstill in about two seconds and the power drains three times faster.
+  down to a standstill in about a second and the power drains eight times faster.
 - A dial and a dotted flight path show where the shot would go; they turn green when it would
   count. An upward swipe throws the way the athlete faced **when the swipe began**, whatever its
   direction.
 - It counts inside a sector of 50 / 42 / 33 degrees to each side (easy / normal / hard) and is a
   foul outside it, or WRONG WAY beyond 90 degrees. Crooked throws lose a little distance.
 - A swipe too short to throw while the finger moves throws when the finger is lifted.
-- Android phones vibrate after each full turn.
+- After the first full turn, Android phones vibrate only while he turns past the green sector.
 - The yellow arc marks the rival distance to beat.
 
 | Step | Phone | Trackpad | Keyboard |
@@ -88,7 +88,8 @@ hurdles and, in the long jump, makes that attempt a foul.
 - Six arrows at 70 m. The highest total wins.
 - A full draw is needed: a weak draw drops the arrow, and a very weak one cancels the shot.
 - The wind drags the sight sideways all the time you aim, in gusts: keep correcting. The arrow
-  lands where the sight points when you let go. At least half of the level's wind always blows
+  also blows the arrow itself off the sight, 5.5 cm for each m/s at the release: aim into the
+  wind. The score screen says how far it went. At least half of the level's wind always blows
   (up to 3 / 4.5 / 6 m/s on easy / normal / hard, half as much again in gusts). It also makes
   the sight shudder and rocks the whole view downwind.
 - On touch screens the wind drags and shakes the sight at 40% of that strength.
@@ -161,21 +162,21 @@ All of them are one attempt at a time; javelin throws have three and heights end
 
 | Event | Phone | Computer |
 |---|---|---|
-| 100 m dash | Press the side that lights up (picked at random): the sooner, the more speed; the wrong one trips you | A / L (or Left / Right), whichever lights up |
+| 100 m dash | Tap the button that lights up (picked at random; the phone vibrates): the sooner, the more speed; the wrong one trips you | A / L (or Left / Right), whichever lights up |
 | Javelin | Swipe down to run; near the line tap to show the angle (the run freezes), tap again in the green | Arrows run; Space, then Space again |
-| High jump | Swipe down to run; near the bar swipe up to take off, tap when the angle is green | Arrows run; Space takes off, Space again |
+| High jump | Swipe down to run; near the bar swipe up to take off, tap when the angle is green. Touching the bar brings it down: a foul | Arrows run; Space takes off, Space again |
 | Pole vault | Seen from behind. Swipe down to run; the pole plants by itself, then trace the arc with a finger from START: the truer the trace, the higher | Arrows run; drag the mouse along the arc |
 
 ## Water, wheels and walls
 
 | Event | Phone | Computer |
 |---|---|---|
-| 100 m freestyle | Hold an arm and let go when its ring is full, left then right; stop stroking and the head comes up to breathe; swipe up at the wall | Hold A / L; stop to breathe; Space turns |
+| 100 m freestyle | Tap left and right in turn; tap when the ring around the next button is full for a whole stroke; stop a moment and the head comes up to breathe; swipe up at the wall | A / L in turn; stop to breathe; Space turns |
 | Diving | The diver jumps on the "go" and spins; tap once while his head is in the green. Each full spin adds difficulty | Space once |
-| Rowing | The game lights the left oar, the right one or both: swipe them down (two fingers for both). The sooner, the faster the boat; the wrong oar drags it | A / L / Space for left, right, both |
-| Canoe slalom | Swipe down, left then right; tilt to steer through the gates, a missed one adds 2 s | A / L in turn; arrows steer |
-| Sailing | Tilt to steer and balance against the gusts; red buoys on their right, yellow on their left; good ones fill the power arrows | Left / Right arrows |
-| Surfing | Side view: small chop, middling and big waves; every crest throws the board up; tilt gently to land it along the slope; full spins score | Arrows turn the board |
+| Rowing | The game lights the left, both or right button: tap it (two fingers also count as both). The sooner, the faster the boat; the wrong one drags it; the phone vibrates on every press | A / L / Space for left, right, both |
+| Canoe slalom | Tap left then right to paddle (rushed strokes pull less; the phone vibrates on each); tilt to steer through the gates, a missed one adds 2 s | A / L in turn; arrows steer |
+| Sailing | Tilt to steer, allowing for the drift of the gusts; red buoys on their right, yellow on their left; good ones fill the power arrows | Left / Right arrows |
+| Surfing | Side view: small chop, middling and big waves; every crest throws the board up; tilt to turn it (smoothed, gentle) and land it along the slope; full spins score | Arrows turn the board |
 | Track cycling | Tap the pedals in turn; keep the cadence in the green, too fast burns the legs | A / L (or Left / Right) in turn |
 
 ## Skill and duels

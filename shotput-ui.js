@@ -4,7 +4,6 @@
 
   const BOARD_DELAY = 1.8;
   const GUARD = 0.6;
-  const TURN_BUZZ = 45; // ms the phone vibrates after each full turn
   const ARROWS = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'];
 
   function create({ view, mobile, shell }) {
@@ -16,10 +15,11 @@
     let record = null;
     try { record = Number(localStorage.getItem('shotput.best')) || null; } catch (_) {}
 
-    let turns = 0; // full circles already felt on the phone
+    let inGreen = false; // the athlete is facing the sector, and the phone said so
 
     // The athlete stays facing where he was at the release, and the shot leaves that way.
     function release(p, facing) {
+      mobile.buzz(0);
       turn = facing;
       ShotPut.throwShot(contest, p, (facing * 180) / Math.PI);
     }
@@ -27,7 +27,7 @@
 
     function newAttempt() {
       spin.reset();
-      finger = null; trail = []; nextArrow = 0; turn = 0; power = 0; turns = 0;
+      finger = null; trail = []; nextArrow = 0; turn = 0; power = 0; inGreen = false;
     }
 
     function start(profile) {
@@ -125,9 +125,14 @@
         power = spin.power;
         // The thrower spins at his own pace while the circles go on.
         turn += (spin.angle - turn) * Math.min(1, dt * 30);
-        const full = Math.floor(spin.turned / (Math.PI * 2));
-        if (full > turns) mobile.buzz(TURN_BUZZ);
-        turns = full;
+        // The phone vibrates only while he turns past the green sector.
+        const speed = spin.cfg.spinSpeed * spin.momentum * (0.75 + 0.25 * spin.power); // turns per second
+        const green = spin.turned >= Math.PI * 2 && speed > 0.15 && onTarget();
+        if (green && !inGreen) {
+          const left = ShotPut.sector(contest) - spin.direction * facingOff(); // degrees of green ahead
+          mobile.buzz(Math.round(Math.max(60, Math.min(600, (left / 360 / speed) * 1000))));
+        } else if (!green && inGreen) mobile.buzz(0);
+        inGreen = green;
       }
       const before = contest.phase;
       ShotPut.step(contest, dt);

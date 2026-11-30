@@ -7,10 +7,11 @@ const seeded = (seed = 5) => () => ((seed = (seed * 16807) % 2147483647) / 21474
 const contest = (options) => Archery.createContest({ rng: seeded(), ...options });
 const run = (c, seconds) => { for (let i = 0; i < seconds * 60; i++) Archery.step(c, 1 / 60); };
 
-// Shoots with the sight exactly on (x, y).
+// Shoots so that the arrow flies to (x, y), the sight held off against the wind.
 function shoot(c, x = 0, y = 0, draw = 1) {
   Archery.pull(c, draw);
   const s = Archery.sway(c);
+  c.wind.speed = 0; // no push, no shudder
   c.aim = { x: x - s.x, y: y - s.y };
   assert.ok(Archery.loose(c));
   run(c, Archery.FLIGHT_TIME + 0.1);
@@ -75,13 +76,16 @@ test('the wind makes the sight shudder around the aim', () => {
   assert.ok(offsets.every((v) => Math.abs(v) <= 5 * Archery.BUFFET + 1e-9));
 });
 
-test('the arrow lands where the sight points, with no extra push', () => {
-  const c = contest();
-  c.wind.speed = 4;
-  Archery.pull(c, 1);
-  const at = Archery.sight(c);
-  Archery.loose(c);
-  assert.deepStrictEqual(c.impact, at);
+test('the wind blows the arrow off the sight, as far as it blows', () => {
+  for (const speed of [-4, 0, 4]) {
+    const c = contest();
+    c.wind.speed = speed;
+    Archery.pull(c, 1);
+    const at = Archery.sight(c);
+    Archery.loose(c);
+    assert.ok(Math.abs(c.impact.x - at.x - speed * Archery.DEFLECT) < 1e-9);
+    assert.strictEqual(c.impact.y, at.y);
+  }
 });
 
 test('barely pulling the string cancels the shot', () => {
