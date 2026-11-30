@@ -33,7 +33,7 @@
 
   // ---------- Javelin ----------
 
-  const LINE = 32, ARM_ZONE = 18, BEST_THROW = 36;
+  const LINE = 32, ARM_ZONE = 10, BEST_THROW = 36;
   const LOW = 10;        // degrees the angle starts from while the finger is held
   const THROW_RISE = 30; // degrees per second
   const TAP_GUARD = 0.2; // seconds after the meter shows in which a touch does not set it
@@ -42,8 +42,8 @@
     LINE, ARM_ZONE, BEST_THROW,
     rival: marks(63, 11),
     create: (env) => attempt(env, { phase: 'run', s: 0, speed: 0, cycle: 0, angle: LOW, flight: null }),
-    // A tap near the line shows the angle; the next one throws. The world holds still
-    // meanwhile, like in the long jump.
+    // Past the yellow line, a swipe down shows the angle; a tap then throws. The world
+    // holds still meanwhile, like in the long jump.
     arm(s) {
       if (s.phase !== 'run' || s.s < LINE - ARM_ZONE) return;
       go(s, 'angle');
@@ -51,7 +51,7 @@
     release(s) {
       if (s.phase !== 'angle') return;
       const q = near(s.angle, BEST_THROW, 34 * s.ease);
-      const mark = round(8.6 * s.speed * Math.max(0.3, q) + 3 * near(s.s, LINE - 1.5, 7));
+      const mark = round(8.6 * s.speed * Math.max(0.3, q) + 3 * near(s.s, LINE - 1.5, 9));
       s.flight = { from: s.s, mark: Math.max(5, mark), angle: s.angle };
       say(s, q > 0.75 ? 'GREAT THROW!' : s.angle < BEST_THROW ? 'TOO FLAT' : 'TOO STEEP', q > 0.75);
       go(s, 'flight');
@@ -70,14 +70,14 @@
       }
     },
     act(s, a) {
-      if (a.type !== 'tap' && a.type !== 'press' && a.type !== 'arm') return;
-      if (s.phase === 'run') { if (a.type !== 'press') this.arm(s); }
-      else if (a.type !== 'tap' && s.time > TAP_GUARD) this.release(s);
+      if (s.phase === 'run') { if (a.type === 'swipe' && a.dir === 'down') this.arm(s); }
+      // Only a tap throws: a running swipe still on its way does not.
+      else if (a.type === 'tap' && s.time > TAP_GUARD) this.release(s);
     },
     bot(s) {
       const actions = [];
-      if (s.phase === 'run' && s.s > LINE - 3) actions.push({ type: 'tap' });
-      if (s.phase === 'angle' && s.angle >= BEST_THROW - 1) actions.push({ type: 'press' });
+      if (s.phase === 'run' && s.s > LINE - 3) actions.push({ type: 'swipe', dir: 'down' });
+      if (s.phase === 'angle' && s.angle >= BEST_THROW - 1) actions.push({ type: 'tap' });
       return { input: { charge: 0.85 }, actions };
     },
   });
@@ -89,6 +89,8 @@
   const BEST_JUMP = 45;   // degrees
   const JUMP_RISE = 45;   // degrees per second
   const TOUCH = 0.04;     // m the body has to pass above the bar not to take it along
+  const CRASH_AT = JUMP_AT + 0.35; // m where whoever never took off runs into the bar
+  const CRASH_TIME = 1.5;          // seconds the bar takes to come down in front of him
   define({
     id: 'highJump', name: 'HIGH JUMP', kind: 'height', run: true, JUMP_AT, JUMP_ZONE, BEST_JUMP, TOUCH,
     bars: [1.9, 2.0, 2.1, 2.18, 2.24, 2.28, 2.32, 2.36, 2.4, 2.45],
@@ -118,8 +120,13 @@
       tick(s, dt);
       if (s.phase === 'run') {
         runUp(s, dt, input);
-        if (s.s > JUMP_AT + 0.6) end(s, null, 'RAN PAST');
-        else if (s.total > 40) end(s, null, 'NO JUMP');
+        if (s.s >= CRASH_AT) { // into the bar: it comes down
+          Object.assign(s, { s: CRASH_AT, judged: true, down: true, buzz: 300 });
+          say(s, 'RAN INTO THE BAR: FOUL', false);
+          go(s, 'crash');
+        } else if (s.total > 40) end(s, null, 'NO JUMP');
+      } else if (s.phase === 'crash') {
+        if (s.time >= CRASH_TIME) end(s, null, 'FOUL');
       } else if (s.phase === 'angle') {
         s.angle = Math.min(80, s.angle + (JUMP_RISE / s.ease) * dt);
         if (s.angle >= 80) this.release(s);

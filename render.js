@@ -551,7 +551,7 @@
             if (r.stumble > 0 && Math.floor(now / 70) % 2) return; // blink after a hit
             const feetY = p.y - height * p.s;
             avatar.draw(ctx, p.x, feetY, k, Avatar.lookFor(r, Countries),
-              { speed: r.speed, cycle: r.cycle, air: r.jumpT >= 0 });
+              { speed: r.speed, cycle: r.cycle, air: r.jumpT >= 0, crouch: r.crouch });
             if (!r.isPlayer && !flying && spot.d < 35) {
               text(r.name, p.x, feetY - 68 * k - 7, '#fff', 1, 'center');
             }

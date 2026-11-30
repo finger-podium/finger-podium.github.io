@@ -211,11 +211,68 @@
         { speed: 0, cycle: 0, air: !holding, hold: holding }, turn);
     }
 
-    function flyingShot() {
+    // Where along its flight the shot is; one stopped by a pigeon ends where they met.
+    function flown() {
       const { shot } = contest;
       const k = contest.phase === 'flight' ? contest.time / ShotPut.FLIGHT_TIME : 1;
-      const x = shot.side * k, z = shot.forward * k;
-      const h = 1.9 * (1 - k) + Math.sin(Math.PI * k) * shot.distance * 0.2;
+      return shot.hit ? Math.min(k, shot.hit.k) : k;
+    }
+    // Seconds since the shot met the pigeon, or null.
+    function struck() {
+      const { shot } = contest;
+      if (!shot || !shot.hit) return null;
+      if (contest.phase === 'landed') return ShotPut.FALL_TIME + contest.time;
+      const t = contest.time - shot.hit.k * ShotPut.FLIGHT_TIME;
+      return t < 0 ? null : t;
+    }
+
+    // A pigeon in profile, wings beating, `size` pixels long.
+    function pigeon(x, y, size, dir, beat) {
+      const u = Math.max(1, size / 9);
+      const box = (dx, dy, w, h, color) => rect(x + (dir > 0 ? dx : -dx - w) * u, y + dy * u, w * u, h * u, color);
+      const up = Math.sin(beat);
+      box(-4.5, -2, 8, 4, '#14101c');
+      box(-4, -1.5, 7, 3, '#9aa3b8');
+      box(-6.5, -1, 3, 1.5, '#5a6078');          // tail
+      box(2, -3.5, 3.5, 3.5, '#14101c');
+      box(2.5, -3, 2.5, 2.5, '#6f7894');         // head
+      box(3.8, -2.4, 0.8, 0.8, '#14101c');
+      box(5, -2, 1.8, 0.9, '#f2a23c');           // beak
+      box(1.5, -0.8, 1.8, 1.6, '#4a9a8a');       // neck sheen
+      for (let i = 0; i < 4; i++) { // the wing, over or under the body
+        box(-2.5 + i * 0.4 - i * 0.2, up > 0 ? -2 - (i + 1) * up * 1.5 : 0.5 - i * up * 1.5, 4.5 - i, 1.6, i > 1 ? '#5a6078' : '#c8cede');
+      }
+    }
+    function pigeons() {
+      const hit = struck();
+      contest.pigeons.forEach((p, i) => {
+        const mine = hit !== null && contest.shot.hit.pigeon === i;
+        const when = mine ? contest.air - hit : contest.air;
+        let x = ShotPut.pigeonX(p, when), y = p.y + Math.sin(contest.air * 3 + i) * 0.1, dir = p.dir;
+        if (mine) { x += dir * hit * 3.5; y += hit * 2.5; } // flies off, startled
+        const at = scene.project(x, y, p.z);
+        if (!at || at.s < 4) return;
+        pigeon(at.x, at.y, Math.min(30, at.s * 0.95), dir, contest.air * (mine ? 40 : 14) + i * 2);
+      });
+      if (hit === null || hit > 1.4) return;
+      const where = ShotPut.along(contest.shot, contest.shot.hit.k);
+      const at = scene.project(where.x, where.y, where.z);
+      if (!at) return;
+      ctx.globalAlpha = Math.max(0, 1 - hit / 1.4);
+      for (let i = 0; i < 12; i++) { // feathers
+        const a = i * 2.1, far = hit * (12 + (i % 4) * 8);
+        rect(at.x + Math.cos(a) * far + Math.sin(hit * 9 + i) * 3, at.y + Math.sin(a) * far * 0.7 + hit * hit * 14, 3, 2, i % 3 ? '#e8ecf4' : '#9aa3b8');
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function flyingShot() {
+      const { shot } = contest;
+      const k = flown();
+      const at = ShotPut.along(shot, k);
+      const hit = struck();
+      const x = at.x, z = at.z;
+      const h = hit === null ? at.y : Math.max(0.1, at.y - 4.9 * hit * hit); // drops dead
       const ground = scene.project(x, 0, z);
       if (ground) {
         ctx.globalAlpha = 0.35;
@@ -229,7 +286,7 @@
         scene.disc(p.x, p.y, r, '#8890a0');
         rect(p.x - r * 0.4, p.y - r * 0.6, r * 0.4, r * 0.4, '#e8ecf4');
       }
-      if (contest.phase === 'landed' && contest.time < 0.7 && ground) { // dust
+      if (!shot.hit && contest.phase === 'landed' && contest.time < 0.7 && ground) { // dust
         for (let i = 0; i < 20; i++) {
           const a = i * 2.4, spread = contest.time * (14 + (i % 5) * 6);
           rect(ground.x + Math.cos(a) * spread, ground.y - Math.abs(Math.sin(a)) * spread * 0.6, 2, 2, '#8a6a3a');
@@ -240,7 +297,7 @@
     function drawScene() {
       const cam = scene.camera;
       const flying = contest.shot && contest.phase !== 'spin';
-      const k = !flying ? 0 : contest.phase === 'flight' ? contest.time / ShotPut.FLIGHT_TIME : 1;
+      const k = flying ? flown() : 0;
       // The camera stays behind the thrower, then chases the shot. When the shot goes
       // the wrong way it backs off instead, to show where it ends up.
       const arc = flying ? Math.sin(Math.PI * Math.min(1, k)) : 0;
@@ -257,6 +314,7 @@
       }
       field();
       throwingCircle();
+      pigeons();
       const aiming = contest.phase === 'spin' && contest.started;
       if (aiming) aimPath(false);
       if (cam.z < -1) thrower();
@@ -371,9 +429,11 @@
         if (contest.started) drawDial();
         if (!contest.started) {
           const y = Math.round(view.H * (view.layout.portrait ? 0.72 : 0.8)); // below the circle
-          ui.lines(mobile.isTouch()
+          const lines = mobile.isTouch()
             ? ['DRAW CIRCLES TO SPIN', 'SWIPE UP WHEN IT TURNS GREEN']
-            : ['MOVE IN CIRCLES TO SPIN', 'SWIPE UP WHEN IT TURNS GREEN'], y);
+            : ['MOVE IN CIRCLES TO SPIN', 'SWIPE UP WHEN IT TURNS GREEN'];
+          if (contest.pigeons.length) lines.push('DO NOT HIT THE PIGEONS');
+          ui.lines(lines, y);
         } else if (!spin.circling && spin.idle > 0.6 && left >= 3) {
           text('KEEP SPINNING!', W / 2, horizon - 32, '#e8505b', 2, 'center');
         } else if (power > 0.55 || left < 3) {
@@ -382,7 +442,8 @@
             good ? 3 : 2, 'center');
         }
       } else if (contest.phase === 'flight') {
-        if (contest.shot.foul) text(contest.shot.wrongWay ? 'WRONG WAY!' : 'OUT OF THE SECTOR', W / 2, horizon - 30, '#e8505b', 2, 'center');
+        if (struck() !== null) text('PIGEON! NO MARK', W / 2, horizon - 30, '#e8505b', 2, 'center');
+        else if (contest.shot.foul && !contest.shot.hit) text(contest.shot.wrongWay ? 'WRONG WAY!' : 'OUT OF THE SECTOR', W / 2, horizon - 30, '#e8505b', 2, 'center');
       } else {
         const { mark, reason } = contest.result;
         ui.shade(W / 2 - 66, horizon - 40, 132, 27);

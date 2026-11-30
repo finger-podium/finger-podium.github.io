@@ -31,7 +31,6 @@
       contest = Archery.createContest({
         difficulty: profile.difficulty, country: profile.country, playerName: profile.name.trim(),
         edge: profile.edge,
-        touch: mobile.isTouch(),
       });
       newArrow();
     }
@@ -179,33 +178,6 @@
       disc(x, y, 0.78 * s, '#c9a96a');
     }
 
-    // The wind rocks the whole view: it leans downwind and shudders in the gusts. The
-    // picture is enlarged just enough to keep its edges off screen.
-    const buffer = document.createElement('canvas');
-    function rock(cx, cy) {
-      const { speed } = contest.wind, t = contest.time, { W, H } = view;
-      const strength = Math.abs(speed), unit = W / 320;
-      const dx = (speed * 1.2 + strength * (0.45 * Math.sin(t * 13) + 0.25 * Math.sin(t * 29))) * unit;
-      const dy = strength * (0.35 * Math.sin(t * 17 + 2) + 0.2 * Math.sin(t * 7)) * unit;
-      const roll = speed * 0.0035 + strength * 0.0012 * Math.sin(t * 11);
-      const peak = Math.abs(contest.wind.base) * 1.5;
-      const zoom = 1 + (peak * 1.9 * unit) / (W / 2) + peak * 0.0047 * Math.max(W / H, H / W);
-      const { canvas } = ctx, res = canvas.width / W;
-      if (buffer.width !== canvas.width || buffer.height !== canvas.height) {
-        buffer.width = canvas.width;
-        buffer.height = canvas.height;
-      }
-      buffer.getContext('2d').drawImage(canvas, 0, 0);
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.imageSmoothingEnabled = false;
-      ctx.translate(Math.round((cx + dx) * res), Math.round((cy + dy) * res));
-      ctx.rotate(roll);
-      ctx.scale(zoom, zoom);
-      ctx.drawImage(buffer, -cx * res, -cy * res);
-      ctx.restore();
-    }
-
     // Where the target center is on screen while aiming, and the sizes around it.
     function mark() {
       const { w: W, h: H, portrait } = view.layout;
@@ -227,7 +199,6 @@
       gusts();
       const at = Archery.sight(contest);
       gear.sight({ x: x + at.x * k, y: y - at.y * k }, scope, contest.draw >= 1);
-      rock(x, y);
     }
 
     // The camera chases the arrow and stops in front of the target.
@@ -259,55 +230,75 @@
 
     const tone = (strength) => (strength < 2 ? '#5be37d' : strength < 4 ? '#f9d71c' : '#ff6a4d');
 
-    // A chevron pointing to side `dir`, 7 wide and 13 tall.
-    function chevron(x, y, dir, color) {
-      for (let i = -6; i <= 6; i++) {
-        const px = x + dir * (4 - Math.abs(i) * 0.7) - 2;
-        rect(px - 1, y + i - 1, 6, 3, '#14101c');
-      }
-      for (let i = -6; i <= 6; i++) rect(x + dir * (4 - Math.abs(i) * 0.7) - 2, y + i, 4, 1, color);
+    // The way the wind blows on screen (y down), one unit long.
+    function heading() {
+      const way = Archery.blow(contest.wind, 1);
+      return { x: way.x, y: -way.y };
     }
 
-    // The wind sign: which way, how hard. The chevrons run faster with more wind.
-    function wind(y) {
-      const { speed } = contest.wind;
-      const strength = Math.abs(speed), dir = speed < 0 ? -1 : 1, color = tone(strength);
-      const mid = view.W / 2, w = 150, h = 34;
-      rect(mid - w / 2 - 2, y - 2, w + 4, h + 4, color);
-      rect(mid - w / 2, y, w, h, '#14101c');
-      const side = strength < 0.2 ? 'CALM' : dir < 0 ? 'WIND TO THE LEFT' : 'WIND TO THE RIGHT';
-      text(side, mid, y + 3, color, 1, 'center');
-      // The number sits opposite to where the arrows point.
-      const nx = mid - dir * 36;
-      text(strength.toFixed(1), nx, y + 13, '#fff', 3, 'center');
-      text('M/S', nx + 21, y + 22, '#9ab');
-      const count = strength < 0.2 ? 0 : strength < 2 ? 2 : strength < 4 ? 3 : 4;
-      const lit = Math.floor(contest.time * (2 + strength * 2.2)) % Math.max(1, count);
-      for (let i = 0; i < count; i++) {
-        const x = mid + dir * (10 + i * 15);
-        chevron(x, y + 21, dir, i === lit ? '#ffffff' : color);
+    // A fat arrow centred on (x, y) and pointing along `way`.
+    function bigArrow(x, y, way, length, color) {
+      const side = { x: -way.y, y: way.x };
+      const at = (along, across) => [x + way.x * along + side.x * across, y + way.y * along + side.y * across];
+      const h = length / 2;
+      const shape = [at(h, 0), at(h * 0.05, h * 0.68), at(h * 0.05, h * 0.26), at(-h, h * 0.26),
+        at(-h, -h * 0.26), at(h * 0.05, -h * 0.26), at(h * 0.05, -h * 0.68)];
+      ctx.beginPath();
+      shape.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+      ctx.closePath();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#14101c';
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+
+    // The wind sign: a dial whose arrow points where the arrow will be blown, with the
+    // strength and the direction in words. The small one leaves the target clear in
+    // landscape.
+    function wind(left, y, small) {
+      const { speed, toward } = contest.wind;
+      const color = tone(speed), way = heading();
+      const w = small ? 104 : 148, h = small ? 34 : 44, r = small ? 14 : 20;
+      rect(left - 2, y - 2, w + 4, h + 4, color);
+      rect(left, y, w, h, '#14101c');
+      const cx = left + r + 3, cy = y + h / 2;
+      disc(cx, cy, r, '#2a2a44');
+      disc(cx, cy, r - 1.5, '#10101c');
+      for (let i = 0; i < 8; i++) { // the eight ways it can blow
+        const a = (i * Math.PI) / 4;
+        rect(cx + Math.sin(a) * (r - 4) - 1, cy - Math.cos(a) * (r - 4) - 1, 2, 2, i === toward ? color : '#5a5a7a');
       }
+      const beat = (contest.time * (1 + speed * 0.35)) % 1; // it leans out with each gust
+      bigArrow(cx + way.x * (beat * 3 - 1.5), cy + way.y * (beat * 3 - 1.5), way, r * 1.25, color);
+      const tx = left + (small ? 68 : 97);
+      if (!small) text('WIND', tx, y + 4, '#9ab', 1, 'center');
+      text(speed.toFixed(1), tx - 10, y + (small ? 5 : 13), '#fff', small ? 2 : 3, 'center');
+      text('M/S', tx + (small ? 12 : 18), y + (small ? 10 : 22), '#9ab');
+      text(Archery.DIRECTIONS[toward], tx, y + (small ? 24 : 33), color, 1, 'center');
     }
 
     // Streaks crossing the field with the wind.
     function gusts() {
-      const { speed } = contest.wind;
-      const strength = Math.abs(speed), { W, H } = view;
-      const count = Math.round(strength * 7);
-      ctx.globalAlpha = 0.55;
+      const { speed } = contest.wind, { W, H } = view;
+      const way = heading(), count = Math.round(speed * 6);
+      const wrap = (v, size) => ((v % size) + size) % size;
+      ctx.globalAlpha = 0.45;
       for (let i = 0; i < count; i++) {
-        const y = 48 + ((i * 53) % Math.max(20, H - 80));
-        const run = contest.time * (40 + (i % 4) * 14) * Math.sign(speed) * (0.5 + strength / 3);
-        const x = ((((i * 89 + run) % (W + 40)) + W + 40) % (W + 40)) - 20;
-        rect(x, y, 6 + strength * 3, 1, '#ffffff');
+        const far = contest.time * (30 + (i % 4) * 12) * (0.5 + speed / 3);
+        const x = wrap(i * 89 + way.x * far, W + 40) - 20;
+        const y = 48 + wrap(i * 53 + way.y * far, Math.max(20, H - 80));
+        const long = 5 + speed * 2.5;
+        line(x, y, x + way.x * long, y + way.y * long, 1, '#ffffff');
       }
       ctx.globalAlpha = 1;
     }
 
     // A flag by the target: it stretches further out the harder the wind blows.
     function flag(x, y) {
-      const { speed } = contest.wind;
-      const strength = Math.abs(speed), dir = speed < 0 ? -1 : 1;
+      const side = Archery.blow(contest.wind, contest.wind.speed).x;
+      const strength = Math.abs(side), dir = side < 0 ? -1 : 1;
       rect(x - 1, y, 2, 56, '#e8ecf4');
       const reach = Math.round(6 + strength * 6);
       for (let i = 0; i < reach; i++) {
@@ -320,7 +311,8 @@
     function aimHud() {
       const { w: W, h: H, portrait, top, bottom } = view.layout;
       const { x, y, scope } = mark();
-      wind(portrait ? y - scope - 44 : top + 4);
+      if (portrait) wind((W - 148) / 2, y - scope - 52, false);
+      else wind(W - 110, top + 26, true);
       // Draw meter.
       const tall = portrait ? 90 : 70;
       const mx = 7, my = H - bottom - tall - 16;
@@ -332,8 +324,8 @@
         const lines = mobile.isTouch()
           ? ['PULL DOWN TO DRAW', 'MOVE TO AIM - LIFT TO SHOOT']
           : ['MOVE THE MOUSE TO AIM', 'HOLD CLICK AND PULL BACK', 'LET GO TO SHOOT'];
-        lines.push('THE WIND PUSHES THE ARROW');
-        ui.lines(lines, portrait ? y + scope + 18 : y + scope + 12);
+        lines.push('THE WIND CARRIES THE ARROW', 'AIM THE OTHER WAY');
+        ui.lines(lines, portrait ? y + scope + 18 : Math.min(y + scope + 12, H - bottom - lines.length * 9 - 6));
       } else if (contest.held > 3) {
         text('YOUR ARM IS SHAKING!', x, y + scope + 14, '#e8505b', 1, 'center');
       }
@@ -373,10 +365,14 @@
       if (contest.phase === 'aim') aimHud();
       else if (contest.phase === 'landed') {
         const { points } = contest.result;
-        const y = top + 28;
-        const blown = Math.round(Math.abs(contest.blown || 0) * 100);
-        ui.shade(W / 2 - 52, y - 6, 104, blown ? 47 : 37);
-        if (blown) text(`WIND: ${blown} CM ${contest.blown < 0 ? 'LEFT' : 'RIGHT'}`, W / 2, y + 32, '#74acdf', 1, 'center');
+        const { portrait, h: H, bottom } = view.layout;
+        const y = portrait ? top + 28 : H - bottom - 46; // under the target in landscape
+        const { x: bx, y: by } = contest.blown || { x: 0, y: 0 };
+        const moved = [[bx, 'RIGHT', 'LEFT'], [by, 'UP', 'DOWN']]
+          .map(([v, plus, minus]) => ({ cm: Math.round(Math.abs(v) * 100), to: v < 0 ? minus : plus }))
+          .filter((m) => m.cm).map((m) => `${m.cm} CM ${m.to}`);
+        ui.shade(W / 2 - 62, y - 6, 124, moved.length ? 47 : 37);
+        if (moved.length) text(`WIND: ${moved.join(' + ')}`, W / 2, y + 32, '#74acdf', 1, 'center');
         text(points ? `${points}` : 'MISS', W / 2, y, points >= 9 ? '#f9d56e' : '#fff', 4, 'center');
         text(points === 10 ? 'PERFECT!' : points ? 'POINTS' : 'OFF THE TARGET', W / 2, y + 23, '#fff', 1, 'center');
       } else if (contest.time < 0.5) text('SHOT!', W / 2, view.layout.horizon - 40, '#fff', 3, 'center');

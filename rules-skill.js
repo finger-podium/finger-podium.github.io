@@ -28,18 +28,19 @@
   const GRAVITY = 10;
   const CRUISE = 13;         // m/s on the water
   const TURNING = 2.8;       // radians per second with the phone at full tilt
-  const DEAD = 4, LEAN = 50; // degrees of tilt that do nothing, and that turn at full speed
-  const SMOOTH = 7;          // how fast the board follows the phone, per second
+  const DEAD = 3, LEAN = 38; // degrees of tilt that do nothing, and that turn at full speed
+  const SMOOTH = 9;          // how fast the board follows the phone, per second
   const FORGIVE = 0.75;      // radians off the slope a landing can be
   const TAU = Math.PI * 2;
   const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
   // The next crest of the swell: where, how high, and how hard it throws the board.
-  // Small chops, middling waves and big ones that send the board flying, never two alike.
-  const SWELL = [[0.5, 0.7, 12, 4], [2.0, 1.0, 19, 5], [5.2, 1.6, 30, 6]]; // [height, +, length, +]
+  // Either tall waves that break and send the board flying, or barely a ripple.
+  const SWELL = [[0.25, 0.35, 10, 4], [4.4, 2.4, 29, 8]]; // [height, +, length, +]
   function crest(s) {
-    const last = s.crests[s.crests.length - 1];
-    const size = (last.size + 1 + (s.rng() < 0.6 ? 0 : 1)) % 3;
+    const [last, before] = [s.crests[s.crests.length - 1], s.crests[s.crests.length - 2]];
+    // Never three of a kind in a row.
+    const size = before && before.size === last.size ? 1 - last.size : s.rng() < 0.55 ? 1 : 0;
     const [h, more, length, longer] = SWELL[size];
     s.crests.push({ x: last.x + length + s.rng() * longer, h: h + s.rng() * more, size });
   }
@@ -65,7 +66,7 @@
     create(env) {
       const s = base(env, {
         x: 0, y: 0, vx: CRUISE, vy: 0, angle: 0, tilt: 0, air: null, down: 0, points: 0, falls: 0,
-        crests: [{ x: -14, h: 1.6, size: 1 }, { x: 14, h: 1.8, size: 1 }],
+        crests: [{ x: -34, h: 5, size: 1 }, { x: 14, h: 4.6, size: 1 }],
       });
       for (let i = 0; i < 4; i++) crest(s);
       s.y = water(s.crests, 0).y;
@@ -506,8 +507,9 @@
 
   // ---------- Fencing ----------
 
-  // First person. The rival shows its attack slowly: a stroke across the sword blocks
-  // it. A blocked rival is open, and a stroke across the green line scores.
+  // First person. The rival's sword keeps moving towards its next attack and stops dead
+  // when it is time to block: a stroke across it does it. A blocked rival is open, and
+  // a stroke across the green line scores.
   const TOUCHES = 5;
   const TELL = 1.5;     // seconds an attack takes to arrive
   const OPEN = 1.1;     // seconds the rival stays open
@@ -533,13 +535,16 @@
     id: 'fencing', name: 'FENCING', kind: 'duel', TOUCHES, crosses,
     create: (env) => base(env, {
       mine: 0, theirs: 0, move: 'guard', t: 0, wait: 2.6, line: null, tried: false, slash: null,
+      upcoming: target(env.rng), // the next attack, which his sword is already heading for
     }),
     // Seconds of each phase.
     tell: (s) => Math.max(0.75, (TELL * s.ease) / s.strength),
     opening: (s) => OPEN * s.ease,
     next(s, move, wait = 0) {
       Object.assign(s, { move, t: 0, wait, tried: false });
-      if (move === 'attack' || move === 'open') s.line = target(s.rng);
+      if (move === 'attack') s.line = s.upcoming;
+      if (move === 'open') s.line = target(s.rng);
+      if (move === 'guard') s.upcoming = target(s.rng);
     },
     touch(s, mine) {
       if (mine) s.mine++; else { s.theirs++; s.buzz = 250; }

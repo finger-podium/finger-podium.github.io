@@ -14,10 +14,10 @@
   const RING = RADIUS / 10;
   const MIN_DRAW = 0.3;     // weaker pulls are cancelled
   const DROP = 1.3;         // m lost at zero draw; nothing at full draw
-  const PUSH = 0.065;       // m per second the sight drifts for each m/s of wind
-  const BUFFET = 0.004;     // m of shudder on the sight for each m/s of wind
+  const PUSH = 0.004;       // m per second the sight drifts for each m/s of wind: barely felt
   const DEFLECT = 0.055;    // m the arrow is blown off its line for each m/s of wind
-  const TOUCH_WIND = 0.4;   // share of the wind's effect on touch screens, where aiming is harder
+  // The wind can blow towards any of these; index times 45 degrees, clockwise from up.
+  const DIRECTIONS = ['UP', 'UP RIGHT', 'RIGHT', 'DOWN RIGHT', 'DOWN', 'DOWN LEFT', 'LEFT', 'UP LEFT'];
   const CALMEST = 0.5;      // share of the level's wind that always blows
   const STEADY = 2.5;       // seconds before the arm starts to tire
   const REACH = 1.2;        // m the aim can move from the center
@@ -40,7 +40,7 @@
 
   function createContest({
     difficulty = 'normal', rng = Math.random, playerName = 'YOU', country = 'ARG',
-    edge = { rivals: 1, ease: 1 }, touch = false,
+    edge = { rivals: 1, ease: 1 },
   } = {}) {
     const set = DIFFICULTY[difficulty] || DIFFICULTY.normal;
     // The rivals' bias is in points per arrow.
@@ -50,10 +50,7 @@
       plan: (base) => Array.from({ length: ARROWS }, () =>
         clamp(Math.round(base + level.rivals + (rng() - 0.5) * 3.4), 0, 10)),
     });
-    const windEffect = touch ? TOUCH_WIND : 1; // how hard the wind pushes the sight
-    const contest = {
-      difficulty, level, rng, windEffect, athletes, player: athletes[0], attempt: 0, hits: [],
-    };
+    const contest = { difficulty, level, rng, athletes, player: athletes[0], attempt: 0, hits: [] };
     startArrow(contest);
     return contest;
   }
@@ -64,9 +61,9 @@
     c.time = 0;
     c.draw = 0;
     c.held = 0; // seconds with the bow drawn
-    const side = rng() < 0.5 ? -1 : 1; // positive blows right
-    const base = side * Math.round((CALMEST + rng() * (1 - CALMEST)) * level.wind * 10) / 10;
-    c.wind = { base, speed: base, phase: rng() * 6 }; // speed follows the gusts
+    const toward = Math.floor(rng() * DIRECTIONS.length);
+    const base = Math.round((CALMEST + rng() * (1 - CALMEST)) * level.wind * 10) / 10;
+    c.wind = { toward, base, speed: base, phase: rng() * 6 }; // speed follows the gusts
     // The bow never starts on target.
     c.aim = { x: (rng() < 0.5 ? -1 : 1) * (0.25 + rng() * 0.35), y: 0.2 + rng() * 0.5 };
     c.impact = null;
@@ -102,14 +99,17 @@
     };
   }
 
+  // The way the wind blows, x to the right and y up, as long as `length`.
+  function blow({ toward }, length) {
+    const a = (toward * Math.PI) / 4;
+    const part = (v) => (Math.abs(v) < 1e-9 ? 0 : v * length);
+    return { x: part(Math.sin(a)), y: part(Math.cos(a)) };
+  }
+
   // Where the sight points right now.
   function sight(c) {
     const s = sway(c);
-    const shudder = c.phase === 'aim' ? c.wind.speed * BUFFET * c.windEffect : 0;
-    return {
-      x: c.aim.x + s.x + shudder * Math.sin(c.time * 17),
-      y: c.aim.y + s.y + shudder * 0.7 * Math.sin(c.time * 23 + 1),
-    };
+    return { x: c.aim.x + s.x, y: c.aim.y + s.y };
   }
 
   // Releases the string. Returns false (and relaxes) if it was barely drawn.
@@ -122,8 +122,8 @@
     }
     const at = sight(c);
     // The wind that blows at the release carries the arrow: aim into it.
-    c.blown = c.wind.speed * DEFLECT;
-    c.impact = { x: at.x + c.blown, y: at.y - (1 - c.draw) * DROP };
+    c.blown = blow(c.wind, c.wind.speed * DEFLECT);
+    c.impact = { x: at.x + c.blown.x, y: at.y + c.blown.y - (1 - c.draw) * DROP };
     c.phase = 'flight';
     c.time = 0;
     return true;
@@ -137,7 +137,8 @@
     c.time += dt;
     if (c.phase === 'aim') {
       c.wind.speed = gust(c.wind, c.time);
-      moveAim(c, c.wind.speed * PUSH * c.windEffect * dt, 0); // the wind drags the sight along
+      const drift = blow(c.wind, c.wind.speed * PUSH * dt);
+      moveAim(c, drift.x, drift.y); // the wind drags the sight along, a little
     }
     if (c.phase === 'aim' && c.draw > 0) c.held += dt;
     if (c.phase === 'flight' && c.time >= FLIGHT_TIME) {
@@ -162,8 +163,8 @@
   const standings = (c) => Contest.byTotal(c.athletes);
 
   const api = {
-    ARROWS, DISTANCE, RADIUS, RING, MIN_DRAW, FLIGHT_TIME, PUSH, BUFFET, DEFLECT, TOUCH_WIND, REACH, DIFFICULTY,
-    score, createContest, pull, drawTo, moveAim, sway, sight, loose, step, nextArrow, isOver, standings,
+    ARROWS, DISTANCE, RADIUS, RING, MIN_DRAW, FLIGHT_TIME, PUSH, DEFLECT, DIRECTIONS, REACH, DIFFICULTY,
+    score, createContest, pull, drawTo, moveAim, sway, blow, sight, loose, step, nextArrow, isOver, standings,
     total: Contest.total,
   };
   if (typeof module !== 'undefined') module.exports = api;

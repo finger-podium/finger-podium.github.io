@@ -17,7 +17,7 @@ The goal of the career is a gold medal in every playable event, which opens the 
 
 The 400 m hurdles, the timed races and every long jump attempt begin with a starter: "On your marks", "Set" and,
 after a random wait of 1 to 2 s, "Go!", said aloud and written on screen. Power only counts from
-the "go".
+the "go". In the hurdles and the long jump the athletes crouch in the start position on "Set".
 
 Swiping or jumping before it is a false start, signalled with two beeps (a swipe in the first
 0.4 s is forgiven). The first one repeats the start. The second one disqualifies the runner in the
@@ -77,6 +77,8 @@ hurdles and, in the long jump, makes that attempt a foul.
 - A swipe too short to throw while the finger moves throws when the finger is lifted.
 - After the first full turn, Android phones vibrate only while he turns past the green sector.
 - The yellow arc marks the rival distance to beat.
+- On normal and hard, pigeons (2 / 3) cross the field in front of the thrower. A shot that meets
+  one drops and does not count (PIGEON).
 
 | Step | Phone | Trackpad | Keyboard |
 |---|---|---|---|
@@ -87,14 +89,12 @@ hurdles and, in the long jump, makes that attempt a foul.
 
 - Six arrows at 70 m. The highest total wins.
 - A full draw is needed: a weak draw drops the arrow, and a very weak one cancels the shot.
-- The wind drags the sight sideways all the time you aim, in gusts: keep correcting. The arrow
-  also blows the arrow itself off the sight, 5.5 cm for each m/s at the release: aim into the
-  wind. The score screen says how far it went. At least half of the level's wind always blows
-  (up to 3 / 4.5 / 6 m/s on easy / normal / hard, half as much again in gusts). It also makes
-  the sight shudder and rocks the whole view downwind.
-- On touch screens the wind drags and shakes the sight at 40% of that strength.
-- The sign at the top shows which way the wind blows and how fast (green under 2 m/s, yellow
-  under 4, red from 4), backed up by a flag and streaks on the field.
+- The wind blows in any of eight directions, in gusts. It carries the arrow off the sight,
+  5.5 cm for each m/s at the release: aim the opposite way. The score screen says how far it
+  went. At least half of the level's wind always blows (up to 4 / 5 / 6 m/s on easy / normal /
+  hard, half as much again in gusts). The sight itself drifts only barely.
+- A dial at the top points the way the wind blows, with its speed and direction (green under
+  2 m/s, yellow under 4, red from 4), backed up by a flag and streaks on the field.
 - Holding the bow drawn for long makes the aim shake.
 - While aiming only the sight is in view, close to the eye. On release the camera follows the
   arrow to the target and shows the score.
@@ -163,20 +163,20 @@ All of them are one attempt at a time; javelin throws have three and heights end
 | Event | Phone | Computer |
 |---|---|---|
 | 100 m dash | Tap the button that lights up (picked at random; the phone vibrates): the sooner, the more speed; the wrong one trips you | A / L (or Left / Right), whichever lights up |
-| Javelin | Swipe down to run; near the line tap to show the angle (the run freezes), tap again in the green | Arrows run; Space, then Space again |
-| High jump | Swipe down to run; near the bar swipe up to take off, tap when the angle is green. Touching the bar brings it down: a foul | Arrows run; Space takes off, Space again |
+| Javelin | Swipe down to run; past the yellow line swipe down to show the angle (the run freezes), then tap in the green | Arrows run; Space, then Space again |
+| High jump | Swipe down to run; near the bar swipe up to take off, tap when the angle is green. Seen from behind; touching the bar, or running into it, knocks it off its pegs: a foul | Arrows run; Space takes off, Space again |
 | Pole vault | Seen from behind. Swipe down to run; the pole plants by itself, then trace the arc with a finger from START: the truer the trace, the higher | Arrows run; drag the mouse along the arc |
 
 ## Water, wheels and walls
 
 | Event | Phone | Computer |
 |---|---|---|
-| 100 m freestyle | Tap left and right in turn; tap when the ring around the next button is full for a whole stroke; stop a moment and the head comes up to breathe; swipe up at the wall | A / L in turn; stop to breathe; Space turns |
+| 100 m freestyle | Tap left and right in turn; tap when the ring around the next button is full for a whole stroke; swipe up at the wall | A / L in turn; Space turns |
 | Diving | The diver jumps on the "go" and spins; tap once while his head is in the green. Each full spin adds difficulty | Space once |
 | Rowing | The game lights the left, both or right button: tap it (two fingers also count as both). The sooner, the faster the boat; the wrong one drags it; the phone vibrates on every press | A / L / Space for left, right, both |
-| Canoe slalom | Tap left then right to paddle (rushed strokes pull less; the phone vibrates on each); tilt to steer through the gates, a missed one adds 2 s | A / L in turn; arrows steer |
+| Canoe slalom | Two buttons: each tap is a stroke that moves the canoe to that side (rushed ones push less; the phone vibrates), holding one keeps turning; a missed gate adds 2 s | A or Left / L or Right |
 | Sailing | Tilt to steer, allowing for the drift of the gusts; red buoys on their right, yellow on their left; good ones fill the power arrows | Left / Right arrows |
-| Surfing | Side view: small chop, middling and big waves; every crest throws the board up; tilt to turn it (smoothed, gentle) and land it along the slope; full spins score | Arrows turn the board |
+| Surfing | Side view: tall breaking waves or barely a ripple; every crest throws the board up; tilt to turn it and land it along the slope; full spins score | Arrows turn the board |
 | Track cycling | Tap the pedals in turn; keep the cadence in the green, too fast burns the legs | A / L (or Left / Right) in turn |
 
 ## Skill and duels
@@ -188,7 +188,7 @@ All of them are one attempt at a time; javelin throws have three and heights end
 | Trap shooting | Move the phone to aim, with the vertical axis inverted (down aims up); tap to shoot | Mouse aims; arrows (down aims up); click or Space |
 | Table tennis | Swipe up to drive, down to cut; the faster the swipe the faster the ball, its angle places it. High balls: swipe fast to smash. Too much power with poor timing goes out | Space fast, Up soft, Down cut; Left / Right place it |
 | Penalty kicks | Tap one of 8 spots, then tap while the power is in the green; in goal, tap where to dive | Arrows choose; Space confirms and kicks |
-| Fencing | First person. Swipe across the rival's sword to block it, then cut across the green line to score; first to 5 | Drag the mouse across the same lines |
+| Fencing | Over the shoulder. The rival's sword keeps moving and stops dead as he attacks: swipe across it to block, then cut across the green line to score; first to 5 | Drag the mouse across the same lines |
 
 Without a motion sensor (or without permission to use it), dragging a finger tilts instead; trap
 shooting aims by tapping. These controls were checked with emulated touches and have yet to be

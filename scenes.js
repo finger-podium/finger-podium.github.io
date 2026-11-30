@@ -231,7 +231,7 @@
 
     // A swimmer seen from behind. `arm(side)` says where that arm is: 0 reaching ahead,
     // 1 at the hip, and whether it is coming back over the water.
-    function swimmer(who, x, z, arm, breathing) {
+    function swimmer(who, x, z, arm) {
       const at = (dx, dz, y = 0.1) => space.project(x + dx, y, z + dz);
       const o = at(0, 0);
       if (!o) return;
@@ -250,9 +250,8 @@
       }
       rect(o.x - 10 * k, o.y - 10 * k, 20 * k, 22 * k, who.skin);
       rect(o.x - 10 * k, o.y + 6 * k, 20 * k, 6 * k, who.kit.short);
-      const hx = o.x + breathing * 5 * k;
+      const hx = o.x;
       rect(hx - 6 * k, o.y - 20 * k, 12 * k, 11 * k, who.kit.shirt);
-      if (breathing) rect(hx + (breathing > 0 ? 1 : -6) * k, o.y - 17 * k, 5 * k, 7 * k, who.skin); // the face
     }
 
     // The two arm buttons: the ring around the next one fills while the other pulls.
@@ -305,7 +304,7 @@
           swimmer(lookOf(m.athletes[i], i), x, z, (side) => {
             const t = wrap(phase + (side > 0 ? 0.5 : 0), 1) * 2;
             return t < 1 ? { pull: t, over: false } : { pull: 2 - t < 0 ? 0 : t - 1, over: true };
-          }, 0);
+          });
           return;
         }
         // Your arms follow the taps: the tapped one pulls, the other comes back.
@@ -314,16 +313,11 @@
           const name = side < 0 ? 'left' : 'right';
           if (!s.hold) return { pull: 0, over: false };
           return s.hold.side === name ? { pull: k, over: false } : { pull: k, over: k < 1 };
-        }, s.breathing);
+        });
       });
       course(m, 100);
       const top = armButtons(s, spec);
-      const width = portrait ? 150 : 110, gx = Math.round((w - width) / 2);
-      if (m.phase === 'play') gauge('AIR', s.air, gx,
-        portrait ? hud + 48 : hud + 14, width, null, s.air < 0.3 ? '#e8505b' : '#74acdf');
       if (!s.turned && s.s > 44) banner(say('SWIPE UP: TURN!', 'SPACE: TURN!'), '#f9d56e', 2, portrait ? 0 : 20);
-      else if (s.resting) sign('BREATHING...', '#74acdf', 2, portrait ? 56 : 44);
-      else if (s.air < 0.25) sign('STOP TO BREATHE!', '#ff6b75', portrait ? 1 : 2, portrait ? 56 : 44);
       return top;
     }
 
@@ -600,9 +594,22 @@
       course(m, 150);
       const done = s.gates.filter((g) => g.passed !== null).length;
       if (m.phase === 'play') text(`GATE ${done}/${spec.GATES}  +${s.penalty}S`, w / 2, hud + (portrait ? 44 : 10), s.penalty ? '#ff8890' : '#fff', 1, 'center');
-      const y = pads(s.last ? otherSide(s.last) : m.phase === 'play' ? 'left' : null, 'PADDLE');
+      const y = steerPads(s.steer);
       const width = portrait ? 150 : 110;
       gauge('SPEED', s.speed / 6, Math.round((w - width) / 2), portrait ? y - 14 : h - bottom - 12, width);
+    }
+
+    // Two buttons that steer: both ready to be pressed, the held one white.
+    function steerPads(held) {
+      const { w, h, bottom, portrait } = stage();
+      const wide = portrait ? w / 2 - 10 : 66, tall = portrait ? 62 : 30;
+      const y = h - bottom - tall - (portrait ? 14 : 8);
+      [[-1, '< LEFT'], [1, 'RIGHT >']].forEach(([side, name], i) => {
+        const x = i ? w - wide - 6 : 6, down = held === side;
+        button(x, y + (down ? 2 : 0), wide, tall, true, name);
+        if (down) rect(x + 3, y + 5, wide - 6, 3, '#ffffff');
+      });
+      return y;
     }
 
     // A sailing boat seen from behind, leaning by `lean` radians around its keel.
@@ -711,20 +718,26 @@
       if (!s.foul && !s.done) text(`${metres.toFixed(1)} M`, w / 2, portrait ? horizon - 70 : 8, '#fff', 2, 'center');
     }
 
-    // The take-off or release angle, up to `max` degrees, with the best one in green.
+    // The take-off or release angle, up to `max` degrees, with the best ones in green:
+    // large and low in the screen, as it is what the next tap is about.
     function angleDial(angle, best, max, show) {
       const { portrait, w, h, bottom } = stage();
-      const r = portrait ? 44 : 40;
-      const x = w - r - (portrait ? 18 : 14), y = h - bottom - (portrait ? 40 : 10);
-      shade(x - 8, y - r - 16, r + 22, r + 22);
-      text(`${Math.round(angle)} DEG`, x + r / 2, y - r - 12, '#f9d56e', 1, 'center');
-      for (let a = 0; a <= max; a += 3) {
+      const r = portrait ? 104 : 62;
+      const x = portrait ? Math.round((w - r) / 2) : w - r - 22, y = h - bottom - (portrait ? 46 : 12);
+      const inside = show && Math.abs(angle - best) <= 7;
+      shade(x - 14, y - r - 28, r + 30, r + 38, 0.8);
+      text(inside ? `${Math.round(angle)} DEG  NOW!` : `${Math.round(angle)} DEG`, x + r / 2 + 1, y - r - 22,
+        inside ? '#5be37d' : '#f9d56e', portrait ? 2 : 1, 'center');
+      const at = (a, d) => [x + Math.cos((a * Math.PI) / 180) * d, y - Math.sin((a * Math.PI) / 180) * d];
+      for (let a = 0; a <= max; a += 0.6) {
         const good = show && Math.abs(a - best) <= 7;
-        const rad = (a * Math.PI) / 180;
-        rect(x + Math.cos(rad) * r - 1, y - Math.sin(rad) * r - 1, good ? 4 : 2, good ? 4 : 2, good ? '#5be37d' : '#9ab');
+        const [px, py] = at(a, r);
+        if (good) line(...at(a, r - 8), ...at(a, r + 5), 3, inside ? '#8cffaa' : '#3fbf5f');
+        else rect(px - 1, py - 1, 2, 2, '#9ab');
       }
-      const rad = (angle * Math.PI) / 180;
-      line(x, y, x + Math.cos(rad) * (r - 5), y - Math.sin(rad) * (r - 5), 2, '#fff');
+      line(x, y, ...at(angle, r - 4), 6, '#10101c');
+      line(x, y, ...at(angle, r - 5), 3, inside ? '#5be37d' : '#fff');
+      disc(x, y, 5, '#f4f4f4');
     }
 
     function javelin(m, look) {
@@ -753,8 +766,8 @@
         shade(stage().w / 2 - str.length * 2 - 5, y - 4, str.length * 4 + 10, 13);
         text(str, stage().w / 2, y, left < 4 ? '#ff8890' : '#fff', 1, 'center');
       }
-      if (s.phase === 'angle') banner(say('TAP IN THE GREEN!', 'SPACE IN THE GREEN!'), '#f9d56e');
-      else if (s.s > spec.LINE - spec.ARM_ZONE) banner(say('TAP: THROW ANGLE', 'SPACE: THROW ANGLE'), '#f9d56e');
+      if (s.phase === 'angle') sign(say('TAP IN THE GREEN!', 'SPACE IN THE GREEN!'), '#f9d56e', portrait ? 1 : 2);
+      else if (!s.done && s.s > spec.LINE - spec.ARM_ZONE) sign(say('SWIPE DOWN: AIM!', 'SPACE: AIM!'), '#f9d56e');
     }
 
     function crossbar(x, y, knocked) {
@@ -763,51 +776,86 @@
       else rect(x - 14, y - 2, 28, 3, '#f9d56e');
     }
 
+    // High jump, always seen from behind. A clean jump passes with daylight over a bar
+    // that stays on its pegs; a touch (or running into it) sends it tumbling.
     function highJump(m, look) {
       const s = m.state, spec = m.spec, { w, portrait } = stage();
+      const air = s.phase === 'air', crash = s.phase === 'crash';
+      const flight = air ? clamp(s.time / 1.5, 0, 1.15) : 0;
+      // The camera climbs with the jumper and stays up to watch the landing.
       behind();
-      const flight = s.phase === 'air' ? clamp(s.time / 1.5, 0, 1.15) : 0;
+      space.camera.h += 0.7 * Math.sin((Math.PI / 2) * clamp(flight * 2));
+      space.backdrop();
       const bar = spec.JUMP_AT + 0.6 - s.s;
       strip(-12, 12, '#cf5a3c', -4, bar + 0.4);
       for (let d = Math.ceil((s.s - 4) / 3) * 3; d < spec.JUMP_AT; d += 3) across(d - s.s, '#d97a60', 12, 0.1);
       across(spec.JUMP_AT - spec.JUMP_ZONE - s.s, '#f9d56e', 3, 0.2);
       across(spec.JUMP_AT - 0.6 - s.s, '#5be37d', 0.8, 0.3);
-      const mat = () => {
-        const z0 = bar + 0.5, z1 = bar + 4;
-        space.poly([[-3.2, 0.5, z0], [3.2, 0.5, z0], [3.2, 0.5, z1], [-3.2, 0.5, z1]], '#4a7ad8');
-        space.poly([[-3.2, 0, z0], [3.2, 0, z0], [3.2, 0.5, z0], [-3.2, 0.5, z0]], '#2b52a8');
+      const MAT = 0.5;
+      space.poly([[-3.2, MAT, bar + 0.5], [3.2, MAT, bar + 0.5], [3.2, MAT, bar + 4], [-3.2, MAT, bar + 4]], '#4a7ad8');
+      space.poly([[-3.2, 0, bar + 0.5], [3.2, 0, bar + 0.5], [3.2, MAT, bar + 0.5], [-3.2, MAT, bar + 0.5]], '#2b52a8');
+
+      // Seconds since the bar was knocked off its pegs.
+      const since = !s.down ? 0 : crash ? s.time : air ? Math.max(0, s.time - 0.75) : 0;
+      // One end of the bar: it hops up, then drops onto the mat, bouncing once.
+      const end = (x, late) => {
+        const t = Math.max(0, since - late);
+        let y = s.bar + 1.6 * t - 4.9 * t * t;
+        const floor = MAT + 0.04;
+        if (since > 0 && y < floor) {
+          const after = t - (1.6 + Math.sqrt(1.6 * 1.6 + 19.6 * (s.bar - floor))) / 9.8;
+          y = floor + Math.max(0, 1.2 * after - 4.9 * after * after);
+        }
+        return [x * (1 - 0.06 * Math.min(1, t)), y, bar + Math.min(1, t * 1.4) * (late ? 1.5 : 0.9)];
+      };
+      const one = end(-2.2, 0), two = end(2.2, 0.12);
+      const between = (k, up = 0) => [lerp(one[0], two[0], k), lerp(one[1], two[1], k) + up, lerp(one[2], two[2], k)];
+      const theBar = () => {
+        space.poly([between(0, -0.025), between(1, -0.025), between(1, 0.105), between(0, 0.105)], '#14101c');
+        for (let i = 0; i < 10; i++) {
+          space.poly([between(i / 10), between((i + 1) / 10), between((i + 1) / 10, 0.08), between(i / 10, 0.08)], i % 2 ? '#fff' : '#d9283c');
+        }
       };
       const uprights = () => {
-        const down = s.judged && s.down;
-        const fall = down ? clamp((flight - 0.5) * 2.5) * (s.bar - 0.55) : 0;
-        for (const x of [-2.2, 2.2]) {
+        for (const x of [-2.27, 2.27]) {
           space.poly([[x - 0.07, 0, bar], [x + 0.07, 0, bar], [x + 0.07, 2.55, bar], [x - 0.07, 2.55, bar]], '#e8e8f0');
         }
-        for (let i = 0; i < 10; i++) {
-          const x = -2.2 + i * 0.44, y = s.bar - fall - (down ? fall * 0.06 * i : 0);
-          space.poly([[x, y, bar], [x + 0.44, y, bar], [x + 0.44, y + 0.08, bar], [x, y + 0.08, bar]], i % 2 ? '#fff' : '#d9283c');
-        }
       };
-      mat();
-      if (s.phase === 'air') {
+
+      let z = 0, jumper;
+      if (air) {
         // Up over the bar and down onto the mat, turning the back to it.
-        const z = flight < 0.5 ? flight * 2 * bar : bar + (flight - 0.5) * 3;
-        // A clean jump goes visibly over the bar; a touch carries the body into it.
-        const peak = s.jump.peak < s.bar + spec.TOUCH ? Math.min(s.jump.peak, s.bar) : Math.max(s.jump.peak + 0.2, s.bar + 0.3);
-        const middle = flight < 0.5 ? lerp(0.9, peak, Math.sin(Math.PI * flight))
-          : Math.max(0.8, lerp(0.9, peak, Math.sin(Math.PI * Math.min(1, flight))));
-        const jumper = () => stand(look, kinds.flop(clamp(flight * 2), Math.min(1, flight * 2) * 1.5), 0, z, middle - 0.9, false);
-        if (z > bar) { jumper(); uprights(); } else { uprights(); jumper(); }
+        z = flight < 0.5 ? flight * 2 * bar : bar + (flight - 0.5) * 3;
+        const foul = s.jump.peak < s.bar + spec.TOUCH;
+        const top = foul ? Math.min(s.jump.peak, s.bar) - 0.02 : Math.max(s.jump.peak - s.bar, 0.1) + s.bar + 0.42;
+        const middle = lerp(flight < 0.5 ? 0.9 : MAT + 0.35, top, Math.sin(Math.PI * Math.min(1, flight)) ** 0.5);
+        jumper = () => stand(look, kinds.flop(clamp(flight * 2), Math.min(1, flight * 2) * 1.5), 0, z, middle - 0.9, false);
+      } else if (crash) { // stumbles into it and stops
+        const lean = Math.sin(Math.PI * clamp(s.time * 1.6));
+        z = lean * 0.12;
+        jumper = () => stand(look, { ...kinds.run(0.5, 0), roll: lean * 0.35 }, 0, z);
       } else {
-        uprights();
-        stand(look, s.speed < 0.4 ? kinds.run(0, 0) : kinds.run(s.cycle), 0, 0);
+        jumper = () => stand(look, s.speed < 0.4 ? kinds.run(0, 0) : kinds.run(s.cycle), 0, 0);
+      }
+      uprights();
+      // Whatever is farther goes first.
+      if (z > (one[2] + two[2]) / 2) { jumper(); theBar(); } else { theBar(); jumper(); }
+
+      if (since > 0 && since < 0.35) { // the knock
+        const p = space.project(0, s.bar, bar);
+        if (p) {
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2, r = 14 + since * 70;
+            line(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, p.x + Math.cos(a) * (r + 7), p.y + Math.sin(a) * (r + 7), 2, '#f9d56e');
+          }
+        }
       }
       text(`BAR ${s.bar.toFixed(2)}`, w / 2, stage().hud + (portrait ? 14 : -16), '#f9d56e', 2, 'center');
       if (s.phase === 'angle') {
         angleDial(s.angle, spec.BEST_JUMP, 90, true);
-        banner(say('TAP IN THE GREEN!', 'SPACE IN THE GREEN!'), '#f9d56e');
-      } else if (s.phase === 'run' && s.s > spec.JUMP_AT - spec.JUMP_ZONE) {
-        banner(say('SWIPE UP AT THE GREEN', 'SPACE AT THE GREEN'), '#f9d56e');
+        sign(say('TAP IN THE GREEN!', 'SPACE IN THE GREEN!'), '#f9d56e', portrait ? 1 : 2);
+      } else if (s.phase === 'run' && !s.done && s.s > spec.JUMP_AT - spec.JUMP_ZONE) {
+        sign(say('SWIPE UP AT THE GREEN', 'SPACE AT THE GREEN'), '#f9d56e', portrait ? 1 : 2);
       }
     }
 
@@ -990,49 +1038,146 @@
 
     // ---------- Balance, aim and duels ----------
 
+    // The beach evening behind: sky, sun, clouds, an island and two slower swells.
+    function surfSky(s, sea) {
+      const { w, h, portrait } = stage();
+      const line0 = Math.round(sea - (portrait ? 62 : 46)); // the horizon of the sea
+      const sky = ['#3d3a7c', '#64498f', '#9a5590', '#d46a78', '#f08c5a', '#f8b45a', '#fbd57a'];
+      sky.forEach((color, i) => {
+        const from = Math.floor((line0 * i) / sky.length), to = Math.floor((line0 * (i + 1)) / sky.length);
+        rect(0, from, w, to - from + 1, color);
+        if (i) for (let x = (i % 2) * 3; x < w; x += 6) rect(x, from - 2, 3, 2, color); // dithered edge
+      });
+      const sun = { x: w * 0.76, y: line0 - (portrait ? 20 : 14), r: portrait ? 17 : 13 };
+      disc(sun.x, sun.y, sun.r + 3, '#fbc86a');
+      disc(sun.x, sun.y, sun.r, '#fff0b8');
+      for (let i = 1; i < 4; i++) rect(sun.x - sun.r - 3, sun.y + i * (sun.r / 3.4), sun.r * 2 + 6, i * 0.8, '#fbd57a');
+      for (let i = 0; i < 4; i++) { // clouds
+        const x = wrap(i * 83 + 30 - s.x * 0.5, w + 70) - 50, y = line0 * (0.35 + (i % 3) * 0.17);
+        rect(x + 6, y - 3, 22 + (i % 2) * 10, 3, '#ffc9a0');
+        rect(x, y, 40 + (i % 2) * 14, 4, '#e8909c');
+        rect(x + 10, y + 4, 24, 2, '#a85c8e');
+      }
+      rect(0, line0, w, h - line0, '#2c5a9c');
+      const isle = wrap(40 - s.x * 0.9, w + 160) - 80;
+      poly([[isle - 34, line0], [isle - 14, line0 - 10], [isle + 8, line0 - 13], [isle + 36, line0]], '#4a2f62');
+      line(isle + 2, line0 - 12, isle + 6, line0 - 26, 2, '#33204a');
+      for (const [dx, dy] of [[-9, 2], [-6, -4], [3, -6], [10, -2], [9, 4]]) line(isle + 6, line0 - 26, isle + 6 + dx, line0 - 26 + dy, 2, '#33204a');
+      for (let i = 0; i < 34; i++) { // the sun on the water
+        const y = line0 + 2 + (i % 17) * 2.4, wide = 3 + wrap(i * 7, 9);
+        const x = sun.x + Math.sin(i * 5 + s.time * 2.4) * (4 + (i % 17) * 1.5) - wide / 2;
+        rect(x, y, wide, 1, i % 3 ? '#f8b45a' : '#fff0b8');
+      }
+      [[0.3, 30, 7, portrait ? 34 : 24, '#2f74b0', '#8cc8e0'], [0.55, 21, 9, portrait ? 17 : 12, '#2488bc', '#a8dce8']]
+        .forEach(([speed, long, tall, above, color, foam]) => {
+          const top = [];
+          for (let x = 0; x <= w + 4; x += 4) {
+            const t = (x + s.x * 11 * speed) / long;
+            top.push([x, sea - above + Math.sin(t) * tall + Math.sin(t * 2.3) * tall * 0.4]);
+          }
+          poly([[0, h], ...top, [w + 4, h]], color);
+          for (const [x, y] of top) if (Math.sin((x + s.x * 11 * speed) / long) < -0.55) rect(x, y, 4, 2, foam);
+        });
+    }
+
+    // The wave the board rides: bands of ever deeper water, light shining through the
+    // high parts, foam sliding down the faces and the tall crests breaking.
+    function surfWave(s, spec, sx, sy, ppm, left) {
+      const { w, h } = stage();
+      const world = (x) => s.x + (x - left) / ppm;
+      const surface = [];
+      for (let x = -4; x <= w + 4; x += 3) surface.push([x, sy(spec.water(s.crests, world(x)).y)]);
+      const body = (down, color) => poly([[-4, h], ...surface.map(([x, y]) => [x, y + down + Math.sin(world(x) * 0.7 + down) * down * 0.12]), [w + 4, h]], color);
+      body(0, '#35d0c8');
+      body(5, '#1aa8c0');
+      body(15, '#1182b4');
+      body(32, '#0c619c');
+      body(58, '#09457c');
+      body(96, '#072e5a');
+      const near = s.crests.filter((c) => { const x = sx(c.x); return x > -90 && x < w + 90; });
+      for (const c of near) { // the thin water of a tall crest lets the light through
+        if (!c.size) continue;
+        ctx.globalAlpha = 0.35;
+        const glow = [];
+        for (let m = -7; m <= 3; m += 0.5) glow.push([sx(c.x + m), sy(spec.water(s.crests, c.x + m).y) + 3]);
+        poly([...glow, [sx(c.x), sy(c.h) + 34]], '#8cf8d8');
+        ctx.globalAlpha = 1;
+      }
+      // Streaks of foam running along the faces.
+      for (let n = Math.floor(world(-10) / 1.7); n * 1.7 < world(w + 10); n++) {
+        const x = n * 1.7, deep = 8 + wrap(n * 13, 44);
+        const a = spec.water(s.crests, x), b = spec.water(s.crests, x + 0.9);
+        rect(sx(x), sy(a.y) + deep, 3, 1, '#7fdcea');
+        line(sx(x), sy(a.y) + deep, sx(x + 0.9), sy(b.y) + deep, 1, deep < 22 ? '#8ce4ec' : '#3f9cc8');
+      }
+      for (const [x, y] of surface) {
+        rect(x, y - 1, 3, 2, '#eafcff');
+        if (wrap(Math.floor(world(x) * 2.3), 4) === 0) rect(x, y + 2, 3, 2, '#bdf2f4');
+      }
+    }
+
+    // Over each tall crest: the lip thrown forward, falling water and the white water.
+    function surfBreakers(s, spec, sx, sy, ppm) {
+      const { w } = stage();
+      const waterAt = (x) => spec.water(s.crests, x).y;
+      for (const c of s.crests) {
+        const x = sx(c.x), y = sy(c.h);
+        if (!c.size || x < -70 || x > w + 90) continue;
+        const k = (ppm / 11) * (1.35 + (c.h - 4.4) * 0.15), beat = Math.sin(s.time * 7 + c.x) * 1.5;
+        const at = ([dx, dy]) => [x + dx * k, y + dy * k];
+        // White water pouring down the face under the lip.
+        for (let i = 0; i < 46; i++) {
+          const t = wrap(s.time * 0.9 + i * 0.618, 1);
+          const wx = c.x - t * 6.5, wy = waterAt(wx) - (i % 5) * 0.16;
+          const px = sx(wx), py = sy(wy) + (i % 4) * 2;
+          disc(px, py, Math.max(1, Math.round((1 - t) * (3 + (i % 3)) * k * 0.7)), i % 3 ? '#ffffff' : '#cdeff8');
+        }
+        // The curl: thrown from the back of the crest over the face the rider climbs,
+        // hollow underneath.
+        poly([[-3, 1], [-12, -1], [-22, 3], [-29, 12], [-27, 21], [-15, 17], [-4, 9]].map(at), '#0a4f86');
+        poly([[20, 12], [9, -5], [-5, -14], [-20, -14], [-31, -6 + beat], [-35, 6 + beat], [-31, 20 + beat],
+          [-27, 8], [-21, 0], [-12, -3], [-4, 0], [2, 8]].map(at), '#eafcff');
+        poly([[17, 11], [7, -3], [-5, -10], [-18, -10], [-27, -3 + beat], [-31, 7 + beat], [-26, 2], [-14, -5], [-4, -3], [5, 6]].map(at), '#35d0c8');
+        poly([[12, 8], [4, -1], [-6, -6], [-17, -7], [-8, -4], [1, 2], [7, 9]].map(at), '#8cf0dc');
+        for (let i = 0; i < 22; i++) { // water falling from the lip
+          const t = wrap(s.time * 1.8 + i / 22 + c.x, 1);
+          const [px, py] = at([-25 - Math.sin(i * 2.7) * 6 - t * 6, 6 + t * t * 34]);
+          rect(px, py, i % 4 ? 2 : 3, 2 + (i % 3), i % 3 ? '#ffffff' : '#bdf2f4');
+        }
+        for (let i = 0; i < 18; i++) { // spray blown off the top
+          const t = wrap(s.time * 1.3 + i / 18, 1);
+          const [px, py] = at([-6 + t * 34 + (i % 3) * 4, -10 - Math.sin(t * Math.PI) * (7 + (i % 4) * 3)]);
+          disc(px, py, t > 0.65 ? 1 : 1 + (i % 3 === 0 ? 1 : 0), '#ffffff');
+        }
+        for (let i = 0; i < 26; i++) { // where it lands
+          const t = wrap(s.time * 2.2 + i * 0.618, 1);
+          const [px, py] = at([-30 + Math.sin(i * 2.4) * 12 - t * 8, 20 - Math.sin(t * Math.PI) * (5 + (i % 4) * 2)]);
+          disc(px, py, t > 0.6 ? 1 : 2, i % 3 ? '#ffffff' : '#cdeff8');
+        }
+      }
+    }
+
+    function surfboard(size) {
+      const shape = (grow) => [[-27 - grow, -1], [-21, -4 - grow], [6, -5 - grow], [20, -4 - grow], [31 + grow, -7 - grow],
+        [24, 1 + grow], [6, 3 + grow], [-20, 3 + grow]].map(([x, y]) => [x * size, y * size]);
+      poly(shape(1.5), '#14101c');
+      poly(shape(0), '#f9d56e');
+      rect(-20 * size, -1.5 * size, 40 * size, 2 * size, '#e8505b');
+      rect(-20 * size, -4 * size, 34 * size, 1, '#fff6d0');
+      poly([[-21 * size, 3 * size], [-14 * size, 3 * size], [-23 * size, 10 * size]], '#14101c'); // the fin
+    }
+
     function surfing(m, look) {
-      const s = m.state, spec = m.spec, { w, h, portrait, horizon } = stage();
-      const ppm = portrait ? 11 : 12, size = portrait ? 0.85 : 0.7;
-      const left = w * 0.24, sea = portrait ? h * 0.66 : 134;
-      const lift = Math.max(0, s.y - (portrait ? 9 : 5)); // the camera follows a big air up
+      const s = m.state, spec = m.spec, { w, h, portrait } = stage();
+      const ppm = portrait ? 11 : 10.5, size = portrait ? 0.85 : 0.7;
+      const left = w * 0.3, sea = portrait ? h * 0.68 : 142;
+      const lift = Math.max(0, s.y - (portrait ? 11 : 7)); // the camera follows a big air up
       const sx = (x) => left + (x - s.x) * ppm;
       const sy = (y) => sea - (y - lift) * ppm;
       const at = (x) => spec.water(s.crests, x);
-      rect(0, 0, w, h, '#f6b26b');
-      rect(0, horizon - 40, w, 46, '#f9d59e');
-      disc(w * 0.78, horizon - 52, portrait ? 18 : 13, '#fff2c0');
-      rect(0, horizon + 6, w, h, '#e89a62');
-      // A swell far behind, slower.
-      const far = [[0, h]];
-      for (let x = 0; x <= w + 6; x += 6) {
-        const t = (x + s.x * ppm * 0.35) / 34;
-        far.push([x, sea - 18 + Math.sin(t) * 9 + Math.sin(t * 2.3) * 4]);
-      }
-      far.push([w, h]);
-      poly(far, '#5aa6d6');
-      const points = [[0, h]];
-      for (let x = -4; x <= w + 4; x += 4) points.push([x, sy(at(s.x + (x - left) / ppm).y)]);
-      points.push([w, h]);
-      poly(points, '#1f7fc4');
-      for (let x = 0; x <= w; x += 4) {
-        const y = sy(at(s.x + (x - left) / ppm).y);
-        rect(x, y, 4, 3, '#e8f8ff');
-        rect(x, y + 14 + wrap(x * 7 + Math.floor(s.x * ppm) * 3, 40), 3, 1, '#6fc0ee');
-      }
-      // Spray off the lips of the big waves.
-      for (const c of s.crests) {
-        const cx = sx(c.x);
-        if (c.size < 2 || cx < -30 || cx > w + 30) continue;
-        for (let i = 0; i < 16; i++) {
-          const t = wrap(s.time * 1.7 + i / 16, 1);
-          disc(cx + 4 + t * 26 + (i % 3) * 3, sy(c.h) - Math.sin(t * Math.PI) * (10 + (i % 4) * 4), 1 + (i % 3 === 0 ? 2 : 1), '#fff');
-        }
-      }
-      // The foam that chases.
-      for (let i = 0; i < 34; i++) {
-        const x = wrap(i * 13, 34) - 8 + Math.sin(s.time * 5 + i) * 3;
-        disc(x, sy(at(s.x + (x - left) / ppm).y) - (i % 5) * 6 + 4, 3 + (i % 3), i % 4 ? '#fff' : '#cfeaff');
-      }
+      surfSky(s, sea + Math.min(40, lift * ppm * 0.4));
+      surfWave(s, spec, sx, sy, ppm, left);
+      surfBreakers(s, spec, sx, sy, ppm);
       // Where it will come down, and whether the board matches it.
       if (s.air && m.level.name !== 'hard') {
         let x = s.x, y = s.y, vy = s.vy;
@@ -1045,23 +1190,41 @@
         const slope = at(x).slope;
         const off = Math.abs(Math.atan2(Math.sin(s.angle - slope), Math.cos(s.angle - slope)));
         const dx = Math.cos(slope) * 22, dy = Math.sin(slope) * 22, py = sy(at(x).y) - 3;
-        line(sx(x) - dx, py + dy, sx(x) + dx, py - dy, 3, off < 0.55 * s.ease ? '#3fff7f' : '#d9283c');
+        line(sx(x) - dx, py + dy, sx(x) + dx, py - dy, 5, '#14101c');
+        line(sx(x) - dx, py + dy, sx(x) + dx, py - dy, 3, off < 0.55 * s.ease ? '#3fff7f' : '#ff3a4a');
       }
       const x = sx(s.x), y = sy(s.y);
       if (s.down > 0) {
-        for (let i = 0; i < 26; i++) disc(x + Math.cos(i * 2.4) * (i % 7) * 4, y - 6 + Math.sin(i * 1.7) * 14, 3, '#fff');
+        for (let i = 0; i < 34; i++) disc(x + Math.cos(i * 2.4) * (i % 7) * 4.5, y - 6 + Math.sin(i * 1.7) * 15, 2 + (i % 3), i % 3 ? '#fff' : '#bdf2f4');
+        ctx.save(); // the board, thrown clear
+        ctx.translate(Math.round(x + 18), Math.round(y - Math.abs(Math.sin(s.down * 2.2)) * 30));
+        ctx.rotate(s.down * 7);
+        surfboard(size);
+        ctx.restore();
       } else {
+        if (!s.air) { // the wake, back along the water, and the spray off the tail
+          for (let i = 1; i < 22; i++) {
+            const wx = s.x - 2.2 - i * 0.28;
+            ctx.globalAlpha = 1 - i / 23;
+            disc(sx(wx), sy(at(wx).y) - 1 + Math.sin(s.time * 11 + i) * 1.5, Math.max(1, 4 - Math.floor(i / 6)), '#fff');
+          }
+          ctx.globalAlpha = 1;
+          for (let i = 0; i < 14; i++) {
+            const t = wrap(s.time * 2.6 + i / 14, 1);
+            rect(x - 22 * size - t * 26, y - Math.sin(t * Math.PI) * (6 + (i % 5) * 3), 2, 2, '#fff');
+          }
+        }
         ctx.save();
         ctx.translate(Math.round(x), Math.round(y));
         ctx.rotate(-s.angle);
-        rect(-24 * size, -3, 48 * size, 6, '#14101c');
-        rect(-22 * size, -2, 44 * size, 4, '#f9d56e');
-        person(look, kinds.surf(s.air ? 0.8 : 0.4), 0, -2, size, FRONT);
+        surfboard(size);
+        person(look, kinds.surf(s.air ? 0.85 : 0.4, s.air ? 0 : Math.sin(s.time * 3) * 1.5), 0, -3 * size, size, FRONT);
         ctx.restore();
       }
       const yy = stage().hud, cx = portrait ? w / 2 : w * 0.34; // clear of the instructions
-      text(`${Math.round(s.points)} PTS`, cx, yy, '#10101c', 2, 'center');
-      text(`DIST ${Math.round(s.x)}M - ${Math.max(0, Math.ceil(spec.WAVE - s.time))}S`, cx, yy + 14, '#10101c', 1, 'center');
+      shade(cx - 52, yy - 4, 104, 26, 0.55);
+      text(`${Math.round(s.points)} PTS`, cx, yy, '#f9d56e', 2, 'center');
+      text(`DIST ${Math.round(s.x)}M - ${Math.max(0, Math.ceil(spec.WAVE - s.time))}S`, cx, yy + 14, '#fff', 1, 'center');
       if (s.air && s.time > 4) banner('MATCH THE SLOPE!', '#fff', 1, portrait ? -40 : 14);
     }
 
@@ -1337,27 +1500,169 @@
         text(str, x, y, '#f9d56e', 1, 'center');
       }
     }
-    // Seen through your own eyes, like the boxing.
-    // A sword from its grip to its tip, with the cross guard.
+    // ---------- Fencing ----------
+
+    // A filled shape with a dark edge, in screen points.
+    function plate(points, color, edge = 2) {
+      ctx.beginPath();
+      points.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y));
+      ctx.closePath();
+      if (edge) {
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = edge * 2;
+        ctx.strokeStyle = '#10101c';
+        ctx.stroke();
+      }
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+    function oval(x, y, rx, ry, color, edge = 0) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
+      if (edge) {
+        ctx.lineWidth = edge * 2;
+        ctx.strokeStyle = '#10101c';
+        ctx.stroke();
+      }
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+    // A limb through some points: [from, to, width, color] pieces, edged as one.
+    function limbs(points, widths, color) {
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const [extra, ink] of [[3, '#10101c'], [0, color]]) {
+        for (let i = 1; i < points.length; i++) {
+          ctx.beginPath();
+          ctx.moveTo(...points[i - 1]);
+          ctx.lineTo(...points[i]);
+          ctx.lineWidth = widths[i - 1] + extra;
+          ctx.strokeStyle = ink;
+          ctx.stroke();
+        }
+      }
+      ctx.lineCap = 'butt';
+    }
+
+    // The weapon: grip, bell guard and a blade that thins towards its button.
     function sword(hilt, tip, wide, color) {
       const dx = tip[0] - hilt[0], dy = tip[1] - hilt[1], long = Math.hypot(dx, dy) || 1;
-      const ux = dx / long, uy = dy / long, guard = wide * 1.8;
-      line(hilt[0] - ux * wide * 2, hilt[1] - uy * wide * 2, hilt[0], hilt[1], wide, '#6b3e1d');
-      line(hilt[0], hilt[1], tip[0], tip[1], wide + 3, '#10101c');
-      line(hilt[0], hilt[1], tip[0], tip[1], wide, color);
-      line(hilt[0], hilt[1], tip[0] - ux * 3, tip[1] - uy * 3, Math.max(1, wide / 3), '#ffffff');
-      line(hilt[0] + uy * guard, hilt[1] - ux * guard, hilt[0] - uy * guard, hilt[1] + ux * guard, wide * 0.8 + 2, '#10101c');
-      line(hilt[0] + uy * guard, hilt[1] - ux * guard, hilt[0] - uy * guard, hilt[1] + ux * guard, wide * 0.8, '#f2c14e');
+      const ux = dx / long, uy = dy / long;
+      const at = (along, across) => [hilt[0] + ux * along - uy * across, hilt[1] + uy * along + ux * across];
+      limbs([at(-wide * 2.4, 0), at(0, 0)], [wide * 0.8], '#3a3f52');
+      plate([at(0, wide * 0.62), at(long, wide * 0.2), at(long + 2, 0), at(long, -wide * 0.2), at(0, -wide * 0.62)], color, 1.5);
+      plate([at(2, wide * 0.1), at(long - 3, 0.2), at(2, -wide * 0.32)], '#ffffff', 0);
+      disc(...at(long, 0), Math.max(2, Math.round(wide * 0.35)), '#f2c14e');
+      // The bell: a dish seen at a slant, across the blade.
+      ctx.save();
+      ctx.translate(...at(1, 0));
+      ctx.rotate(Math.atan2(uy, ux));
+      oval(0, 0, wide * 0.75, wide * 1.55, '#8c95ab', 1.5);
+      oval(wide * 0.18, 0, wide * 0.5, wide * 1.15, '#cdd5e6');
+      oval(wide * 0.3, -wide * 0.4, wide * 0.18, wide * 0.42, '#ffffff');
+      ctx.restore();
     }
-    // The sword arm, from the shoulder to the hand, with the elbow hanging.
-    function swordArm(who, shoulder, hand, wide) {
-      const elbow = [(shoulder[0] + hand[0]) / 2, (shoulder[1] + hand[1]) / 2 + wide * 1.6];
-      for (const [a, c, color, size] of [[shoulder, elbow, who.kit.shirt, wide * 1.2], [elbow, hand, who.skin, wide]]) {
-        line(...a, ...c, size + 3, '#10101c');
-        line(...a, ...c, size, color);
+
+    // The sword arm, from the shoulder to the gloved hand, with the elbow hanging.
+    function swordArm(shoulder, hand, size) {
+      const elbow = [(shoulder[0] + hand[0]) / 2, (shoulder[1] + hand[1]) / 2 + size * 1.5];
+      limbs([shoulder, elbow, hand], [size * 1.35, size], '#e8edf7');
+      const cuff = [lerp(elbow[0], hand[0], 0.68), lerp(elbow[1], hand[1], 0.68)];
+      limbs([cuff, hand], [size * 1.2], '#8c95ab');
+      oval(hand[0], hand[1], size * 0.8, size * 0.8, '#b9c1d4', 1.5);
+    }
+
+    // The rival, facing you in white with the mask on. (x, y) between his feet, `u`
+    // pixels per unit, lunge 0..1. Returns where his sword arm starts.
+    function rivalFencer(who, x, y, u, lunge) {
+      const P = (px, py) => [x + px * u, y - py * u];
+      const sink = lunge * 5;
+      const at = (px, py) => P(px, py - sink);
+      limbs([at(5, 31), P(17 + lunge * 3, 19), P(18 + lunge * 5, 3)], [7 * u, 5 * u], '#c3cce0'); // back leg
+      limbs([P(18 + lunge * 5, 3), P(23 + lunge * 5, 2)], [4.5 * u], '#2b3148');
+      limbs([at(-10, 49), P(15, 53 - sink), P(23, 62 - sink), P(20, 69 - sink)], [6 * u, 4.5 * u, 3 * u].map((v) => v), '#c3cce0');
+      limbs([at(-4, 31), P(-14 - lunge * 5, 18 - lunge * 2), P(-12 - lunge * 7, 2)], [8 * u, 6 * u], '#eef2fb'); // front leg
+      limbs([P(-12 - lunge * 7, 2), P(-14 - lunge * 7, -1)], [6.5 * u], '#3a415c');
+      limbs([P(-13.2 - lunge * 6, 11), P(-12 - lunge * 7, 3)], [5 * u], '#dfe5f2'); // sock
+      plate([at(-9, 33), at(9, 33), at(8, 25), at(1, 27), at(-8, 25)], '#d7deee', 1.5);
+      plate([at(-13, 52), at(-6, 55), at(6, 55), at(13, 51), at(10, 40), at(8, 31), at(-8, 31), at(-10, 41)], '#eef2fb');
+      plate([at(2, 54), at(13, 51), at(10, 40), at(8, 31), at(2, 31)], '#c3cce0', 0); // the side in shadow
+      plate([at(-12, 51), at(-8, 53), at(8, 33), at(4, 32)], who.kit.shirt, 0); // sash of the country
+      limbs([at(-1.5, 52), at(-1.5, 33)], [0.5 * u], '#aab4cc');
+      const [fx, fy] = at(1, 46);
+      Countries.drawFlag(ctx, who.country, Math.round(fx), Math.round(fy), Math.max(8, Math.round(7 * u)), Math.max(5, Math.round(4.7 * u)));
+      // Mask: a white shell around a dark mesh, and the bib under it.
+      const [mx, my] = at(-1, 63);
+      plate([at(-8, 59), at(6, 59), at(4, 52), at(-1, 49), at(-6, 52)], '#d7deee', 1.5);
+      oval(mx, my, 8.6 * u, 10 * u, '#eef2fb', 1.5);
+      oval(mx - 0.6 * u, my + 0.6 * u, 6.6 * u, 8.2 * u, '#1b2030');
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(mx - 0.6 * u, my + 0.6 * u, 6.6 * u, 8.2 * u, 0, 0, TAU);
+      ctx.clip();
+      for (let k = -8; k <= 8; k += 2.2) {
+        rect(mx + k * u, my - 10 * u, 1, 20 * u, '#4a5372');
+        rect(mx - 9 * u, my + k * u, 18 * u, 1, '#4a5372');
       }
-      disc(hand[0], hand[1], Math.round(wide * 0.8), who.skin);
+      oval(mx - 3.4 * u, my - 3 * u, 1.4 * u, 3.6 * u, 'rgba(190,210,255,0.45)');
+      ctx.restore();
+      plate([at(-3.5, 73.4), at(1.5, 73.4), at(2.5, 70), at(-4.5, 70)], who.kit.shirt, 0);
+      return at(-11, 49);
     }
+
+    // You, from behind: shoulders, back and the back of the mask.
+    function ownFencer(who, x, y, u) {
+      const P = (px, py) => [x + px * u, y - py * u];
+      plate([P(-22, -8), P(-19, 22), P(-12, 31), P(-5, 34), P(7, 34), P(15, 30), P(19, 20), P(17, -8)], '#eef2fb');
+      plate([P(-22, -8), P(-19, 22), P(-12, 31), P(-9, 24), P(-13, -8)], '#c3cce0', 0);
+      plate([P(-9, 29), P(10, 29), P(9, 8), P(-8, 8)], '#d7deee', 0);
+      plate([P(-9, 29), P(10, 29), P(10, 25), P(-9, 25)], who.kit.shirt, 0);
+      if (who.name) text(who.name.slice(0, 8), x + 0.5 * u, y - 22 * u, '#14142a', 1, 'center');
+      Countries.drawFlag(ctx, who.country, Math.round(x - 4 * u), Math.round(y - 17 * u), Math.round(10 * u), Math.round(6.6 * u));
+      const [mx, my] = P(1, 45);
+      limbs([P(1, 36), P(1, 33)], [9 * u], '#c3cce0');
+      oval(mx, my, 10 * u, 11 * u, '#2a3146', 1.5);
+      oval(mx + u, my - u, 8 * u, 9 * u, '#3b4460');
+      limbs([P(1, 55), P(1, 37)], [3.4 * u], '#eef2fb'); // the strap
+      limbs([P(-8.5, 44), P(10.5, 44)], [2.6 * u], who.kit.shirt);
+    }
+
+    // The hall: stands, lights, the boards and the piste running away from you.
+    function fencingHall(s, base) {
+      const { w, h } = stage();
+      ['#0e0b1e', '#151030', '#1d1640', '#261c50'].forEach((color, i) => rect(0, (base * i) / 4, w, base / 4 + 1, color));
+      for (let row = 0; row < 7; row++) { // the crowd
+        const y = base - 62 + row * 7;
+        rect(0, y + 4, w, 4, '#221a45');
+        for (let i = 0; i < w / 7 + 1; i++) {
+          const n = i * 13 + row * 29;
+          const x = i * 7 + (row % 2) * 3 + wrap(n, 3) - 2;
+          const jump = s.move === 'scored' || s.move === 'struck' ? Math.abs(Math.sin(s.t * 9 + n)) * 2 : 0;
+          rect(x, y - jump, 4, 4, ['#6a5a94', '#4f4478', '#8a6a8c', '#5a6a9c'][wrap(n, 4)]);
+          rect(x + 1, y - 2 - jump, 2, 2, '#a88a86');
+          if (wrap(n * 7 + Math.floor(s.time * 6), 211) === 0) disc(x + 2, y, 2, '#ffffff'); // a camera
+        }
+      }
+      for (const side of [0.18, 0.82]) { // spotlights
+        ctx.globalAlpha = 0.08;
+        plate([[w * side - 5, 0], [w * side + 5, 0], [w * 0.5 + (side - 0.5) * w * 0.2 + 34, base + 24], [w * 0.5 + (side - 0.5) * w * 0.2 - 34, base + 24]], '#cfe0ff', 0);
+        ctx.globalAlpha = 1;
+        oval(w * side, 2, 7, 4, '#fff6d0');
+      }
+      rect(0, base - 13, w, 13, '#10101c');
+      rect(0, base - 12, w, 10, '#2b3f8c');
+      for (let x = 6; x < w; x += 78) text('FINGER PODIUM', x + 30, base - 10, '#f9d56e', 1, 'center');
+      rect(0, base, w, h - base, '#2a2038');
+      for (let y = base + 6; y < h; y += 7 + (y - base) * 0.12) rect(0, y, w, 1, '#342848');
+      const far = 30, near = w * 0.82, mid = w / 2;
+      plate([[mid - far, base + 2], [mid + far, base + 2], [mid + near, h], [mid - near, h]], '#8e97ad');
+      plate([[mid - far * 0.6, base + 2], [mid + far * 0.6, base + 2], [mid + near * 0.66, h], [mid - near * 0.66, h]], '#a9b2c8', 0);
+      for (const k of [0.07, 0.2, 0.46, 0.86]) { // its lines, closer together far away
+        const y = lerp(base + 2, h, k), half = lerp(far, near, k);
+        rect(mid - half, y, half * 2, 1 + k * 2, k === 0.2 ? '#f4f4f4' : '#6a738c');
+      }
+    }
+
     function spark([x, y], k) {
       for (let i = 0; i < 9; i++) {
         const a = i * 0.7 + 0.3, from = 4 + k * 26, to = from + 14 * (1 - k) + (i % 3) * 4;
@@ -1367,98 +1672,87 @@
     }
 
     const swing = []; // where the tip of your sword has just been
+    // The rival's sword as last drawn, and where it set off from for the next move.
+    let foeSword = null, foeFrom = null, foeClock = 0;
 
     function fencing(m, look, finger) {
-      const s = m.state, spec = m.spec, { w, h, ground, scale, portrait, bottom } = stage();
-      indoors(ground - 20);
-      rect(0, ground - 6, w, h, '#4a3a33');
-      for (const side of [-1, 1]) line(w / 2 + side * 26, ground - 6, w / 2 + side * w * 0.75, h, 3, '#9a9ab0');
+      const s = m.state, spec = m.spec, { w, h, ground, portrait, bottom } = stage();
+      const base = ground - (portrait ? 34 : 24);
+      fencingHall(s, base);
       const f = drawBox(), at = ([x, y]) => [f.x + x * f.size, f.y + y * f.size];
       const mix = (a, c, k) => [lerp(a[0], c[0], k), lerp(a[1], c[1], k)];
-      const coming = s.move === 'attack' ? clamp(s.t / spec.tell(s)) : 0;
 
-      // ---- the rival, who holds his sword and swings it at you
+      // ---- the rival: his sword never rests until it is your turn to stop it
       const foe = lookOf(m.athletes[1], 1);
       const hurt = s.move === 'open' || s.move === 'scored';
-      const lunge = s.move === 'struck' ? 1 : coming * 0.6;
-      const size = scale * (portrait ? 1.9 : 1.45) * (hurt ? 0.94 : 1 + lunge * 0.14);
+      const gone = s.move === 'struck' ? clamp(s.t * 5) : 0;
+      const ready = s.move === 'guard' ? clamp(s.t / s.wait) : 0;
+      const u = portrait ? 2 : 1.45;
+      const lunge = s.move === 'struck' ? gone : s.move === 'attack' ? 0.55 : ready * 0.4;
       const reel = s.move === 'open' ? Math.sin(s.t * 22) * 4 * clamp(1 - s.t) : s.move === 'scored' ? 8 * clamp(s.t * 4) : 0;
-      const fx = w * (portrait ? 0.6 : 0.56) + reel, fy = ground + (hurt ? -6 : lunge * 8) - (portrait ? 12 : 0);
-      const pose = kinds.fence(lunge, 'high');
-      pose.props = [];
-      pose.arms[1].hidden = true;
-      person(foe, pose, fx, fy, size, FRONT);
-      const shoulder = [fx - 11 * size, fy - (45 - 6) * size];
-      const reachOf = size * 17, long = f.size * 0.42;
-      let hand = [shoulder[0] - reachOf * 0.5, shoulder[1] + reachOf * 0.6];
-      let tip = [hand[0] + long * 0.35, hand[1] - long * 0.94];
-      let wide = 4;
-      if (s.move === 'attack' || s.move === 'struck') {
-        // The end of his swing is the shown line: the grip at its nearer end.
-        let [a, c] = [at(s.line.a), at(s.line.b)];
-        if (Math.hypot(c[0] - shoulder[0], c[1] - shoulder[1]) < Math.hypot(a[0] - shoulder[0], a[1] - shoulder[1])) [a, c] = [c, a];
-        const wound = [shoulder[0] - reachOf * 0.7, shoulder[1] - reachOf * 0.5];
-        // Raised behind, opposite to where it will land.
-        const away = [wound[0] - (c[0] - a[0]) * 0.35, wound[1] - Math.abs(c[1] - a[1]) * 0.2 - long * 0.8];
-        if (s.move === 'struck') {
-          const past = clamp(s.t * 5);
-          hand = mix(a, [a[0] + 20, a[1] + 50], past);
-          tip = mix(c, [c[0] + 30, c[1] + 70], past);
-          wide = 9;
-        } else if (coming < 0.35) {
-          const k = coming / 0.35;
-          hand = mix(hand, wound, k);
-          tip = mix(tip, away, k);
-          wide = 4 + k;
-        } else {
-          const k = ((coming - 0.35) / 0.65) ** 1.4;
-          hand = mix(wound, a, k);
-          tip = mix(away, c, k);
-          wide = 5 + k * 5;
+      const bounce = s.move === 'guard' ? Math.sin(s.time * 7) * 2.5 : 0;
+      const fx = w * (portrait ? 0.62 : 0.57) + reel + bounce, fy = ground + (portrait ? 10 : 4) + lunge * 6 - (hurt ? 5 : 0);
+      ctx.globalAlpha = 0.35;
+      oval(fx, fy, 30 * u, 4 * u, '#000');
+      ctx.globalAlpha = 1;
+      const shoulder = rivalFencer(foe, fx, fy, u, hurt ? 0 : lunge);
+      const long = f.size * 0.42;
+      const engarde = [[shoulder[0] - u * 9, shoulder[1] + u * 12], [shoulder[0] - u * 9 + long * 0.35, shoulder[1] + u * 12 - long * 0.94]];
+      // Where a line puts his sword: the grip at the end nearer to his shoulder.
+      const across = (target) => {
+        let [a, c] = [at(target.a), at(target.b)];
+        const from = (p) => Math.hypot(p[0] - shoulder[0], p[1] - shoulder[1]);
+        if (from(c) < from(a)) [a, c] = [c, a];
+        return [a, c];
+      };
+      let held = engarde, wide = portrait ? 6 : 5;
+      if (s.move === 'guard' && m.phase === 'play') {
+        if (!foeFrom || s.t < foeClock) foeFrom = foeSword || engarde;
+        const goal = across(s.upcoming);
+        const k = ready * ready * (3 - 2 * ready), loose = Math.sin(Math.PI * Math.min(1, ready * 1.05)) * f.size;
+        held = [0, 1].map((end) => {
+          const p = mix(foeFrom[end], goal[end], k);
+          const turn = s.time * (end ? 7.5 : 5) + end * 1.7;
+          return [p[0] + Math.cos(turn) * loose * (end ? 0.2 : 0.07), p[1] + Math.sin(turn * 1.3) * loose * (end ? 0.15 : 0.07)];
+        });
+        foeClock = s.t;
+      } else {
+        foeFrom = null;
+        if (s.move === 'attack') held = across(s.line); // frozen: stop it now
+        else if (s.move === 'struck') {
+          const [a, c] = across(s.line);
+          held = [mix(a, [a[0] + 16, a[1] + 56], gone), mix(c, [c[0] + 26, c[1] + 84], gone)];
+          wide += gone * 5;
+        } else if (hurt) { // knocked aside
+          const k = clamp(s.t * 6);
+          const hand = [shoulder[0] - u * (9 + 11 * k), shoulder[1] + u * (12 - 9 * k)];
+          held = [hand, [hand[0] - long * (0.8 * k - 0.35 * (1 - k)), hand[1] - long * 0.55]];
         }
-        if (s.move === 'attack') { // where it is going to be
-          ctx.globalAlpha = 0.3;
-          line(...a, ...c, 9, '#ff8890');
-          ctx.globalAlpha = 1;
-        }
-      } else if (hurt) { // knocked aside
-        const k = clamp(s.t * 6);
-        hand = [shoulder[0] - reachOf * (0.5 + 0.6 * k), shoulder[1] + reachOf * (0.6 - 0.5 * k)];
-        tip = [hand[0] - long * 0.75 * k + long * 0.35 * (1 - k), hand[1] - long * 0.55];
       }
-      swordArm(foe, shoulder, hand, 3.2 * size * (0.8 + wide / 22));
-      sword(hand, tip, wide, s.move === 'attack' && coming > 0.72 ? '#ff8890' : '#d8dce8');
-
-      if (s.move === 'attack') {
-        // Across his sword is where yours has to go.
-        const [ax, ay] = at(s.line.a), [bx, by] = at(s.line.b);
-        const dx = bx - ax, dy = by - ay, length = Math.hypot(dx, dy);
-        const mx = (ax + bx) / 2, my = (ay + by) / 2, nx = -dy / length, ny = dx / length;
-        if (!s.tried) for (let k = -30; k <= 30; k += 6) if (Math.abs(k) > 8) rect(mx + nx * k - 2, my + ny * k - 2, 4, 4, '#f9d56e');
-        rect(f.x, f.y + f.size + 3, f.size, 4, '#333');
-        rect(f.x, f.y + f.size + 3, f.size * (1 - coming), 4, coming > 0.7 ? '#e8505b' : '#f9d56e');
-      } else if (s.move === 'open') {
-        const [ax, ay] = at(s.line.a), [bx, by] = at(s.line.b);
-        const beat = Math.floor(s.t * 10) % 2;
-        line(ax, ay, bx, by, 7 + beat * 2, '#10101c');
-        line(ax, ay, bx, by, 4 + beat * 2, '#3fff7f');
-        const left = 1 - s.t / spec.opening(s);
-        rect(f.x, f.y + f.size + 3, f.size, 4, '#333');
-        rect(f.x, f.y + f.size + 3, f.size * clamp(left), 4, '#3fff7f');
+      foeSword = held;
+      const [hand, tip] = held;
+      const coming = s.move === 'attack' ? clamp(s.t / spec.tell(s)) : 0;
+      if (s.move === 'attack') { // a glow around the blade that has stopped
+        ctx.globalAlpha = 0.35 + 0.2 * (Math.floor(s.t * 10) % 2);
+        limbs([hand, tip], [wide * 3.4], coming > 0.65 ? '#ff4d5e' : '#ffd23c');
+        ctx.globalAlpha = 1;
+      } else if (s.move === 'guard') { // the path of the point
+        ctx.globalAlpha = 0.25;
+        limbs([tip, mix(tip, hand, 0.35)], [wide * 1.6], '#cfefff');
+        ctx.globalAlpha = 1;
       }
+      swordArm(shoulder, hand, 3.4 * u);
+      sword(hand, tip, wide, coming > 0.65 ? '#ffb4bc' : '#d8dfee');
 
       // ---- you, from behind the shoulder, the sword following your finger
-      const mine = scale * (portrait ? 1.85 : 1.35);
-      const x = w * (portrait ? 0.24 : 0.28), y = h - bottom + (portrait ? 16 : 22);
-      const stance = kinds.fence(s.slash ? Math.sin(Math.PI * clamp(s.slash.t / 0.3)) * 0.6 : 0, 'high');
-      stance.props = [];
-      stance.arms[1].hidden = true;
-      person(look, stance, x, y, mine, 0);
-      const root = [x + 10 * mine, y - 39 * mine];
-      const rest = [root[0] + (portrait ? 28 : 24), root[1] - 4];
+      const mine = portrait ? 2.1 : 1.5;
+      const x = w * (portrait ? 0.2 : 0.25), y = h - bottom - (portrait ? 4 : 0);
+      ownFencer(look, x, y, mine);
+      const root = [x + 15 * mine, y - 27 * mine];
+      const rest = [root[0] + (portrait ? 22 : 24), root[1] - 4];
       const blade = portrait ? 92 : 66;
       // The hand goes some of the way; the blade points at the target.
-      const held = (target) => {
+      const reachFor = (target) => {
         const grip = mix(rest, target, 0.28);
         const dx = target[0] - grip[0], dy = target[1] - grip[1], d = Math.hypot(dx, dy) || 1;
         return [grip, [grip[0] + (dx / d) * blade, grip[1] + (dy / d) * blade]];
@@ -1471,21 +1765,45 @@
         // The sweep of the cut.
         ctx.globalAlpha = 0.5 * clamp(1 - s.slash.t / 0.3);
         for (let k = 0; k < through; k += 0.2) {
-          const one = held(mix(at(s.slash.a), at(s.slash.b), k))[1];
-          const two = held(mix(at(s.slash.a), at(s.slash.b), Math.min(through, k + 0.2)))[1];
+          const one = reachFor(mix(at(s.slash.a), at(s.slash.b), k))[1];
+          const two = reachFor(mix(at(s.slash.a), at(s.slash.b), Math.min(through, k + 0.2)))[1];
           poly([root, one, two], k > through - 0.45 ? '#cfefff' : '#74acdf');
         }
         ctx.globalAlpha = 1;
         path([s.slash.a, mix(s.slash.a, s.slash.b, through)], 3, '#cfefff');
       } else if (finger) target = [finger.x, finger.y];
-      const [grip, point] = held(target);
+      const [grip, point] = reachFor(target);
       if (finger && !s.slash) swing.push({ tip: point, at: s.time });
       while (swing.length && (s.time - swing[0].at > 0.18 || swing[0].at > s.time)) swing.shift();
       ctx.globalAlpha = 0.3;
       for (let i = 1; i < swing.length; i++) poly([grip, swing[i - 1].tip, swing[i].tip], '#cfefff');
       ctx.globalAlpha = 1;
-      swordArm(look, root, grip, 6 * mine);
-      sword(grip, point, 6, '#9fe4ff');
+      swordArm(root, grip, 5 * mine);
+      sword(grip, point, portrait ? 7 : 6, '#9fe4ff');
+
+      // What to do now goes over everything, your own fencer included.
+      if (s.move === 'attack') {
+        // Across his sword is where yours has to go.
+        const [ax, ay] = at(s.line.a), [bx, by] = at(s.line.b);
+        const dx = bx - ax, dy = by - ay, length = Math.hypot(dx, dy);
+        const mx = (ax + bx) / 2, my = (ay + by) / 2, nx = -dy / length, ny = dx / length;
+        if (!s.tried) {
+          for (const side of [-1, 1]) {
+            for (let k = 14; k <= 32; k += 6) rect(mx + nx * k * side - 2, my + ny * k * side - 2, 4, 4, '#ffffff');
+            const ex = mx + nx * 39 * side, ey = my + ny * 39 * side;
+            plate([[ex + nx * 6 * side, ey + ny * 6 * side], [ex - ny * 6, ey + nx * 6], [ex + ny * 6, ey - nx * 6]], '#ffffff', 1.5);
+          }
+        }
+        rect(f.x - 1, f.y + f.size + 2, f.size + 2, 6, '#10101c');
+        rect(f.x, f.y + f.size + 3, f.size * (1 - coming), 4, coming > 0.65 ? '#e8505b' : '#f9d56e');
+      } else if (s.move === 'open') {
+        const [ax, ay] = at(s.line.a), [bx, by] = at(s.line.b);
+        const beat = Math.floor(s.t * 10) % 2;
+        limbs([[ax, ay], [bx, by]], [5 + beat * 2], '#3fff7f');
+        const left = 1 - s.t / spec.opening(s);
+        rect(f.x - 1, f.y + f.size + 2, f.size + 2, 6, '#10101c');
+        rect(f.x, f.y + f.size + 3, f.size * clamp(left), 4, '#3fff7f');
+      }
 
       if (s.move === 'open' && s.t < 0.3) spark(mix(at(s.line.a), at(s.line.b), 0.5), s.t / 0.3);
       if (s.move === 'scored' && s.t < 0.35) spark(mix(at(s.line.a), at(s.line.b), 0.5), s.t / 0.35);
@@ -1498,8 +1816,8 @@
       if (m.phase !== 'play') return;
       const words = s.move === 'attack' && !s.tried ? 'BLOCK!' : s.move === 'open' ? 'CUT THE GREEN!' : null;
       if (!words) return;
-      shade(Math.round(w / 2 - words.length * 4 - 4), f.y + f.size + 9, words.length * 8 + 8, 17);
-      text(words, w / 2, f.y + f.size + 12, s.move === 'open' ? '#3fff7f' : '#f9d56e', 2, 'center');
+      shade(Math.round(w / 2 - words.length * 4 - 4), f.y + f.size + 11, words.length * 8 + 8, 17);
+      text(words, w / 2, f.y + f.size + 14, s.move === 'open' ? '#3fff7f' : '#f9d56e', 2, 'center');
     }
 
     const scenes = {

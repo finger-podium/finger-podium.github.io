@@ -38,7 +38,41 @@
   }
 
   // Boxes: x to the runner's right, y up, z forward. Sizes in model units.
+  // On the blocks, seen mostly from behind: a foot on each block, hips up, the back
+  // sloping down to the shoulders and the hands spread on the line.
+  function crouched(look) {
+    const { kit } = look, boxes = [];
+    const add = (x, y, z, w, h, d, color, decals) => boxes.push({ x, y, z, w, h, d, color, decals });
+    for (const side of [-1, 1]) {
+      const back = side < 0; // the left foot waits on the rear block
+      add(side * 6, 0, back ? -13 : -2, 8, back ? 6 : 4, 8, kit.shoe);
+      add(side * 6, back ? 5 : 3, back ? -11 : 0, 5, back ? 6 : 8, 5, look.skin);
+      add(side * 5.5, back ? 9 : 10, back ? -8 : -2, 6, back ? 8 : 7, 7, look.skin);
+      add(side * 12, 23, 10, 6, 9, 5, kit.shirt);
+      add(side * 13.5, 2, 13, 4, 22, 4, look.skin);
+      add(side * 13.5, 0, 14, 7, 3, 6, look.skin);
+    }
+    add(0, 16, -5, 19, 9, 11, kit.short);
+    add(0, 21, 6, 19, 15, 10, kit.shirt, {
+      back(d) {
+        d.rect(6.5, 0, 6, 15, kit.stripe);
+        d.rect(5.5, 2, 8, 7, kit.shirt);
+        d.text(look.number, 9.5, 3, kit.ink, 1);
+      },
+    });
+    add(0, 34, 12, 12, 10, 10, look.skin, {
+      back(d) {
+        d.rect(0, 0, 12, 8.5, look.hair);
+        if (look.headband) d.rect(0, 2.5, 12, 2, '#ffffff');
+      },
+      front(d) { d.rect(0, 0, 12, 2.5, look.hair); face(d, 'strain'); },
+    });
+    add(0, 44, 12, 12, 2, 10, look.hair);
+    return boxes;
+  }
+
   function build(look, pose) {
+    if (pose.crouch) return crouched(look);
     const { kit } = look;
     const moving = pose.speed > 0.4, air = pose.air;
     const phase = moving ? Math.sin(pose.cycle * Math.PI) : 0;

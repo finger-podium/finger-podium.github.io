@@ -125,6 +125,7 @@
       const before = contest.phase;
       LongJump.step(contest, dt, detector.charge * LANE_SPEED);
       if (contest.call) shell.call(contest.call);
+      contest.jumper.crouch = contest.phase === 'start' && contest.start.phase === 'set';
       if (contest.call === 'go') newAttempt(); // no head start
 
       if (before === 'flight' && contest.phase === 'landed') mobile.buzz(LANDING_BUZZ);

@@ -33,58 +33,59 @@ test('a weak draw drops the arrow', () => {
   assert.ok(shoot(contest(), 0, 0, 0.7) < 6);
 });
 
-test('the wind drags the sight downwind while aiming', () => {
-  for (const base of [-3, 3]) {
+test('the wind drags the sight downwind while aiming, but only a little', () => {
+  for (let toward = 0; toward < 8; toward++) {
     const c = contest();
-    c.wind.base = base;
+    Object.assign(c.wind, { toward, base: 5 });
     c.aim = { x: 0, y: 0 };
-    run(c, 2);
-    assert.strictEqual(Math.sign(c.aim.x), Math.sign(base));
-    assert.ok(Math.abs(c.aim.x) > Archery.RING * 2, `${c.aim.x}`);
-    assert.strictEqual(c.aim.y, 0);
+    run(c, 3);
+    const way = Archery.blow(c.wind, 1);
+    assert.ok(c.aim.x * way.x + c.aim.y * way.y > 0);
+    assert.ok(Math.hypot(c.aim.x, c.aim.y) < Archery.RING * 1.6, `${c.aim.x} ${c.aim.y}`);
   }
 });
 
 test('gusts change the speed but never the direction', () => {
   const c = contest();
-  c.wind.base = -2;
+  const { toward } = c.wind;
+  c.wind.base = 2;
   const speeds = [];
   for (let i = 0; i < 600; i++) {
     Archery.step(c, 1 / 60);
     speeds.push(c.wind.speed);
   }
-  assert.ok(speeds.every((v) => v <= -1 && v >= -3));
+  assert.ok(speeds.every((v) => v >= 1 && v <= 3));
   assert.ok(Math.max(...speeds) - Math.min(...speeds) > 0.8);
+  assert.strictEqual(c.wind.toward, toward);
 });
 
-test('there is always a fair share of wind, to either side', () => {
+test('there is always a fair share of wind, in every direction', () => {
   for (const [difficulty, { wind }] of Object.entries(Archery.DIFFICULTY)) {
-    const bases = Array.from({ length: 40 }, (_, i) => contest({ difficulty, rng: seeded(i + 1) }).wind.base);
-    assert.ok(bases.every((v) => Math.abs(v) >= wind / 2 - 0.05 && Math.abs(v) <= wind), `${bases}`);
-    assert.ok(bases.some((v) => v < 0) && bases.some((v) => v > 0));
+    const winds = Array.from({ length: 80 }, (_, i) => contest({ difficulty, rng: seeded(i * 7 + 1) }).wind);
+    assert.ok(winds.every((w) => w.base >= wind / 2 - 0.05 && w.base <= wind));
+    assert.strictEqual(new Set(winds.map((w) => w.toward)).size, Archery.DIRECTIONS.length);
   }
 });
 
-test('the wind makes the sight shudder around the aim', () => {
+test('the sight does not shudder with the wind', () => {
   const c = contest();
   c.wind.speed = 5;
-  const offsets = Array.from({ length: 30 }, (_, i) => {
+  for (let i = 0; i < 30; i++) {
     c.time = i / 30;
-    return Archery.sight(c).x - c.aim.x;
-  });
-  assert.ok(Math.max(...offsets) > 0.01 && Math.min(...offsets) < -0.01);
-  assert.ok(offsets.every((v) => Math.abs(v) <= 5 * Archery.BUFFET + 1e-9));
+    assert.deepStrictEqual(Archery.sight(c), c.aim);
+  }
 });
 
-test('the wind blows the arrow off the sight, as far as it blows', () => {
-  for (const speed of [-4, 0, 4]) {
+test('the wind blows the arrow off the sight, the way it blows', () => {
+  for (let toward = 0; toward < 8; toward++) {
     const c = contest();
-    c.wind.speed = speed;
+    Object.assign(c.wind, { toward, speed: 4 });
     Archery.pull(c, 1);
     const at = Archery.sight(c);
     Archery.loose(c);
-    assert.ok(Math.abs(c.impact.x - at.x - speed * Archery.DEFLECT) < 1e-9);
-    assert.strictEqual(c.impact.y, at.y);
+    const dx = c.impact.x - at.x, dy = c.impact.y - at.y;
+    assert.ok(Math.abs(Math.hypot(dx, dy) - 4 * Archery.DEFLECT) < 1e-9);
+    assert.ok(Math.abs(Math.atan2(dx, dy) - Math.atan2(Math.sin(toward * Math.PI / 4), Math.cos(toward * Math.PI / 4))) < 1e-9);
   }
 });
 
@@ -137,14 +138,4 @@ test('pulling back like a cue can relax the string and cancel the shot', () => {
   assert.strictEqual(c.held, 0);
   assert.ok(!Archery.loose(c));
   assert.strictEqual(c.phase, 'aim');
-});
-
-test('on touch screens the wind pushes the sight much less', () => {
-  const drift = (touch) => {
-    const c = contest({ touch });
-    const from = c.aim.x;
-    for (let i = 0; i < 60; i++) Archery.step(c, 1 / 60);
-    return c.aim.x - from;
-  };
-  assert.ok(Math.abs(drift(true) / drift(false) - Archery.TOUCH_WIND) < 1e-6);
 });

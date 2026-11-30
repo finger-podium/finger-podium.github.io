@@ -24,8 +24,8 @@
       press: { KeyA: tap('left'), KeyL: tap('right'), ArrowLeft: tap('left'), ArrowRight: tap('right') },
     },
     swimming: {
-      touch: ['TAP LEFT - RIGHT: RING FULL', 'STOP A MOMENT TO BREATHE', 'AT THE WALL: SWIPE UP'],
-      keys: ['A - L IN TURN: RING FULL', 'STOP A MOMENT TO BREATHE', 'SPACE: TURN'], tilt: true,
+      touch: ['TAP LEFT AND RIGHT IN TURN', 'TAP WHEN THE RING IS FULL', 'AT THE WALL: SWIPE UP'],
+      keys: ['A AND L IN TURN', 'PRESS WHEN THE RING IS FULL', 'SPACE: TURN'],
       press: { KeyA: tap('left'), KeyL: tap('right'), Space: { type: 'flick' } },
     },
     rowing: {
@@ -44,9 +44,13 @@
       press: { KeyA: tap('left'), KeyL: tap('right'), ArrowLeft: tap('left'), ArrowRight: tap('right'), Space: { type: 'both' } },
     },
     canoe: {
-      touch: ['TAP LEFT THEN RIGHT: PADDLE', 'TILT: STEER THROUGH THE GATES'],
-      keys: ['A AND L IN TURN: PADDLE', 'ARROWS: STEER'], tilt: true,
-      press: { KeyA: { ...stroke('left'), key: true }, KeyL: { ...stroke('right'), key: true } },
+      touch: ['TAP LEFT OR RIGHT: PADDLE THERE', 'HOLD TO KEEP TURNING', 'PASS THROUGH THE GATES'],
+      keys: ['A OR LEFT ARROW: GO LEFT', 'L OR RIGHT ARROW: GO RIGHT', 'HOLD TO KEEP TURNING'],
+      hold: { left: ['KeyA', 'ArrowLeft'], right: ['KeyL', 'ArrowRight'] },
+      press: {
+        KeyA: { ...stroke('left'), key: true }, ArrowLeft: { ...stroke('left'), key: true },
+        KeyL: { ...stroke('right'), key: true }, ArrowRight: { ...stroke('right'), key: true },
+      },
     },
     sailing: {
       touch: ['TILT: STEER', 'RED BUOY: PASS ON ITS RIGHT', 'YELLOW: PASS ON ITS LEFT'],
@@ -54,9 +58,9 @@
       tilt: true, press: {},
     },
     javelin: {
-      touch: ['SWIPE DOWN: RUN', 'NEAR THE LINE TAP: SEE THE ANGLE', 'TAP AGAIN IN THE GREEN'],
-      keys: ['ARROWS ALTERNATE: RUN', 'NEAR THE LINE SPACE: SEE ANGLE', 'SPACE AGAIN IN THE GREEN'],
-      runKeys: arrows, press: { Space: (s) => ({ type: s.phase === 'run' ? 'tap' : 'press' }) },
+      touch: ['SWIPE DOWN: RUN', 'PAST THE YELLOW LINE SWIPE DOWN', 'THEN TAP WHEN THE ANGLE IS GREEN'],
+      keys: ['ARROWS ALTERNATE: RUN', 'PAST THE YELLOW LINE: SPACE', 'SPACE AGAIN IN THE GREEN'],
+      runKeys: arrows, press: { Space: (s) => (s.phase === 'run' ? { type: 'swipe', dir: 'down' } : { type: 'tap' }) },
     },
     highJump: {
       touch: ['SWIPE DOWN: RUN', 'NEAR THE BAR SWIPE UP: TAKE OFF', 'TAP WHEN THE ANGLE IS GREEN'],
@@ -106,8 +110,8 @@
       },
     },
     fencing: {
-      touch: ['SWIPE ACROSS HIS SWORD: BLOCK', 'THEN CUT THE GREEN LINE', 'FIRST TO 5'],
-      keys: ['DRAG THE MOUSE ACROSS HIS SWORD', 'THEN ACROSS THE GREEN LINE', 'FIRST TO 5'],
+      touch: ['HIS SWORD STOPS: SWIPE ACROSS IT', 'THEN CUT THE GREEN LINE', 'FIRST TO 5'],
+      keys: ['HIS SWORD STOPS: DRAG ACROSS IT', 'THEN ACROSS THE GREEN LINE', 'FIRST TO 5'],
       press: {},
     },
   };
@@ -281,6 +285,7 @@
         if (!spec.free) jumpTheGun();
         return;
       }
+      if (guide.hold && e.repeat) return; // a held key steers, it does not paddle again
       let action = guide.press && guide.press[e.code];
       if (typeof action === 'function') action = action(match.state, keyTilt());
       if (!action) return;
@@ -334,7 +339,13 @@
         } else if (pointer) aim = onField(pointer.x, pointer.y);
         tilt = motion.tilt(); // keys and mouse aim by position instead
       }
+      let steer = 0; // which of two held buttons is down
+      if (guide.hold) {
+        const held = (side) => touch.fingers().some((f) => f.side === side) || guide.hold[side].some((c) => keys.has(c));
+        steer = (held('right') ? 1 : 0) - (held('left') ? 1 : 0);
+      }
       return {
+        steer,
         charge: detector.charge,
         tiltX: tilt ? tilt.x : null,
         tiltY: tilt ? tilt.y : null,

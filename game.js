@@ -559,6 +559,7 @@
       detector.update(now, false);
       const call = Starter.step(starter, dt);
       if (call) sound.call(call);
+      for (const r of race.runners) r.crouch = starter.phase === 'set'; // down on the blocks
       if (call === 'go') {
         state = 'running';
         detector.reset(); // no head start

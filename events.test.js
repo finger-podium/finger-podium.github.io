@@ -252,21 +252,26 @@ function runUp(id, at) {
   return m;
 }
 
-test('javelin: a tap shows the angle and holds the run, the next one throws', () => {
+test('javelin: a swipe down shows the angle and holds the run, a tap throws', () => {
   const m = runUp('javelin', 28);
   Events.act(m, { type: 'tap' });
+  assert.strictEqual(m.state.phase, 'run');
+  Events.act(m, { type: 'swipe', dir: 'down' });
   const at = m.state.s;
   runFor(m, 0.8);
   assert.strictEqual(m.state.phase, 'angle');
   assert.strictEqual(m.state.s, at);
-  Events.act(m, { type: 'press' });
+  Events.act(m, { type: 'press' }); // the start of another swipe
+  Events.act(m, { type: 'swipe', dir: 'down' });
+  assert.strictEqual(m.state.phase, 'angle');
+  Events.act(m, { type: 'tap' });
   assert.strictEqual(m.state.phase, 'flight');
   assert.ok(m.state.flight.angle > 25);
 });
 
-test('javelin: a tap too early does nothing and crossing the line is a foul', () => {
-  const m = runUp('javelin', 5);
-  Events.act(m, { type: 'tap' });
+test('javelin: a swipe before the yellow line is only running, and crossing the line is a foul', () => {
+  const m = runUp('javelin', 15);
+  Events.act(m, { type: 'swipe', dir: 'down' });
   assert.strictEqual(m.state.phase, 'run');
   while (!m.state.done) Events.step(m, DT, { ...IDLE, charge: 0.85 });
   assert.strictEqual(m.state.note, 'FOUL');
@@ -390,22 +395,34 @@ test('swimming: the same arm twice does nothing, and letting go has no effect', 
   assert.strictEqual(m.state.flash.text, 'USE THE OTHER ARM');
 });
 
-test('swimming: tilting to breathe fills the lungs', () => {
+test('swimming: stopping only lets the water slow the swimmer down', () => {
   const m = underway('swimming');
-  m.state.air = 0.3;
-  tilted(m, 0.5, 30);
-  assert.ok(m.state.air > 0.6);
+  m.state.speed = 3;
+  runFor(m, 2);
+  assert.ok(m.state.speed < 2 && m.state.speed > 0);
+  assert.ok(!('air' in m.state));
 });
 
-test('swimming: stopping brings the head up and fills the lungs quickly', () => {
-  const m = underway('swimming');
-  m.state.air = 0.2;
-  runFor(m, 1.9);
-  assert.ok(m.state.resting || m.state.air > 0.9);
-  assert.ok(m.state.air > 0.85, `${m.state.air}`);
+test('canoe: each button takes the boat to its side', () => {
+  for (const [side, sign] of [['left', -1], ['right', 1]]) {
+    const tap = underway('canoe'), hold = underway('canoe'), still = underway('canoe');
+    Events.act(tap, { type: 'press', side });
+    runFor(tap, 0.5);
+    for (let t = 0; t < 0.5; t += DT) Events.step(hold, DT, { ...IDLE, steer: sign });
+    runFor(still, 0.5);
+    assert.ok((tap.state.x - still.state.x) * sign > 0.08, `${tap.state.x}`);
+    assert.ok((hold.state.x - still.state.x) * sign > 0.3, `${hold.state.x}`);
+  }
 });
 
-test('canoe: alternate strokes go faster than the same side', () => {
+test('canoe: tilting the phone does nothing', () => {
+  const leaning = underway('canoe'), still = underway('canoe');
+  tilted(leaning, 1, 30);
+  runFor(still, 1);
+  assert.strictEqual(leaning.state.x, still.state.x);
+});
+
+test('canoe: strokes on one side count as much as alternate ones', () => {
   const paddle = (sides) => {
     const m = underway('canoe');
     for (let i = 0; i < 8; i++) {
@@ -414,7 +431,7 @@ test('canoe: alternate strokes go faster than the same side', () => {
     }
     return m.state.s;
   };
-  assert.ok(paddle(['left', 'right']) > paddle(['left', 'left']) + 2);
+  assert.ok(Math.abs(paddle(['left', 'right']) - paddle(['left', 'left'])) < 0.01);
 });
 
 test('canoe: rushed strokes pull less than strokes in time', () => {
@@ -493,4 +510,39 @@ test('surfing: landing along the slope scores and landing crooked is a fall', ()
   assert.ok(clean.points > 20);
   assert.strictEqual(crooked.falls, 1);
   assert.strictEqual(crooked.flash.text, 'WIPEOUT!');
+});
+
+test('high jump: running into the bar knocks it down and is a foul', () => {
+  const m = underway('highJump');
+  const s = m.state;
+  while (s.phase === 'run') Events.step(m, DT, { ...IDLE, charge: 0.85 });
+  assert.strictEqual(s.phase, 'crash');
+  assert.ok(s.down && !s.done);
+  while (!s.done) Events.step(m, DT, IDLE);
+  assert.deepStrictEqual([s.mark, s.note], [null, 'FOUL']);
+});
+
+test('surfing: waves are either tall or barely there, never three alike', () => {
+  const m = underway('surfing');
+  const s = m.state;
+  const seen = [];
+  while (!s.done) {
+    Events.step(m, DT, IDLE);
+    for (const c of s.crests) if (!seen.includes(c)) seen.push(c);
+  }
+  assert.ok(seen.every((c) => (c.size ? c.h >= 4.4 : c.h <= 0.6)));
+  assert.ok(seen.some((c) => c.size === 1) && seen.some((c) => c.size === 0));
+  assert.ok(seen.slice(2).every((c, i) => !(c.size === seen[i].size && c.size === seen[i + 1].size)));
+});
+
+test('fencing: the attack lands where the sword was heading all along', () => {
+  const m = underway('fencing');
+  const s = m.state;
+  for (let round = 0; round < 3; round++) {
+    while (s.move !== 'guard') Events.step(m, DT, IDLE);
+    const heading = s.upcoming;
+    while (s.move === 'guard') Events.step(m, DT, IDLE);
+    assert.strictEqual(s.move, 'attack');
+    assert.deepStrictEqual(s.line, heading);
+  }
 });

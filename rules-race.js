@@ -82,11 +82,10 @@
   const POOL = 50;
   const PULL = 0.62;            // m/s a whole stroke adds
   const FULL = 0.85;            // part of the ring from which a stroke is whole
-  const REST_AFTER = 0.75;      // seconds without stroking before the head comes up
   define({
     id: 'swimming', name: '100M FREESTYLE', kind: 'time', start: true, distance: 100, FULL, POOL,
-    rival: times(28.8, 2),
-    create: (env) => racer(env, { air: 1, last: null, hold: null, turned: false, breathing: 0, resting: false, idle: 0, arms: 0 }),
+    rival: times(27.7, 2),
+    create: (env) => racer(env, { last: null, hold: null, turned: false, arms: 0 }),
     // Seconds a whole stroke takes: quicker the faster the swimmer goes.
     length: (s) => 0.58 - 0.04 * s.speed,
     // The part of the stroke done, 1 or more when the other arm is ready.
@@ -99,22 +98,13 @@
       s.speed = Math.min(4.6, s.speed + PULL * strength);
       s.hold = { side, t: 0, length: this.length(s) };
       s.last = side;
-      s.idle = 0;
       s.arms++;
       if (strength === 1) say(s, 'FULL STROKE');
       else say(s, 'TOO SOON', false);
     },
-    step(s, dt, input) {
-      // Breathing: stop stroking a moment and the head comes up, or tilt sideways without
-      // stopping. Either fills the lungs; the water slows the swimmer down meanwhile.
-      s.idle += dt;
+    step(s, dt) {
       if (s.hold) s.hold.t += dt;
-      s.resting = s.idle > REST_AFTER && s.air < 0.99;
-      const tilted = input.tiltX !== null && Math.abs(input.tiltX) > 14 ? Math.sign(input.tiltX) : 0;
-      s.breathing = tilted || (s.resting ? 1 : 0);
-      s.air = clamp(s.air + (s.breathing ? 0.9 : -0.09 / s.ease) * dt);
-      const drag = 0.5 + (tilted ? 0.45 : 0) + (s.air < 0.01 ? 1.6 : 0);
-      s.speed = Math.max(0, s.speed - drag * dt * (0.5 + s.speed / 3));
+      s.speed = Math.max(0, s.speed - 0.5 * dt * (0.5 + s.speed / 3)); // the water holds him back
       if (!s.turned && s.s >= POOL) { // touched the wall without a flip turn
         s.turned = true;
         s.speed *= 0.35;
@@ -135,12 +125,8 @@
     bot(s) {
       const actions = [];
       if (s.s > POOL - 2.5 && !s.turned) actions.push({ type: 'flick' });
-      else if (s.air < 0.2) s.catching = true;
-      if (s.air > 0.9) s.catching = false;
-      if (!actions.length && !s.catching && this.fill(s) >= 0.99) {
-        actions.push({ type: 'press', side: s.last === 'left' ? 'right' : 'left' });
-      }
-      return { input: { tiltX: 0 }, actions };
+      else if (this.fill(s) >= 0.99) actions.push({ type: 'press', side: s.last === 'left' ? 'right' : 'left' });
+      return { input: {}, actions };
     },
   });
 
@@ -329,26 +315,29 @@
 
   // ---------- Canoe slalom ----------
 
-  // The paddle goes in one side at a time, a button for each: left, then right. A
-  // stroke rushed before the blade is back pulls less. Tilting steers through the gates.
+  // Two buttons: each touch is a stroke that moves the boat to that side, and holding
+  // one keeps it going that way. The river carries it; a stroke rushed before the blade
+  // is back pushes less.
   const COURSE = 150, GATES = 10, MISS = 2;
   const REACH = 1.2, VTOP = 7.5; // what a stroke adds, less the closer to this speed
   const RECOVER = 0.28;          // seconds the blade takes to come back
+  const HELM = 0.8;              // river widths (half) per second while a button is held
+  const KICK = 0.6, SETTLE = 5;  // sideways push of a stroke, and how fast it fades
   define({
     id: 'canoe', name: 'CANOE SLALOM', kind: 'time', start: true, distance: COURSE, GATES, MISS,
-    rival: times(38.5, 3),
+    rival: times(42, 3),
     create(env) {
       const gates = Array.from({ length: GATES }, (_, i) => ({
         at: 16 + i * 13.5, x: (i % 2 ? 1 : -1) * (0.35 + env.rng() * 0.5), passed: null,
       }));
-      return racer(env, { gates, x: 0, last: null, penalty: 0, paddle: 0, since: RECOVER });
+      return racer(env, { gates, x: 0, last: null, penalty: 0, paddle: 0, since: RECOVER, kick: 0, steer: 0 });
     },
     // Half width of a gate, in the same units as x (-1..1 across the river).
     gap: (s) => 0.23 * s.ease,
     stroke(s, side) {
-      const alternate = s.last !== side;
       const ready = clamp(s.since / RECOVER) ** 2;
-      s.speed += REACH * Math.max(0, 1 - s.speed / VTOP) * (alternate ? 1 : 0.35) * ready;
+      s.speed += REACH * Math.max(0, 1 - s.speed / VTOP) * ready;
+      s.kick = side === 'left' ? -KICK : KICK;
       s.since = 0;
       s.buzz = 25;
       s.last = side;
@@ -358,7 +347,9 @@
       s.paddle = Math.max(0, s.paddle - dt);
       s.since += dt;
       const current = Math.sin(s.s / 9) * 0.22;
-      s.x = clamp(s.x + (clamp((input.tiltX || 0) / 20, -1.3, 1.3) * 0.9 + current) * dt, -1, 1);
+      s.steer = clamp(input.steer || 0, -1, 1); // the button being held
+      s.x = clamp(s.x + (s.steer * HELM + s.kick + current) * dt, -1, 1);
+      s.kick *= Math.exp(-SETTLE * dt);
       s.speed = Math.max(1.6, s.speed - (0.3 + s.speed * 0.22) * dt); // the river carries it
       for (const g of s.gates) {
         if (g.passed !== null || s.s + s.speed * dt < g.at) continue;
@@ -375,11 +366,13 @@
       const gate = s.gates.find((g) => g.passed === null);
       s.beats = s.beats || 0;
       const actions = [];
-      if (s.time > s.beats * 0.3) {
-        actions.push({ type: 'stroke', key: true, side: s.beats % 2 ? 'left' : 'right' });
+      const off = gate ? gate.x - s.x : 0;
+      if (s.time > s.beats * 0.3) { // strokes towards the gate, or one each side when lined up
+        const side = Math.abs(off) > 0.08 ? (off < 0 ? 'left' : 'right') : s.beats % 2 ? 'left' : 'right';
+        actions.push({ type: 'stroke', key: true, side });
         s.beats++;
       }
-      return { input: { tiltX: gate ? clamp((gate.x - s.x) * 60, -25, 25) : 0 }, actions };
+      return { input: { steer: clamp(off * 4, -1, 1) }, actions };
     },
   });
 

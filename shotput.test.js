@@ -4,7 +4,8 @@ const assert = require('node:assert');
 const ShotPut = require('./shotput.js');
 
 const seeded = (seed = 11) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-const contest = () => ShotPut.createContest({ rng: seeded() });
+// A contest with no pigeons in the way.
+const contest = () => Object.assign(ShotPut.createContest({ rng: seeded() }), { pigeons: [] });
 const run = (c, seconds) => { for (let i = 0; i < seconds * 60; i++) ShotPut.step(c, 1 / 60); };
 
 const throwIt = (c, power, facing = 0) => {
@@ -70,4 +71,40 @@ test('three attempts with rivals revealed round by round', () => {
     assert.strictEqual(ShotPut.nextAttempt(c), i < ShotPut.ATTEMPTS);
   }
   assert.ok(ShotPut.isOver(c));
+});
+
+test('pigeons only cross the field on normal and hard', () => {
+  const count = (difficulty) => ShotPut.createContest({ difficulty, rng: seeded() }).pigeons.length;
+  assert.deepStrictEqual(['easy', 'normal', 'hard'].map(count), [0, 2, 3]);
+});
+
+// Puts the only pigeon where a straight shot will be when it passes.
+function inTheWay(c, power = 0.8) {
+  const probe = ShotPut.createContest({ difficulty: 'easy', rng: seeded() });
+  ShotPut.throwShot(probe, power);
+  const z = 6;
+  const k = z / probe.shot.forward;
+  const speed = 2;
+  const at = c.air + k * ShotPut.FLIGHT_TIME;
+  c.pigeons = [{ dir: 1, from: (((9 - speed * at) / 18) % 1 + 1) % 1, speed, y: ShotPut.along(probe.shot, k).y, z }];
+}
+
+test('a shot that meets a pigeon does not count', () => {
+  const c = ShotPut.createContest({ rng: seeded() });
+  inTheWay(c);
+  assert.deepStrictEqual(throwIt(c, 0.8), { mark: null, reason: 'PIGEON' });
+});
+
+test('a shot that passes clear of the pigeons counts', () => {
+  const c = ShotPut.createContest({ rng: seeded() });
+  inTheWay(c);
+  c.pigeons[0].from = (c.pigeons[0].from + 0.5) % 1; // half a crossing away
+  assert.ok(throwIt(c, 0.8).mark > 9);
+});
+
+test('pigeons keep crossing and coming back', () => {
+  const pigeon = { dir: -1, from: 0.3, speed: 3 };
+  const places = Array.from({ length: 200 }, (_, i) => ShotPut.pigeonX(pigeon, i / 10));
+  assert.ok(places.every((x) => x >= -9 && x <= 9));
+  assert.ok(Math.min(...places) < -8 && Math.max(...places) > 8);
 });
