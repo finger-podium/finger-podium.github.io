@@ -24,9 +24,9 @@
       press: { KeyA: tap('left'), KeyL: tap('right'), ArrowLeft: tap('left'), ArrowRight: tap('right') },
     },
     swimming: {
-      touch: ['TAP LEFT AND RIGHT IN TURN', 'TAP WHEN THE RING IS FULL', 'AT THE WALL: SWIPE UP'],
-      keys: ['A AND L IN TURN', 'PRESS WHEN THE RING IS FULL', 'SPACE: TURN'],
-      press: { KeyA: tap('left'), KeyL: tap('right'), Space: { type: 'flick' } },
+      touch: ['TAP LEFT AND RIGHT IN TURN', 'TAP WHEN THE RING IS FULL'],
+      keys: ['A AND L IN TURN', 'PRESS WHEN THE RING IS FULL'],
+      press: { KeyA: tap('left'), KeyL: tap('right') },
     },
     rowing: {
       touch: ['TAP THE BUTTON THAT LIGHTS UP', 'LEFT - BOTH - RIGHT', 'THE FASTER THE BETTER'],
@@ -88,8 +88,8 @@
       press: { ArrowUp: move('up'), ArrowDown: move('down'), ArrowLeft: move('left'), ArrowRight: move('right') },
     },
     trap: {
-      touch: ['MOVE THE PHONE: DOWN AIMS UP', 'TAP: SHOOT'],
-      keys: ['MOUSE: AIM  ARROWS: DOWN IS UP', 'CLICK OR SPACE: SHOOT'], tilt: true,
+      touch: ['MOVE THE PHONE: AIM', 'TAP: SHOOT'],
+      keys: ['MOUSE OR ARROWS: AIM', 'CLICK OR SPACE: SHOOT'], tilt: true,
       press: { Space: { type: 'shoot' } },
     },
     tableTennis: {
@@ -110,8 +110,8 @@
       },
     },
     fencing: {
-      touch: ['HIS SWORD STOPS: SWIPE ACROSS IT', 'THEN CUT THE GREEN LINE', 'FIRST TO 5'],
-      keys: ['HIS SWORD STOPS: DRAG ACROSS IT', 'THEN ACROSS THE GREEN LINE', 'FIRST TO 5'],
+      touch: ['HIS SWORD STOPS: SWIPE ACROSS IT', 'THEN TAP WHERE TO HIT HIM', 'NOT WHERE HIS SWORD IS'],
+      keys: ['HIS SWORD STOPS: DRAG ACROSS IT', 'THEN CLICK WHERE TO HIT HIM', 'NOT WHERE HIS SWORD IS'],
       press: {},
     },
   };
@@ -193,6 +193,7 @@
       if (spec.id === 'climbing' && a.type === 'press' && a.x !== undefined) a.hit = scenes.holdAt(a.x, a.y, match.state);
       if (spec.id === 'penalty' && a.type === 'press') a.spot = scenes.spotAt(a.x, a.y);
       if (spec.aims && a.type === 'tap' && !motion.tilt()) match.state.aim = onField(a.x, a.y);
+      if (spec.id === 'fencing' && a.type === 'press' && a.x !== undefined) a = { type: 'strike', spot: scenes.spotOf(a.x, a.y) };
       Events.act(match, a);
     }
 
@@ -334,7 +335,7 @@
       if (spec.aims) {
         if (usedKeys && (keys.has('ArrowLeft') || keys.has('ArrowRight') || keys.has('ArrowUp') || keys.has('ArrowDown'))) {
           const k = keyTilt(), at = match.state.aim;
-          aim = { x: at.x + k.x * dt * 0.9, y: at.y - k.y * dt * 0.9 }; // down aims up
+          aim = { x: at.x + k.x * dt * 0.9, y: at.y + k.y * dt * 0.9 };
           pointer = null;
         } else if (pointer) aim = onField(pointer.x, pointer.y);
         tilt = motion.tilt(); // keys and mouse aim by position instead

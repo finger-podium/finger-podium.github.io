@@ -36,6 +36,7 @@
   }
 
   const times = (base, spread) => (rng, level) => round((base + (rng() - 0.5) * spread) / level.rivals);
+  const BASE = { easy: 0.98, normal: 1.05, hard: 1.1 }; // a level's rivals before the athlete's edge
 
   // ---------- 100 m ----------
 
@@ -79,13 +80,12 @@
 
   // The arms take turns, a tap for each stroke: the ring around the next button fills
   // while the other arm pulls, and a tap on a full ring gives the whole stroke.
-  const POOL = 50;
   const PULL = 0.62;            // m/s a whole stroke adds
   const FULL = 0.85;            // part of the ring from which a stroke is whole
   define({
-    id: 'swimming', name: '100M FREESTYLE', kind: 'time', start: true, distance: 100, FULL, POOL,
-    rival: times(27.7, 2),
-    create: (env) => racer(env, { last: null, hold: null, turned: false, arms: 0 }),
+    id: 'swimming', name: '100M FREESTYLE', kind: 'time', start: true, distance: 100, FULL,
+    rival: times(29, 2.2),
+    create: (env) => racer(env, { last: null, hold: null, arms: 0 }),
     // Seconds a whole stroke takes: quicker the faster the swimmer goes.
     length: (s) => 0.58 - 0.04 * s.speed,
     // The part of the stroke done, 1 or more when the other arm is ready.
@@ -105,27 +105,14 @@
     step(s, dt) {
       if (s.hold) s.hold.t += dt;
       s.speed = Math.max(0, s.speed - 0.5 * dt * (0.5 + s.speed / 3)); // the water holds him back
-      if (!s.turned && s.s >= POOL) { // touched the wall without a flip turn
-        s.turned = true;
-        s.speed *= 0.35;
-        say(s, 'SLOW TURN', false);
-      }
       advance(s, dt, 100);
     },
     act(s, a) {
-      if (a.type === 'flick' && !s.turned && s.s > POOL - 6) {
-        const q = near(s.s, POOL - 1.5, 4);
-        s.turned = true;
-        s.hold = null;
-        s.s = POOL + 0.01;
-        s.speed = 2.4 + 2.2 * q;
-        say(s, q > 0.5 ? 'GREAT TURN!' : 'OK TURN', q > 0.5);
-      } else if (a.type === 'press') this.stroke(s, a.side);
+      if (a.type === 'press') this.stroke(s, a.side);
     },
     bot(s) {
       const actions = [];
-      if (s.s > POOL - 2.5 && !s.turned) actions.push({ type: 'flick' });
-      else if (this.fill(s) >= 0.99) actions.push({ type: 'press', side: s.last === 'left' ? 'right' : 'left' });
+      if (this.fill(s) >= 0.99) actions.push({ type: 'press', side: s.last === 'left' ? 'right' : 'left' });
       return { input: {}, actions };
     },
   });
@@ -255,7 +242,9 @@
   const TOGETHER = 0.4; // seconds the second finger has to join the first
   define({
     id: 'climbing', name: 'SPEED CLIMBING', kind: 'time', start: true, distance: 15,
-    rival: times(15.3, 2),
+    // Much quicker rivals on each level: a good climber needs about 0.52, 0.4 and 0.35 s a hold.
+    rival: (rng, level) => round(({ easy: 16.4, normal: 13, hard: 11 }[level.name] + (rng() - 0.5) * 1.4)
+      / (level.rivals / BASE[level.name])),
     create(env) {
       // Every sixth hold needs both hands. x: how far from the middle of the wall, 0..1.
       const holds = Array.from({ length: HOLDS }, (_, i) =>
@@ -317,12 +306,56 @@
 
   // Two buttons: each touch is a stroke that moves the boat to that side, and holding
   // one keeps it going that way. The river carries it; a stroke rushed before the blade
-  // is back pushes less.
+  // is back pushes less. The rivals share the water: running into one from behind costs
+  // speed, and one that runs into us from behind shoves us ahead, as in a car race.
   const COURSE = 150, GATES = 10, MISS = 2;
   const REACH = 1.2, VTOP = 7.5; // what a stroke adds, less the closer to this speed
   const RECOVER = 0.28;          // seconds the blade takes to come back
   const HELM = 0.8;              // river widths (half) per second while a button is held
   const KICK = 0.6, SETTLE = 5;  // sideways push of a stroke, and how fast it fades
+  const LANES = [-0.72, -0.4, 0.4, 0.72, -0.28]; // where each rival likes to paddle
+  const BEAM = 0.24, LENGTH = 3; // two boats touch this close: across and along (m)
+  const SHOVE = 2.4;             // m/s a hit from behind adds
+  const GRACE = 1.5;             // s at the start with no contact
+
+  // The line through the gates, `at` metres down the river.
+  function racingLine(gates, at) {
+    let from = { at: 0, x: 0 };
+    for (const g of gates) {
+      if (at <= g.at) return from.x + (g.x - from.x) * (1 - Math.cos((Math.PI * (at - from.at)) / (g.at - from.at))) / 2;
+      from = g;
+    }
+    return from.x;
+  }
+
+  // Moves the rivals along their finishing times and settles who ran into whom.
+  function traffic(s, dt) {
+    for (const r of s.boats) {
+      const before = r.s;
+      r.s = along(COURSE, r.total, s.time);
+      r.speed = (r.s - before) / dt;
+      r.bump *= Math.exp(-3 * dt);
+      r.x = clamp(racingLine(s.gates, r.s) * 0.7 + r.lane * 0.75 + r.bump
+        + Math.sin(r.s / 6 + r.lane * 9) * 0.12, -0.95, 0.95);
+      const ds = r.s - s.s, dx = r.x - s.x;
+      const near = Math.abs(ds) < LENGTH && Math.abs(dx) < BEAM && r.s < COURSE;
+      if (!near) { r.touching = false; continue; }
+      if (r.touching || s.time < GRACE) continue;
+      const away = dx < 0 ? -1 : 1;
+      if (ds < 0 && r.speed > s.speed) { // from behind: a free push
+        s.speed = Math.min(VTOP, Math.max(s.speed, r.speed) + SHOVE);
+        say(s, 'PUSHED AHEAD!');
+        s.buzz = 80;
+      } else if (ds >= 0 && s.speed > r.speed) { // into the one in front
+        s.speed *= 0.5;
+        s.x = clamp(s.x - away * 0.18, -1, 1);
+        say(s, 'CRASH!', false);
+        s.buzz = 180;
+      } else continue;
+      r.touching = true;
+      r.bump += away * 0.3;
+    }
+  }
   define({
     id: 'canoe', name: 'CANOE SLALOM', kind: 'time', start: true, distance: COURSE, GATES, MISS,
     rival: times(42, 3),
@@ -330,7 +363,10 @@
       const gates = Array.from({ length: GATES }, (_, i) => ({
         at: 16 + i * 13.5, x: (i % 2 ? 1 : -1) * (0.35 + env.rng() * 0.5), passed: null,
       }));
-      return racer(env, { gates, x: 0, last: null, penalty: 0, paddle: 0, since: RECOVER, kick: 0, steer: 0 });
+      const boats = (env.rivals || []).filter(Boolean).map((total, i) => ({
+        total, lane: LANES[i % LANES.length], x: LANES[i % LANES.length], s: 0, speed: 0, bump: 0, touching: false,
+      }));
+      return racer(env, { gates, boats, x: 0, last: null, penalty: 0, paddle: 0, since: RECOVER, kick: 0, steer: 0 });
     },
     // Half width of a gate, in the same units as x (-1..1 across the river).
     gap: (s) => 0.23 * s.ease,
@@ -358,6 +394,7 @@
         else { s.penalty += MISS; s.buzz = 150; say(s, `MISSED +${MISS}S`, false); }
       }
       advance(s, dt, COURSE);
+      if (!s.done) traffic(s, dt);
     },
     act(s, a) {
       if (a.type === 'press' || (a.type === 'stroke' && a.key)) this.stroke(s, a.side);
@@ -378,43 +415,31 @@
 
   // ---------- Sailing ----------
 
-  // Tilting steers, and the gusts drift the boat to the side they blow. Red buoys are
-  // passed on their right and yellow ones on their left; each good one adds a power
-  // arrow, a miss empties them.
+  // Tilting steers. The buoys zigzag across the course: red ones are passed on their
+  // right and yellow ones on their left; each good one adds a power arrow, a miss
+  // empties them.
   const FINISH = 300, BUOYS = 13, ARROWS = 5;
   const HALF = 6;          // metres from the middle to the edge of the course
-  const SLIDE = 5;         // m/s sideways with the helm hard over
-  const GUST = 1.2;        // m/s a full gust drifts the boat
+  const SLIDE = 6;         // m/s sideways with the helm hard over
   const CLEAR = 0.35;      // metres to leave between the boat and a buoy
-
-  function squall(s) {
-    const side = s.windTo > 0 ? -1 : s.windTo < 0 ? 1 : s.rng() < 0.5 ? -1 : 1;
-    s.windTo = (s.rng() < 0.75 ? side : -side) * (0.5 + s.rng() * 0.5);
-    s.change = 3.5 + s.rng() * 2.5;
-    s.since = 0;
-  }
 
   define({
     id: 'sailing', name: 'SAILING', kind: 'time', start: true, free: true, distance: FINISH, HALF, ARROWS,
-    rival: times(35, 3),
+    rival: times(37.8, 3),
     create(env) {
-      let red = env.rng() < 0.5;
+      let side = env.rng() < 0.5 ? -1 : 1;
       const buoys = Array.from({ length: BUOYS }, (_, i) => {
-        if (env.rng() < 0.8) red = !red;
-        // Set so that the right side to pass is across the middle.
-        const x = (red ? 1 : -1) * (-0.8 + env.rng() * 2.6);
+        side = -side;
+        const x = side * (1.2 + env.rng() * 2.3);
+        // Most have to be rounded on the outside: the widest turn.
+        const red = env.rng() < 0.8 ? side > 0 : side < 0;
         return { at: 28 + i * 20, x, red, passed: null };
       });
-      const s = racer(env, { buoys, x: 0, helm: 0, power: 0, wind: 0, windTo: 0, change: 0, since: 0 });
-      squall(s);
-      return s;
+      return racer(env, { buoys, x: 0, helm: 0, power: 0 });
     },
     step(s, dt, input) {
-      s.since += dt;
-      if ((s.change -= dt) <= 0) squall(s);
-      s.wind += (s.windTo - s.wind) * Math.min(1, dt * 1.4);
       s.helm += (clamp((input.tiltX || 0) / 25, -1, 1) - s.helm) * Math.min(1, dt * 6);
-      s.x = clamp(s.x + (s.helm * SLIDE + (s.wind * GUST) / s.ease) * dt, -HALF, HALF);
+      s.x = clamp(s.x + s.helm * SLIDE * dt, -HALF, HALF);
       const top = 7 + 1.2 * s.power;
       s.speed += (top - s.speed) * Math.min(1, dt * 0.9);
       for (const b of s.buoys) {
@@ -433,11 +458,11 @@
       advance(s, dt, FINISH);
     },
     act() {}, // the sensor does it all
-    // Heads for the good side of the next buoy, against the drift.
+    // Heads for the good side of the next buoy.
     bot(s) {
       const b = s.buoys.find((x) => x.passed === null);
-      const goal = b ? b.x + (b.red ? 1.2 : -1.2) : 0;
-      const helm = clamp((goal - s.x) * 0.45 - (s.wind * GUST) / s.ease / SLIDE, -1, 1);
+      const goal = b ? b.x + (b.red ? 1 : -1) : 0;
+      const helm = clamp((goal - s.x) * 0.9, -1, 1);
       return { input: { tiltX: helm * 25 }, actions: [] };
     },
   });

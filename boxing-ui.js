@@ -6,7 +6,6 @@
   const BOARD_DELAY = 1.8;
   const GUARD = 0.6;
   const TAP_SLOP = 16;       // CSS px a tap may wander
-  const UPPERCUT_SWIPE = 36; // CSS px upwards
   const DODGE_SWIPE = 50;    // CSS px sideways
   const HIT_BUZZ = 180;      // ms the phone vibrates when we are hit
   const TILT_ON = 14;        // degrees from the neutral position
@@ -94,11 +93,8 @@
     function move(p) {
       const press = presses.get(p.id);
       if (!press || press.used) return;
-      const dx = p.cx - press.cx, up = press.cy - p.cy;
-      if (up > UPPERCUT_SWIPE && up > Math.abs(dx)) {
-        press.used = true;
-        Boxing.punch(bout, press.side, 'uppercut');
-      } else if (Math.abs(dx) > DODGE_SWIPE && Math.abs(dx) > Math.abs(up) * 1.5) {
+      const dx = p.cx - press.cx, dy = p.cy - press.cy;
+      if (Math.abs(dx) > DODGE_SWIPE && Math.abs(dx) > Math.abs(dy) * 1.5) {
         press.used = true;
         Boxing.dodge(bout, dx > 0 ? 'right' : 'left');
       }
@@ -108,7 +104,7 @@
       const press = presses.get(p.id);
       presses.delete(p.id);
       if (!press || press.used) return;
-      if (Math.hypot(p.cx - press.cx, p.cy - press.cy) <= TAP_SLOP) Boxing.punch(bout, press.side, 'jab');
+      if (Math.hypot(p.cx - press.cx, p.cy - press.cy) <= TAP_SLOP) Boxing.punch(bout, press.side);
     }
 
     function pause() {
@@ -116,10 +112,7 @@
       mobile.buzz(0);
     }
 
-    const KEYS = {
-      KeyA: ['left', 'jab'], KeyD: ['right', 'jab'],
-      KeyQ: ['left', 'uppercut'], KeyE: ['right', 'uppercut'],
-    };
+    const KEYS = { KeyA: 'left', KeyD: 'right' };
 
     function key(e) {
       if (resultsShown()) {
@@ -127,7 +120,7 @@
         else if (e.code === 'KeyM' || e.code === 'Escape') shell.exit();
         return;
       }
-      if (KEYS[e.code]) Boxing.punch(bout, ...KEYS[e.code]);
+      if (KEYS[e.code]) Boxing.punch(bout, KEYS[e.code]);
       else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
         e.preventDefault();
         Boxing.dodge(bout, e.code === 'ArrowLeft' ? 'left' : 'right');
@@ -265,7 +258,11 @@
       const arms = [1, -1].map((side) => {
         const name = side < 0 ? 'left' : 'right', out = -side;
         const mine = o.side === name;
-        let elbow = [out * 13, 37, 4], hand = [out * 7, winded && o.state === 'guard' ? 39 : 48, 11];
+        // Guard up, the gloves hide his face; down, they hang by his ribs.
+        const up = o.raise;
+        const low = winded ? 29 : 32;
+        let elbow = [out * lerp(15, 11, up), lerp(30, 38, up), lerp(2, 6, up)];
+        let hand = [out * lerp(15, 4.5, up), lerp(low, 53, up), lerp(9, 13, up)];
         if (o.state === 'down') { elbow = [out * 16, 34, 2]; hand = [out * 19, 25, 4]; }
         if (o.state === 'windup' && mine) {
           const t = Math.min(1, o.t / o.length);
@@ -381,16 +378,11 @@
         let { x, y, r } = base;
         let extend = 0;
         if (p.punch && p.punch.side === name) {
-          const spec = Boxing.PUNCH[p.punch.type];
+          const spec = Boxing.PUNCH;
           const t = p.punch.t < spec.lands ? p.punch.t / spec.lands
             : Math.max(0, 1 - (p.punch.t - spec.lands) / (spec.busy - spec.lands));
-          if (p.punch.type === 'jab') {
-            x += (target.x - base.x) * t;
-            y += (target.y - base.y) * t;
-          } else { // low and wide, then up into the chin
-            x += (target.x - base.x) * t + side * Math.sin(Math.PI * t) * 18 * k;
-            y += (target.y + 14 * k - base.y) * t + Math.sin(Math.PI * t) * 46 * k;
-          }
+          x += (target.x - base.x) * t;
+          y += (target.y - base.y) * t;
           r = base.r * (1 - 0.45 * t);
           extend = t;
         }
@@ -435,11 +427,11 @@
     function help(s) {
       const y = Math.round(s.floor - 40 * s.k);
       if (!mobile.isTouch()) {
-        ui.lines(['A / D: PUNCH', 'Q / E: UPPERCUT', 'ARROWS: DODGE', 'OR CLICK AND DRAG'], y);
+        ui.lines(['A / D: PUNCH', 'HIT WHEN HIS GUARD IS DOWN', 'ARROWS: DODGE', 'OR CLICK AND DRAG'], y);
         return;
       }
       ui.lines([
-        'TAP LEFT OR RIGHT: PUNCH', 'SWIPE UP: UPPERCUT',
+        'TAP LEFT OR RIGHT: PUNCH', 'HIT WHEN HIS GUARD IS DOWN',
         tilt.value === null ? 'SWIPE SIDEWAYS: DODGE' : 'TILT THE PHONE: DODGE',
       ], y);
     }

@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const Events = require('./events.js');
-require('./rules-race.js');
+const RaceRules = require('./rules-race.js');
 require('./rules-field.js');
 require('./rules-skill.js');
 
@@ -195,12 +195,13 @@ test('diving: only the first press counts', () => {
 
 test('diving: more spins inside the green are worth more', () => {
   const best = {};
-  for (let after = 0.05; after < 3.55; after += 0.01) {
+  for (let after = 0.05; after < 8.35; after += 0.005) {
     const { score } = dive(after).state;
     if (score.ok) best[score.somersaults] = Math.max(best[score.somersaults] || 0, score.judges * score.difficulty);
   }
   assert.ok(best[0] && best[1] && best[2] && best[3], JSON.stringify(best));
   assert.ok(best[1] > best[0] && best[3] > best[2]);
+  assert.ok(best[10] > best[3], 'the tower leaves time for ten somersaults');
 });
 
 // The dash and the cycling pads.
@@ -338,19 +339,49 @@ test('table tennis: a faster swipe sends a faster ball', () => {
   assert.ok(time(0.4) > time(1.4) + 0.5);
 });
 
-test('fencing: a stroke across the sword blocks, then across the green line scores', () => {
+// Fencing: blocks the first attack, leaving the rival open.
+function riposte() {
   const m = underway('fencing');
-  const cross = () => {
-    const [a, b] = [m.state.line.a, m.state.line.b];
-    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = [-(b[1] - a[1]) / 2, (b[0] - a[0]) / 2];
-    Events.act(m, { type: 'slash', a: [mid[0] - n[0], mid[1] - n[1]], b: [mid[0] + n[0], mid[1] + n[1]] });
-  };
   runFor(m, 2.7);
   assert.strictEqual(m.state.move, 'attack');
-  cross();
+  const [a, b] = [m.state.line.a, m.state.line.b];
+  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = [-(b[1] - a[1]) / 2, (b[0] - a[0]) / 2];
+  Events.act(m, { type: 'slash', a: [mid[0] - n[0], mid[1] - n[1]], b: [mid[0] + n[0], mid[1] + n[1]] });
   assert.strictEqual(m.state.move, 'open');
-  cross();
+  return m;
+}
+const uncovered = (m) => m.spec.BODY.find((spot) => spot !== m.state.cover);
+
+test('fencing: a block opens him up and the thrust lands after its slow motion', () => {
+  const m = riposte();
+  m.state.rng = () => 0.99;
+  Events.act(m, { type: 'strike', spot: uncovered(m) });
+  assert.strictEqual(m.state.move, 'thrust');
+  runFor(m, m.spec.THRUST - 0.2);
+  assert.strictEqual(m.state.mine, 0);
+  runFor(m, 0.3);
   assert.strictEqual(m.state.mine, 1);
+});
+
+test('fencing: he parries the spot his sword covers and may dodge the others', () => {
+  for (const [roll, covered, text] of [[0.99, true, 'PARRIED!'], [0, false, 'DODGED!']]) {
+    const m = riposte();
+    m.state.rng = () => roll;
+    Events.act(m, { type: 'strike', spot: covered ? m.state.cover : uncovered(m) });
+    runFor(m, m.spec.THRUST + 0.05);
+    assert.strictEqual(m.state.flash.text, text);
+    assert.strictEqual(m.state.mine, 0);
+  }
+});
+
+test('fencing: waiting or repeating the same spot makes a dodge likelier', () => {
+  const m = riposte();
+  const s = m.state, spot = uncovered(m);
+  const now = m.spec.dodge(s, spot);
+  s.t = 1;
+  assert.ok(m.spec.dodge(s, spot) > now + 0.2);
+  s.last = spot;
+  assert.ok(m.spec.dodge(s, spot) > now + 0.4);
 });
 
 test('fencing: an attack nobody blocks is a touch against', () => {
@@ -415,6 +446,35 @@ test('canoe: each button takes the boat to its side', () => {
   }
 });
 
+// A canoe next to one rival boat, past the start.
+function beside(offset, mine, theirs) {
+  const m = underway('canoe');
+  const s = m.state;
+  s.time = 5;
+  const total = 42;
+  const rival = { total, lane: 0, x: 0, s: RaceRules.along(150, total, s.time), speed: 0, bump: 0, touching: false };
+  s.boats = [rival];
+  Object.assign(s, { s: rival.s - offset, speed: mine, gates: [] });
+  Events.step(m, DT, IDLE);
+  return { s, rival };
+}
+
+test('canoe: the rivals paddle the same river', () => {
+  const m = underway('canoe');
+  assert.strictEqual(m.state.boats.length, 5);
+  runFor(m, 5);
+  assert.ok(m.state.boats.every((b) => b.s > 5));
+});
+
+test('canoe: a hit from behind pushes ahead, running into a rival slows down', () => {
+  const pushed = beside(-1.5, 1.8); // it comes from behind
+  assert.strictEqual(pushed.s.flash.text, 'PUSHED AHEAD!');
+  assert.ok(pushed.s.speed > 5, `${pushed.s.speed}`);
+  const crashed = beside(1.5, 6); // we run into it
+  assert.strictEqual(crashed.s.flash.text, 'CRASH!');
+  assert.ok(crashed.s.speed < 3.5, `${crashed.s.speed}`);
+});
+
 test('canoe: tilting the phone does nothing', () => {
   const leaning = underway('canoe'), still = underway('canoe');
   tilted(leaning, 1, 30);
@@ -475,7 +535,7 @@ test('sailing: the right side of a buoy adds an arrow and the wrong one empties 
   for (const [buoy, side] of [[first, 1], [second, -1]]) {
     m.state.s = buoy.at - 0.01;
     m.state.speed = 5;
-    m.state.helm = m.state.wind = m.state.windTo = 0;
+    m.state.helm = 0;
     m.state.x = buoy.x + side * (buoy.red ? 1 : -1);
     Events.step(m, DT, IDLE);
     assert.strictEqual(m.state.power, side > 0 ? 1 : 0);
@@ -484,8 +544,6 @@ test('sailing: the right side of a buoy adds an arrow and the wrong one empties 
 
 test('sailing: the phone steers and the boat never capsizes', () => {
   const m = underway('sailing');
-  m.state.windTo = m.state.wind = 1;
-  m.state.change = 100;
   tilted(m, 3, 45);
   assert.strictEqual(m.state.x, m.spec.HALF);
   assert.ok(m.state.speed > 4);
@@ -499,7 +557,7 @@ function landing(off) {
   s.air = { t: 1, turned: 0 };
   s.y = under.y + 0.01;
   s.vy = -3;
-  s.angle = m.spec.water(s.crests, s.x + s.vx * DT).slope + off;
+  s.angle = m.spec.water(s.crests, s.x + s.vx * DT * m.spec.PACE).slope + off;
   Events.step(m, DT, IDLE);
   return s;
 }

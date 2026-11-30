@@ -1,6 +1,7 @@
 // Boxing rules: punches, dodges, the opponent's behaviour and the decision.
 // No DOM access. Sides are screen sides: 'left' or 'right'. The opponent's side is
-// the hand he throws with; every punch of his goes to the middle.
+// the hand he throws with; every punch of his goes to the middle. All our punches
+// go to his face: they get through while his guard is down.
 //
 // Bout phases: intro -> fight -> over.
 // Opponent cycle: guard -> windup -> strike -> guard.
@@ -17,13 +18,13 @@
   const HEALTH = 100;
   const STAMINA = 100;
   const REGEN = 24;            // stamina per second
-  const PUNCH = {
-    // miss: extra stamina lost when the punch is slipped. block: how easy to stop.
-    jab: { cost: 7, miss: 5, damage: 3, lands: 0.09, busy: 0.26, block: 1 },
-    uppercut: { cost: 18, miss: 10, damage: 8, lands: 0.22, busy: 0.6, block: 0.85 },
-  };
+  // miss: extra stamina lost when the punch is slipped or blocked.
+  const COUNTER = 0.8; // share of the usual windup when he answers punches thrown at his guard
+  const PUNCH = { cost: 9, miss: 12, damage: 6, lands: 0.1, busy: 0.32 };
+  const RAISE = 9;             // how fast his gloves go up and down, per second
+  const REACT = 0.22;          // seconds he takes to cover after being hit
   // The opponent's punch, and what slipping it costs him on top.
-  const SWING = { cost: 18, miss: 24 };
+  const SWING = { cost: 18, miss: 18 };
   const TIRED = 0.3;           // share of his defence left with no stamina
   const SLIP_TIME = 0.35;      // his dodge on screen
   const DODGE_TIME = 0.55;
@@ -32,14 +33,15 @@
   const WHIFF_COST = 50;       // stamina lost by dodging when no punch was coming
   const STRIKE = 0.3;
   const IMPACT = 0.12;         // moment of the strike that connects
-  const LATE = 0.55;           // share of the wind-up after which an uppercut stops it
+  const LATE = 0.55;           // share of the wind-up after which a punch stops it
 
   const DIFFICULTY = {
-    // block: chance of defending a punch while fresh and on guard. patience:
-    // defended punches it takes before he answers. regen: his stamina per second.
-    easy: { guard: [0.85, 1.7], windup: 0.63, block: 0.65, patience: 3, damage: 12, regen: 11 },
-    normal: { guard: [0.75, 1.5], windup: 0.55, block: 0.72, patience: 3, damage: 14, regen: 12 },
-    hard: { guard: [0.5, 1.2], windup: 0.43, block: 0.85, patience: 2, damage: 18, regen: 15 },
+    // up / open: seconds his guard stays up and down. block: chance of stopping a
+    // punch while fresh with the guard up. slip: chance of dodging one with it down.
+    // patience: defended punches it takes before he answers. regen: stamina per second.
+    easy: { guard: [1.1, 2.2], windup: 0.63, up: [0.5, 0.9], open: [0.8, 1.3], block: 0.93, slip: 0, patience: 3, damage: 12, regen: 11 },
+    normal: { guard: [1, 2], windup: 0.55, up: [0.6, 1.1], open: [0.55, 0.95], block: 0.93, slip: 0.1, patience: 3, damage: 14, regen: 12 },
+    hard: { guard: [0.8, 1.7], windup: 0.43, up: [0.8, 1.3], open: [0.65, 1], block: 0.95, slip: 0.08, patience: 2, damage: 16, regen: 13 },
   };
   const RIVALS = ['VEGA', 'ROSSI', 'TANAKA', 'OKORO', 'SILVA'];
 
@@ -66,6 +68,7 @@
         name: pick(RIVALS), country: pick(others), health: HEALTH,
         stamina: STAMINA, dodge: null,
         state: 'guard', t: 0, length: 1.2, side: 'left', flash: 0, landed: 0,
+        cover: true, coverT: 0.8, raise: 1,
       },
       events: [], // what happened, for the screen to show
     };
@@ -80,18 +83,27 @@
     o.length = length;
   }
 
+  const between = (bout, [min, max]) => min + bout.rng() * (max - min);
+
+  // Puts his guard up or down for a while.
+  function guard(bout, up) {
+    const o = bout.opponent;
+    o.cover = up;
+    o.coverT = between(bout, up ? bout.level.up : bout.level.open);
+  }
+
   function rest(bout) {
     bout.opponent.blocked = 0;
+    guard(bout, true);
     const [min, max] = bout.level.guard;
     enter(bout.opponent, 'guard', min + bout.rng() * (max - min));
   }
 
-  // type: 'jab' or 'uppercut'.
-  function punch(bout, side, type = 'jab') {
-    const p = bout.player, spec = PUNCH[type];
-    if (bout.phase !== 'fight' || p.punch || p.dodge || p.stamina < spec.cost) return false;
-    p.stamina -= spec.cost;
-    p.punch = { side, type, t: 0, done: false };
+  function punch(bout, side) {
+    const p = bout.player;
+    if (bout.phase !== 'fight' || p.punch || p.dodge || p.stamina < PUNCH.cost) return false;
+    p.stamina -= PUNCH.cost;
+    p.punch = { side, t: 0, done: false };
     return true;
   }
 
@@ -117,35 +129,42 @@
 
   function land(bout) {
     const p = bout.player, o = bout.opponent;
-    const { side, type } = p.punch;
-    const spec = PUNCH[type];
-    // A well timed uppercut catches the opponent as his punch is about to leave.
-    const timed = o.state === 'windup' && type === 'uppercut' && o.t >= o.length * LATE;
+    const { side } = p.punch;
+    // A well timed punch catches him as his own is about to leave.
+    const timed = o.state === 'windup' && o.t >= o.length * LATE;
     // A swinging opponent cannot be reached.
     if (o.state === 'strike' || (o.state === 'windup' && !timed)) {
       bout.events.push({ type: 'block', side });
       o.flash = 0;
       return;
     }
-    const fitness = TIRED + (1 - TIRED) * (o.stamina / STAMINA);
-    if (o.state === 'guard' && bout.rng() < bout.level.block * spec.block * fitness) {
-      o.flash = 0;
-      if (bout.rng() < 0.5) {
-        bout.events.push({ type: 'block', side });
-      } else { // he slips it, away from the glove
-        o.dodge = { direction: opposite(side), t: 0 };
-        spend(p, spec.miss);
-        bout.events.push({ type: 'miss', side });
+    if (o.state === 'guard') {
+      const covered = o.raise > 0.5;
+      const fitness = TIRED + (1 - TIRED) * (o.stamina / STAMINA);
+      if (bout.rng() < (covered ? bout.level.block : bout.level.slip) * fitness) {
+        o.flash = 0;
+        if (covered) { // into the gloves: arm weary
+          spend(p, PUNCH.miss);
+          bout.events.push({ type: 'block', side });
+        } else { // he slips it, away from the glove
+          o.dodge = { direction: opposite(side), t: 0 };
+          spend(p, PUNCH.miss);
+          bout.events.push({ type: 'miss', side });
+        }
+        if (++o.blocked >= bout.level.patience) { // answer now, and quicker
+          o.length = o.t;
+          o.quick = true;
+        }
+        return;
       }
-      if (++o.blocked >= bout.level.patience) o.length = o.t; // answer now
-      return;
     }
-    o.health = Math.max(0, o.health - spec.damage);
+    o.health = Math.max(0, o.health - PUNCH.damage);
     p.landed++;
     o.flash = 0.2;
     o.dodge = null;
-    bout.events.push({ type: 'hit', side, punch: type, damage: spec.damage });
+    bout.events.push({ type: 'hit', side, damage: PUNCH.damage });
     if (timed) rest(bout); // his punch never leaves
+    else if (!o.cover) o.coverT = Math.min(o.coverT, REACT); // he covers up
     if (o.health === 0) finish(bout, 'player', 'KO');
   }
 
@@ -175,6 +194,12 @@
       o.dodge.t += dt;
       if (o.dodge.t >= SLIP_TIME) o.dodge = null;
     }
+    if (o.state === 'guard') {
+      o.coverT -= dt;
+      if (o.coverT <= 0) guard(bout, !o.cover);
+    }
+    const target = o.state === 'guard' && o.cover ? 1 : 0;
+    o.raise += Math.max(-RAISE * dt, Math.min(RAISE * dt, target - o.raise));
     if (o.state === 'strike') {
       if (!o.hit && o.t >= IMPACT) strike(bout);
       if (bout.phase === 'fight' && o.t >= o.length) rest(bout);
@@ -183,7 +208,8 @@
         if (o.stamina < SWING.cost) return; // catching his breath
         o.side = bout.rng() < 0.5 ? 'left' : 'right';
         o.dodge = null;
-        enter(o, 'windup', bout.level.windup * (0.85 + bout.rng() * 0.3));
+        enter(o, 'windup', bout.level.windup * (0.85 + bout.rng() * 0.3) * (o.quick ? COUNTER : 1));
+        o.quick = false;
       } else if (o.state === 'windup') {
         o.hit = false;
         o.missed = false;
@@ -218,13 +244,12 @@
       }
     }
     if (p.punch) {
-      const spec = PUNCH[p.punch.type];
       p.punch.t += dt;
-      if (!p.punch.done && p.punch.t >= spec.lands) {
+      if (!p.punch.done && p.punch.t >= PUNCH.lands) {
         p.punch.done = true;
         land(bout);
       }
-      if (p.punch && p.punch.t >= spec.busy) p.punch = null;
+      if (p.punch && p.punch.t >= PUNCH.busy) p.punch = null;
     }
     if (bout.phase !== 'fight') return;
     stepOpponent(bout, dt);

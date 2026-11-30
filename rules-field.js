@@ -252,14 +252,17 @@
 
   // ---------- Diving ----------
 
-  const FLIGHT = 3.6;     // seconds from the board to the water without opening
-  const SPIN = 4.6;       // radians per second off the board
-  const SPIN_UP = 1.1;    // ...and how much faster every second
+  const FLIGHT = 8.4;     // seconds from the tower to the water without opening
+  const SPIN = 5;         // radians per second off the board
+  const SPIN_UP = 0.9;    // ...and how much faster every second
+  const TOWER = 42;       // metres of the tower: room for ten somersaults and more
   const OPEN_FALL = 0.8;  // seconds from opening to the water
   define({
     id: 'diving', name: 'DIVING', kind: 'score', attempts: 3, start: true,
-    FLIGHT, OPEN_FALL,
-    rival: (rng, level) => round((53 + (rng() - 0.5) * 22) * level.rivals),
+    FLIGHT, OPEN_FALL, TOWER,
+    // The rivals of the harder levels go for more somersaults.
+    rival: (rng, level) => round(({ easy: 72, normal: 100, hard: 128 }[level.name] + (rng() - 0.5) * 24)
+      * (level.rivals / { easy: 0.98, normal: 1.05, hard: 1.1 }[level.name])),
     // angle: 0 is feet down, PI is head down. The diver spins faster as the fall goes on,
     // and never quite at the same speed, so the moment cannot be learnt by heart.
     create: (env) => attempt(env, {
@@ -308,9 +311,9 @@
     act(s, a) {
       if (a.type === 'press') this.open(s);
     },
-    // Opens on the third pass through the green: two somersaults.
+    // Opens on the sixth pass through the green: five somersaults.
     bot: (s) => ({
-      input: {}, actions: s.phase === 'air' && s.angle >= Math.PI * 5 - 0.05 ? [{ type: 'press' }] : [],
+      input: {}, actions: s.phase === 'air' && s.angle >= Math.PI * 11 - 0.05 ? [{ type: 'press' }] : [],
     }),
   });
 

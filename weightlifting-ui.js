@@ -1,5 +1,5 @@
-// Weightlifting screen: weight choice, F and J keys (arcade buttons on a phone), vibration,
-// referee lights and results.
+// Weightlifting screen: weight choice, the LEFT and RIGHT buttons (A and L keys),
+// vibration, referee lights and results.
 (function (root) {
   'use strict';
 
@@ -7,7 +7,8 @@
   const GUARD = 0.6;
   const PRESS_TIME = 90;   // ms a key stays down after a tap
   const IDLE_HINT = 700;   // ms without taps before the keys press themselves again
-  const KEYS = { KeyF: 'left', KeyJ: 'right' };
+  // A and L like the other events; F and J, under the index fingers, work too.
+  const KEYS = { KeyA: 'left', KeyL: 'right', KeyF: 'left', KeyJ: 'right' };
 
   const UNIT = 1.5; // stage units for each unit of the athlete model
   // Poses of the athlete model: bar height, hips, knees forward, bar depth, then the
@@ -80,14 +81,14 @@
         const touch = mobile.isTouch();
         return {
           k: 1, ox: W / 2, oy: 0, half: 84,
-          title: 5, gauge: 33, bars: { x: [44, 276], y: 46, h: touch ? 70 : 96 }, meter: { x: 299, y: 48, h: touch ? 66 : 90 },
-          pads: { x: [35, 285], y: H - 20, r: 20 },
+          title: 5, gauge: 33, bars: { x: [44, 276], y: 46, h: 70 }, meter: { x: 299, y: 48, h: 66 },
+          pads: { x: [6, W - 60], y: H - 54, w: 54, h: 48 },
           buttons: { y: 157, h: 17 },
         };
       }
       const k = H >= 380 ? 4 / 3 : 1;
       const tallPhone = H >= 380;
-      const room = mobile.isTouch() ? Math.max(70, H * 0.21) : Math.max(36, H * (tallPhone ? 0.17 : 0.12));
+      const room = Math.max(84, H * (mobile.isTouch() ? 0.21 : 0.17));
       const feet = Math.round(H - bottom - room);
       const oy = feet - LiftArt.FLOOR * k;
       const y = top + (tallPhone ? 84 : 72);
@@ -96,7 +97,7 @@
         k, ox: W / 2, oy, half: k > 1 ? 62 : 84,
         title: top + 40, gauge: top + 67, bars: { x: [30, W - 30], y, h: tall },
         meter: { x: W - 11, y, h: tall }, buttons: { y: feet + 9, h: 22 },
-        pads: { x: [43, W - 43], y: Math.round(H - bottom - 25), r: 28 },
+        pads: { x: [6, W / 2 + 4], y: Math.round(H - bottom - 78), w: W / 2 - 10, h: 70 },
       };
     }
 
@@ -135,8 +136,8 @@
         return;
       }
       if (contest.phase === 'choose') {
-        if (['KeyF', 'ArrowLeft', 'ArrowDown'].includes(e.code)) Weightlifting.changeWeight(contest, -1);
-        else if (['KeyJ', 'ArrowRight', 'ArrowUp'].includes(e.code)) Weightlifting.changeWeight(contest, 1);
+        if (['KeyA', 'KeyF', 'ArrowLeft', 'ArrowDown'].includes(e.code)) Weightlifting.changeWeight(contest, -1);
+        else if (['KeyL', 'KeyJ', 'ArrowRight', 'ArrowUp'].includes(e.code)) Weightlifting.changeWeight(contest, 1);
         else if (e.code === 'Enter' || e.code === 'Space') Weightlifting.lift(contest);
       } else if (KEYS[e.code]) {
         held[KEYS[e.code]] = true;
@@ -257,9 +258,6 @@
       };
     }
 
-    // Height of the bar on the stage.
-    const barY = (p) => LiftArt.FLOOR - p.bar * UNIT;
-
     // The athlete model in the pose, seen from the front (its x is mirrored).
     function lifter(p, half) {
       const country = Countries.byId(contest.player.country);
@@ -288,28 +286,8 @@
       avatar.draw(ctx, 0, LiftArt.FLOOR, UNIT, look, { move }, Math.PI);
     }
 
-    // F and J under the plates, moving with the bar.
-    function keys(p, half, now) {
-      const { phase, started, result } = contest;
-      if (phase === 'choose' || phase === 'lift') return;
-      if (phase === 'landed' && result.mark !== null) return;
-      const tilt = Weightlifting.tilt(contest);
-      // Until the player taps, the keys show what to do by pressing themselves.
-      const hint = phase === 'pull' && (!started || now - lastTapAt > IDLE_HINT) && Math.floor(now / 110) % 2 === 0;
-      for (const [sign, side, letter] of [[-1, 'left', 'F'], [1, 'right', 'J']]) {
-        const edge = view.layout.portrait ? view.W / 2 / places().k - 14 : Infinity;
-        const x = Math.max(-edge, Math.min(edge, (p.x || 0) + sign * (half * 0.86 + 8)));
-        const y = Math.min(152, art.barAt(barY(p), p.tilt, sign * 0.86) + 21);
-        const down = phase !== 'landed' && (held[side] || now - pressedAt[side] < PRESS_TIME || hint);
-        let mood = 'idle';
-        if (phase === 'landed') mood = 'off';
-        else if (phase === 'pull' && unstable() && Math.sign(tilt) === sign) mood = 'alert';
-        else if (phase === 'hold' && contest.markers[side].stopped !== null) mood = 'off';
-        art.keycap(x, y, letter, { down, mood });
-      }
-    }
-
-    // On touch screens, two arcade buttons stand where the thumbs are.
+    // The same two big buttons as in the other events: yellow when one is to be pressed,
+    // grey when it has nothing to do.
     function pads(now) {
       const { phase, started, result } = contest;
       if (phase === 'choose' || phase === 'lift') return;
@@ -317,20 +295,20 @@
       const at = places().pads;
       const tilt = Weightlifting.tilt(contest);
       // Until the player taps, the buttons show what to do by pressing themselves.
-      const hint = phase === 'pull' && (!started || now - lastTapAt > IDLE_HINT);
-      [[-1, 'left', 'red'], [1, 'right', 'blue']].forEach(([sign, side, own], i) => {
-        const since = now - pressedAt[side];
-        let press = held[side] || since < PRESS_TIME ? 1 : Math.max(0, 1 - (since - PRESS_TIME) / 70);
-        if (hint) press = Math.max(0, Math.sin((now / 360) * Math.PI * 2)) ** 0.5;
-        let color = own, alert = false;
-        if (phase === 'landed') { color = 'off'; press = 0; }
-        else if (phase === 'hold' && contest.markers[side].stopped !== null) { color = 'green'; press = 1; }
-        else if (phase === 'pull' && unstable() && Math.sign(tilt) === sign) alert = Math.floor(now / 100) % 2 === 0;
-        const burst = phase !== 'landed' && since < 220 ? since / 220 : null;
-        art.arcadeButton(at.x[i], at.y, at.r, color, { press, alert, burst });
-        if (phase === 'pull' && unstable() && Math.sign(tilt) === sign) {
-          text('TAP!', at.x[i], at.y - at.r * 1.35 - 6, alert ? '#ffd54a' : '#ff9d3d', 1, 'center');
-        }
+      const hint = phase === 'pull' && (!started || now - lastTapAt > IDLE_HINT) && Math.floor(now / 180) % 2 === 0;
+      [[-1, 'left', 'LEFT', 'A'], [1, 'right', 'RIGHT', 'L']].forEach(([sign, side, name, letter], i) => {
+        const down = phase !== 'landed' && (held[side] || now - pressedAt[side] < PRESS_TIME || hint);
+        let lit = phase !== 'landed';
+        // With the bar leaning, only the low side asks to be tapped.
+        if (phase === 'pull' && unstable()) lit = Math.sign(tilt) === sign;
+        if (phase === 'hold') lit = contest.markers[side].stopped === null;
+        const x = at.x[i], y = at.y + (down ? 2 : 0);
+        rect(x, at.y + 3, at.w, at.h, '#10101c');
+        rect(x, y, at.w, at.h, lit ? '#f9d56e' : '#6a6a88');
+        if (lit) rect(x + 3, y + 3, at.w - 6, 3, '#fff6d0');
+        if (down) rect(x + 3, y + 5, at.w - 6, 3, '#ffffff');
+        const label = mobile.isTouch() ? name : letter;
+        text(label, x + at.w / 2, y + at.h / 2 - 5, '#10101c', label.length * 8 > at.w - 4 ? 1 : 2, 'center');
       });
     }
 
@@ -346,9 +324,8 @@
       ctx.setTransform(res * at.k, 0, 0, res * at.k, Math.round(res * at.ox), Math.round(res * (at.oy + jolt)));
       art.platform(at.k > 1 ? 130 : view.layout.portrait ? 180 : 200);
       lifter(p, at.half);
-      if (!mobile.isTouch()) keys(p, at.half, now);
       ctx.restore();
-      if (mobile.isTouch()) pads(now);
+      pads(now);
     }
 
     function heading(title, subtitle, color = '#ffffff') {
@@ -385,7 +362,7 @@
       const range = bars.h - 2;
       const at = (v) => Math.round(bars.y + bars.h - 1 - range * v);
       Weightlifting.SIDES.forEach((side, i) => {
-        const x = bars.x[i], letter = i ? 'J' : 'F';
+        const x = bars.x[i], letter = i ? 'L' : 'A';
         const { stopped } = contest.markers[side];
         const missed = contest.result && contest.result.mark === null && contest.result.side === side;
         const done = stopped !== null && !missed;
@@ -429,7 +406,7 @@
       ui.shade(view.W / 2 - 66, y - 3, 132, 36);
       text(`${contest.weight} KG`, view.W / 2, y, '#ffd54a', 3, 'center');
       text(rival ? `TO BEAT: ${rival} KG` : 'CHOOSE YOUR WEIGHT', view.W / 2, y + 19, '#ffffff', 1, 'center');
-      if (!touch) text('F / J: WEIGHT - ENTER: LIFT', view.W / 2, y + 27, '#bdb6e0', 1, 'center');
+      if (!touch) text('A / L: WEIGHT - ENTER: LIFT', view.W / 2, y + 27, '#bdb6e0', 1, 'center');
       shell.button(boxes.less, '- 5', contest.weight > contest.floor ? '#9ab' : '#556');
       shell.button(boxes.lift, 'LIFT', '#5be37d');
       shell.button(boxes.more, '+ 5', contest.weight < Weightlifting.MAX_WEIGHT ? '#9ab' : '#556');
@@ -472,9 +449,9 @@
       }
       if (phase === 'pull') {
         if (unstable()) {
-          const low = Weightlifting.tilt(contest) > 0 ? (touch ? 'RIGHT' : 'J') : (touch ? 'LEFT' : 'F');
+          const low = Weightlifting.tilt(contest) > 0 ? (touch ? 'RIGHT' : 'L') : (touch ? 'LEFT' : 'A');
           heading('UNSTABLE!', `TAP ${low} FASTER`, '#ff9d3d');
-        } else heading('PULL!', touch ? 'TAP LEFT + RIGHT EVENLY' : 'TAP F + J EVENLY');
+        } else heading('PULL!', touch ? 'TAP LEFT + RIGHT EVENLY' : 'TAP A + L EVENLY');
         stability();
         meter();
       } else if (phase === 'lift') {

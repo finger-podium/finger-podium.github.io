@@ -159,6 +159,52 @@
     return p;
   }
 
+  // The gymnastic elements of the beam, `k` 0..1 through each one; `way` is -1 or 1.
+  // Returns the pose, whether it is seen side on, how much she has turned around
+  // herself and how high above the beam she is.
+  function gym(name, k, way = 1) {
+    const air = Math.sin(Math.PI * clamp(k)), through = smooth(k);
+    const reach = smooth(air * 1.5); // gets there early and holds it
+    const out = { side: false, turn: 0, hop: 0, move: make() };
+    const p = out.move;
+    const overhead = (e) => sides((s) => arm([s * lerp(13.5, 10, e), lerp(37, 60, e), 0], [s * lerp(14, 5, e), lerp(30, 74, e), 0]));
+    if (name === 'SPLIT LEAP') {
+      out.side = true;
+      out.hop = air * 30;
+      p.legs = sides((s) => limb([s * 4, lerp(12, 20, reach), -s * 14 * reach], [s * 4, lerp(2, 23, reach), -s * 29 * reach]));
+      p.arms = sides((s) => arm([s * 14, lerp(37, 52, reach), -s * 9 * reach], [s * 15, lerp(30, 60, reach), -s * 19 * reach]));
+    } else if (name === 'STRADDLE JUMP') {
+      out.hop = air * 28;
+      p.legs = sides((s) => limb([s * lerp(5, 18, reach), lerp(12, 21, reach), 0], [s * lerp(5, 32, reach), lerp(2, 26, reach), 0]));
+      p.arms = sides((s) => arm([s * lerp(13.5, 22, reach), lerp(37, 54, reach), 0], [s * lerp(14, 31, reach), lerp(30, 65, reach), 0]));
+    } else if (name === 'BACK FLIP') {
+      out.side = true;
+      out.hop = air * 40;
+      out.move = dive(air, -through * Math.PI * 2);
+    } else if (name === 'HANDSTAND') {
+      out.hop = reach * 6;
+      p.roll = way * reach * Math.PI;
+      p.arms = overhead(reach);
+      p.legs = sides((s) => limb([s * lerp(5, 9, reach), 12, 0], [s * lerp(5, 15, reach), 2, 0]));
+    } else if (name === 'PIROUETTE') {
+      out.turn = way * through * Math.PI * 4;
+      out.hop = air * 4;
+      p.arms = overhead(reach);
+      p.legs[0] = limb([lerp(-5, -13, reach), lerp(12, 19, reach), 5 * reach], [-4, lerp(2, 13, reach), 3 * reach]);
+    } else if (name === 'CARTWHEEL') {
+      p.roll = way * through * Math.PI * 2;
+      p.arms = sides((s) => arm([s * lerp(13.5, 17, reach), lerp(37, 56, reach), 0], [s * lerp(14, 25, reach), lerp(30, 69, reach), 0]));
+      p.legs = sides((s) => limb([s * lerp(5, 12, reach), 12, 0], [s * lerp(5, 21, reach), 2, 0]));
+    } else { // ARABESQUE: one leg high behind, arms open
+      out.side = true;
+      p.lean = 8 * reach;
+      p.legs[1] = limb([5, lerp(12, 25, reach), -14 * reach], [5, lerp(2, 36, reach), -30 * reach]);
+      p.arms = [arm([-14, lerp(37, 47, reach), 10 * reach], [-14, lerp(30, 50, reach), 22 * reach]),
+        arm([17, lerp(37, 43, reach), -6 * reach], [24, lerp(30, 46, reach), -12 * reach])];
+    }
+    return out;
+  }
+
   // Shooting a shotgun; `lift` raises the barrel (-1..1).
   function shoot(raise, kick = 0) {
     const p = make({ lean: -kick * 3 });
@@ -281,7 +327,7 @@
   }
 
   const kinds = {
-    run, javelin, flop, plant, takeoff, dive, swim, row, cycle, climb, surf, balance,
+    run, javelin, flop, plant, takeoff, dive, swim, row, cycle, climb, surf, balance, gym,
     shoot, paddle, kick, keeper, fence, press, lotus, juggle, rifle,
   };
 

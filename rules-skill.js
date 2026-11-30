@@ -26,8 +26,9 @@
   // crest. In the air, tilting turns it; it has to come down along the slope of the water.
   const WAVE = 35;
   const GRAVITY = 10;
-  const CRUISE = 13;         // m/s on the water
-  const TURNING = 2.8;       // radians per second with the phone at full tilt
+  const CRUISE = 13;         // m/s on the water, before PACE
+  const PACE = 1.65;         // the whole sea runs this much faster, for the rush of speed
+  const TURNING = 3.9;       // radians per second with the phone at full tilt
   const DEAD = 3, LEAN = 38; // degrees of tilt that do nothing, and that turn at full speed
   const SMOOTH = 9;          // how fast the board follows the phone, per second
   const FORGIVE = 0.75;      // radians off the slope a landing can be
@@ -61,8 +62,8 @@
   }
 
   define({
-    id: 'surfing', name: 'SURFING', kind: 'score', attempts: 1, WAVE, water,
-    rival: scores(540, 170),
+    id: 'surfing', name: 'SURFING', kind: 'score', attempts: 1, WAVE, PACE, water,
+    rival: scores(860, 260),
     create(env) {
       const s = base(env, {
         x: 0, y: 0, vx: CRUISE, vy: 0, angle: 0, tilt: 0, air: null, down: 0, points: 0, falls: 0,
@@ -79,12 +80,12 @@
       s.tilt += ((input.tiltX || 0) - s.tilt) * Math.min(1, dt * SMOOTH);
       while (s.crests[s.crests.length - 1].x < s.x + 60) crest(s);
       if (s.crests[1].x < s.x - 30) s.crests.shift();
-      const before = s.x;
+      const before = s.x, run = dt * PACE; // seconds of sea in this frame
       if (s.air) {
-        s.air.t += dt;
-        s.vy -= GRAVITY * dt;
-        s.x += s.vx * dt;
-        s.y += s.vy * dt;
+        s.air.t += run;
+        s.vy -= GRAVITY * run;
+        s.x += s.vx * run;
+        s.y += s.vy * run;
         const tilt = s.tilt;
         const lean = clamp((Math.abs(tilt) - DEAD) / (LEAN - DEAD)) ** 1.3 * Math.sign(tilt);
         const turn = -lean * TURNING * dt; // right: nose down
@@ -93,8 +94,8 @@
         if (s.air.t > 0.25 && s.vy < 0 && s.y <= water(s.crests, s.x).y) this.land(s);
       } else {
         const cruise = s.down > 0 ? 7 : CRUISE;
-        s.vx += (cruise - s.vx) * Math.min(1, dt * 0.8);
-        s.x += s.vx * dt;
+        s.vx += (cruise - s.vx) * Math.min(1, run * 0.8);
+        s.x += s.vx * run;
         const here = water(s.crests, s.x);
         s.y = here.y;
         s.angle = here.slope;
@@ -108,7 +109,7 @@
             s.air = { t: 0, turned: 0 };
           }
         }
-        s.points += s.down > 0 ? 0 : s.vx * dt;
+        s.points += s.down > 0 ? 0 : s.vx * run;
       }
       if (s.time >= WAVE) end(s, round(s.points));
     },
@@ -158,17 +159,24 @@
   // An arrow shows the next element: swipe that way. The sooner, the better it scores.
   const CUES = 14, MOVES = ['up', 'down', 'left', 'right'];
   const LIMIT = 1.5, SHARP = 0.4; // seconds to answer at most, and for full marks
+  // What the gymnast performs for each arrow, taking turns; and how long it takes.
+  const ELEMENTS = {
+    up: ['SPLIT LEAP', 'STRADDLE JUMP'], down: ['BACK FLIP', 'HANDSTAND'],
+    left: ['CARTWHEEL', 'PIROUETTE'], right: ['CARTWHEEL', 'ARABESQUE'],
+  };
+  const SHOW = 0.95;
   define({
-    id: 'beam', name: 'BALANCE BEAM', kind: 'score', attempts: 1, CUES,
+    id: 'beam', name: 'BALANCE BEAM', kind: 'score', attempts: 1, CUES, ELEMENTS, SHOW,
     rival: (rng, level) => round(clamp((11.6 + (rng() - 0.5) * 2.2) * level.rivals, 5, 15.5)),
     create: (env) => base(env, {
       cue: null, wait: 1.2, asked: 0, hit: 0, falls: 0, sum: 0, doing: null, wobble: 0, last: null,
+      spot: 0, turns: { up: 0, down: 0, left: 0, right: 0 }, // where on the beam: -1..1
     }),
     // Seconds the arrow stays; a little less with every element.
     limit: (s) => (LIMIT - s.asked * 0.025) * s.ease,
     step(s, dt) {
       tick(s, dt);
-      if (s.doing && (s.doing.t += dt) > 0.7) s.doing = null;
+      if (s.doing && (s.doing.t += dt) > SHOW) s.doing = null;
       s.wobble = Math.max(0, s.wobble - dt);
       const c = s.cue;
       if (c) {
@@ -200,9 +208,13 @@
       const quality = clamp(1 - (c.t - SHARP) / (c.limit - SHARP), 0.15, 1);
       s.sum += quality;
       s.hit++;
-      s.doing = { dir: a.dir, t: 0 };
+      const name = ELEMENTS[a.dir][s.turns[a.dir]++ % 2];
+      s.doing = { dir: a.dir, t: 0, name, from: s.spot };
+      // Cartwheels travel along the beam, and the flip goes back towards the middle.
+      if (name === 'CARTWHEEL') s.spot = clamp(s.spot + (a.dir === 'left' ? -0.7 : 0.7), -1, 1);
+      else if (name === 'BACK FLIP') s.spot = clamp(s.spot - Math.sign(s.spot || 1) * 0.6, -1, 1);
       s.cue = null;
-      s.wait = 0.75;
+      s.wait = SHOW + 0.05;
       say(s, quality > 0.85 ? 'PERFECT!' : quality > 0.5 ? 'GOOD' : 'LATE', quality > 0.5);
     },
     bot: (s) => ({ input: {}, actions: s.cue && s.cue.t > 0.45 ? [{ type: 'move', dir: s.cue.dir }] : [] }),
@@ -232,10 +244,10 @@
     step(s, dt, input) {
       tick(s, dt);
       if (input.tiltX !== null) {
-        // The sight follows the phone smoothly; vertically inverted, like a real one.
+        // The sight follows the phone smoothly: raising one aims up.
         const k = Math.min(1, dt * STEADY);
         s.aim.x += (clamp(0.5 + input.tiltX / REACH_DEG) - s.aim.x) * k;
-        s.aim.y += (clamp(0.45 - input.tiltY / REACH_DEG) - s.aim.y) * k;
+        s.aim.y += (clamp(0.45 + input.tiltY / REACH_DEG) - s.aim.y) * k;
       } else if (input.aim) s.aim = { x: clamp(input.aim.x), y: clamp(input.aim.y) };
       if (s.shot && (s.shot.t += dt) > 0.25) s.shot = null;
       const c = s.clay;
@@ -272,7 +284,7 @@
       const c = s.clay;
       return {
         // Leads a little, since the sight trails behind.
-        input: { tiltX: c ? (c.x + c.vx / STEADY - 0.5) * REACH_DEG : 0, tiltY: c ? (0.45 - c.y - c.vy / STEADY) * REACH_DEG : 0 },
+        input: { tiltX: c ? (c.x + c.vx / STEADY - 0.5) * REACH_DEG : 0, tiltY: c ? (c.y + c.vy / STEADY - 0.45) * REACH_DEG : 0 },
         actions: c && c.t > 0.6 ? [{ type: 'shoot' }] : [],
       };
     },
@@ -508,11 +520,16 @@
   // ---------- Fencing ----------
 
   // First person. The rival's sword keeps moving towards its next attack and stops dead
-  // when it is time to block: a stroke across it does it. A blocked rival is open, and
-  // a stroke across the green line scores.
+  // when it is time to block: a stroke across it does it. A blocked rival is open: pick
+  // a spot of his body and watch the thrust in slow motion. He parries it if his sword
+  // covers that spot, and may get out of the way: more so the longer you take, and if
+  // you go for the same place twice.
   const TOUCHES = 5;
   const TELL = 1.5;     // seconds an attack takes to arrive
-  const OPEN = 1.1;     // seconds the rival stays open
+  const OPEN = 1.3;     // seconds the rival stays open
+  const BODY = ['mask', 'shoulder', 'chest', 'belly', 'leg'];
+  const THRUST = 1.6;   // seconds a thrust takes, in slow motion
+  const DODGED = 0.7;   // seconds he takes to get back on guard
   const REACH_PAST = 0.05; // how far beyond the ends of a line still counts
 
   // A line to cross, in a square 0..1 with y downwards.
@@ -532,9 +549,10 @@
   }
 
   define({
-    id: 'fencing', name: 'FENCING', kind: 'duel', TOUCHES, crosses,
+    id: 'fencing', name: 'FENCING', kind: 'duel', TOUCHES, BODY, THRUST, crosses,
     create: (env) => base(env, {
       mine: 0, theirs: 0, move: 'guard', t: 0, wait: 2.6, line: null, tried: false, slash: null,
+      cover: null, target: null, last: null, result: null,
       upcoming: target(env.rng), // the next attack, which his sword is already heading for
     }),
     // Seconds of each phase.
@@ -543,7 +561,11 @@
     next(s, move, wait = 0) {
       Object.assign(s, { move, t: 0, wait, tried: false });
       if (move === 'attack') s.line = s.upcoming;
-      if (move === 'open') s.line = target(s.rng);
+      if (move === 'open') {
+        const others = BODY.filter((spot) => spot !== s.cover);
+        s.cover = others[Math.floor(s.rng() * others.length)];
+        s.target = s.result = null;
+      }
       if (move === 'guard') s.upcoming = target(s.rng);
     },
     touch(s, mine) {
@@ -561,32 +583,49 @@
       else if (s.move === 'open' && s.t >= this.opening(s)) {
         say(s, 'TOO SLOW', false);
         this.next(s, 'guard', 0.8);
+      } else if (s.move === 'thrust' && s.t >= THRUST) {
+        if (s.result === 'touch') this.touch(s, true);
+        else {
+          say(s, s.result === 'parry' ? 'PARRIED!' : 'DODGED!', false);
+          this.next(s, 'dodged');
+        }
+      } else if (s.move === 'dodged' && s.t >= DODGED) {
+        this.next(s, 'guard', 0.5 + s.rng() * 0.9);
       } else if ((s.move === 'scored' || s.move === 'struck') && s.t >= 1.1) {
         this.next(s, 'guard', 0.6 + s.rng() * 1.2);
       }
     },
-    // slash: a stroke of the finger from a to b. One try for each line.
+    // How likely he is to get out of the way of a thrust at `spot` chosen now.
+    dodge(s, spot) {
+      const late = clamp(s.t / this.opening(s));
+      return clamp((0.04 + 0.55 * late) * s.strength ** 3 + (spot === s.last ? 0.3 : 0), 0, 0.9);
+    },
+    // slash: a stroke of the finger from a to b, to block. strike: the spot to hit.
     act(s, a) {
+      if (a.type === 'strike') {
+        if (s.move !== 'open' || !BODY.includes(a.spot)) return;
+        const result = a.spot === s.cover ? 'parry' : s.rng() < this.dodge(s, a.spot) ? 'dodge' : 'touch';
+        s.buzz = 40;
+        this.next(s, 'thrust');
+        Object.assign(s, { target: a.spot, last: a.spot, result });
+        return;
+      }
       if (a.type !== 'slash') return;
       if (Math.hypot(a.b[0] - a.a[0], a.b[1] - a.a[1]) < 0.12) return;
       s.slash = { a: a.a, b: a.b, t: 0 };
-      if ((s.move !== 'attack' && s.move !== 'open') || s.tried) return;
-      const good = crosses(s.line, a.a, a.b);
+      if (s.move !== 'attack' || s.tried) return;
       s.tried = true;
-      if (s.move === 'attack') {
-        if (!good) return say(s, 'MISSED', false);
-        s.buzz = 40;
-        say(s, 'BLOCK! NOW CUT');
-        this.next(s, 'open');
-      } else if (good) this.touch(s, true);
-      else {
-        say(s, 'MISSED', false);
-        this.next(s, 'guard', 0.8);
-      }
+      if (!crosses(s.line, a.a, a.b)) return say(s, 'MISSED', false);
+      s.buzz = 40;
+      say(s, 'BLOCK! NOW HIT HIM');
+      this.next(s, 'open');
     },
     bot(s) {
       const actions = [];
-      if ((s.move === 'attack' || s.move === 'open') && !s.tried && s.t > 0.45) {
+      if (s.move === 'open' && s.t > 0.45) {
+        actions.push({ type: 'strike', spot: BODY.find((spot) => spot !== s.cover && spot !== s.last) });
+      }
+      if (s.move === 'attack' && !s.tried && s.t > 0.45) {
         const { a, b } = s.line;
         const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
         const n = [-(b[1] - a[1]) / 2, (b[0] - a[0]) / 2];

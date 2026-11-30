@@ -111,11 +111,12 @@ aim, and pushing forward again relaxes the string to cancel the shot.
 ## Boxing
 
 - One 60 second bout, ending by knockout or on health points.
-- The opponent blocks or slips most punches on guard and answers if you keep hammering him.
+- He answers if you keep hammering his guard.
 - A flashing glove and `!` announce a punch. It always comes down the middle, so dodging to
   either side slips it. Dodging leans and ducks your head under the punch while you stay on
   your spot.
-- A late uppercut stops the opponent's punch.
+- Every punch goes to the face. The opponent raises and lowers his guard: hit while it is
+  down; with it up he blocks most punches. A late punch stops his own.
 - Nobody gets dazed: what a slipped punch costs is stamina. Both boxers spend it to punch,
   and extra when they miss. A tired opponent heaves, lets his guard sag, defends worse and
   needs a breath before attacking: that is the time to unload.
@@ -124,7 +125,6 @@ aim, and pushing forward again relaxes the string to cancel the shot.
 | Action | Phone | Keyboard | Mouse / trackpad |
 |---|---|---|---|
 | Left / right punch | Tap that half of the screen | A / D | Click that half |
-| Uppercut | Swipe up on that half | Q / E | Drag up |
 | Dodge | Tilt the phone, or swipe sideways | Left / Right | Drag sideways |
 
 Android phones vibrate every time you are hit.
@@ -146,12 +146,12 @@ Over plain `http://<computer-ip>:8000` use the sideways swipe.
 
 | Action | Keyboard | Phone |
 |---|---|---|
-| Choose the weight | F / J or arrows | `-5` and `+5` buttons |
+| Choose the weight | A / L or arrows | `-5` and `+5` buttons |
 | Start the lift | Enter or Space | `LIFT` button |
-| Left / right side | F / J | Tap that half of the screen |
+| Left / right side | A / L | Tap that half of the screen |
 
-On a phone two arcade buttons, red on the left and blue on the right, press in with each tap,
-flash on the side that is falling behind and stay down in green once a hold is timed right.
+The same two LEFT and RIGHT buttons as in the other events sit at the bottom: with the bar
+leaning only the low side stays yellow, and in the hold a side turns grey once it is timed.
 Tapping anywhere on that half of the screen works too.
 
 Android phones vibrate with the effort. iPhone Safari and computers do not vibrate.
@@ -171,11 +171,11 @@ All of them are one attempt at a time; javelin throws have three and heights end
 
 | Event | Phone | Computer |
 |---|---|---|
-| 100 m freestyle | Tap left and right in turn; tap when the ring around the next button is full for a whole stroke; swipe up at the wall | A / L in turn; Space turns |
-| Diving | The diver jumps on the "go" and spins; tap once while his head is in the green. Each full spin adds difficulty | Space once |
+| 100 m freestyle | Tap left and right in turn; tap when the ring around the next button is full for a whole stroke | A / L in turn |
+| Diving | The diver jumps off a 42 m tower on the "go" and spins, with time for ten somersaults; tap once while his head is in the green. Each full spin adds difficulty | Space once |
 | Rowing | The game lights the left, both or right button: tap it (two fingers also count as both). The sooner, the faster the boat; the wrong one drags it; the phone vibrates on every press | A / L / Space for left, right, both |
-| Canoe slalom | Two buttons: each tap is a stroke that moves the canoe to that side (rushed ones push less; the phone vibrates), holding one keeps turning; a missed gate adds 2 s | A or Left / L or Right |
-| Sailing | Tilt to steer, allowing for the drift of the gusts; red buoys on their right, yellow on their left; good ones fill the power arrows | Left / Right arrows |
+| Canoe slalom | Two buttons: each tap is a stroke that moves the canoe to that side (rushed ones push less; the phone vibrates), holding one keeps turning; a missed gate adds 2 s. The rivals share the river: running into one costs speed, and one that hits you from behind shoves you ahead | A or Left / L or Right |
+| Sailing | Tilt to steer around buoys that zigzag across the course; red ones on their right, yellow on their left; good ones fill the power arrows | Left / Right arrows |
 | Surfing | Side view: tall breaking waves or barely a ripple; every crest throws the board up; tilt to turn it and land it along the slope; full spins score | Arrows turn the board |
 | Track cycling | Tap the pedals in turn; keep the cadence in the green, too fast burns the legs | A / L (or Left / Right) in turn |
 
@@ -184,11 +184,11 @@ All of them are one attempt at a time; javelin throws have three and heights end
 | Event | Phone | Computer |
 |---|---|---|
 | Speed climbing | Touch the lit circle on your wall (two red ones at once); a miss slips you down. The rival climbs beside you with no lights | A / L; Space for both |
-| Balance beam | Swipe where the arrow points before its timer runs out: the sooner, the better the mark | Arrow keys |
-| Trap shooting | Move the phone to aim, with the vertical axis inverted (down aims up); tap to shoot | Mouse aims; arrows (down aims up); click or Space |
+| Balance beam | Swipe where the arrow points before its timer runs out: the sooner, the better the mark. Each hit is performed: leaps, flips, handstands, pirouettes, cartwheels and arabesques | Arrow keys |
+| Trap shooting | Move the phone to aim; tap to shoot | Mouse or arrows aim; click or Space |
 | Table tennis | Swipe up to drive, down to cut; the faster the swipe the faster the ball, its angle places it. High balls: swipe fast to smash. Too much power with poor timing goes out | Space fast, Up soft, Down cut; Left / Right place it |
 | Penalty kicks | Tap one of 8 spots, then tap while the power is in the green; in goal, tap where to dive | Arrows choose; Space confirms and kicks |
-| Fencing | Over the shoulder. The rival's sword keeps moving and stops dead as he attacks: swipe across it to block, then cut across the green line to score; first to 5 | Drag the mouse across the same lines |
+| Fencing | Over the shoulder. The rival's sword keeps moving and stops dead as he attacks: swipe across it to block, then tap the spot of his body to hit (not the one his sword covers). The thrust plays in slow motion and he may dodge it, more so if you take long or repeat the spot; first to 5 | Drag the mouse to block and click the spot |
 
 Without a motion sensor (or without permission to use it), dragging a finger tilts instead; trap
 shooting aims by tapping. These controls were checked with emulated touches and have yet to be
@@ -426,7 +426,7 @@ Planned features are listed in [ROADMAP.md](ROADMAP.md).
 | `blocks.js` | Boxing gloves drawn flat on the screen, for the ones close to the camera |
 | `boxing.js` / `boxing-ui.js` | Boxing rules and opponent (testable), screen and tilt input |
 | `weightlifting.js` / `weightlifting-ui.js` | Weightlifting rules (testable), screen and vibration |
-| `lift-art.js` | Weightlifting hall, platform, keycaps and arcade buttons |
+| `lift-art.js` | Weightlifting hall and platform |
 | `scene3d.js` | Small 3D camera for the infield events |
 | `fieldui.js` | HUD and results shared by the events |
 | `render.js` | Chase camera, ground, stands, hurdles and sprites |

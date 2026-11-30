@@ -291,12 +291,10 @@
           if (p) disc(p.x, p.y, Math.max(1, Math.round(0.09 * p.s)), wrap(n, 6) < 3 ? '#fff' : '#d9283c');
         }
       }
-      // The walls: the turn at 50 m and the finish.
-      for (const wall of [50, 100]) {
-        const z = (wall - s.s) * 0.9 + 0.8;
-        if ((wall === 50 && s.turned) || z > 45) continue;
-        poly([[-9, 0, z], [9, 0, z], [9, 0.7, z], [-9, 0.7, z]], '#c9c9d6');
-        poly([[-9, 0.55, z], [9, 0.55, z], [9, 0.7, z], [-9, 0.7, z]], '#f4f4f4');
+      const wall = (100 - s.s) * 0.9 + 0.8; // the finish
+      if (wall <= 45) {
+        poly([[-9, 0, wall], [9, 0, wall], [9, 0.7, wall], [-9, 0.7, wall]], '#c9c9d6');
+        poly([[-9, 0.55, wall], [9, 0.55, wall], [9, 0.7, wall], [-9, 0.7, wall]], '#f4f4f4');
       }
       field(m, 100, 2.2, (i, x, z) => {
         if (i) {
@@ -316,9 +314,7 @@
         });
       });
       course(m, 100);
-      const top = armButtons(s, spec);
-      if (!s.turned && s.s > 44) banner(say('SWIPE UP: TURN!', 'SPACE: TURN!'), '#f9d56e', 2, portrait ? 0 : 20);
-      return top;
+      return armButtons(s, spec);
     }
 
     // A boat and its rower, `z` metres ahead of the camera's reference. k: 0 reach, 1 pulled.
@@ -337,29 +333,6 @@
       }
       const p = project(...on(0, -0.3, -0.2));
       if (p) person(who, kinds.row(k), p.x, p.y, p.s / 40, FRONT);
-    }
-
-    // Which way the wind blows, large: one to three arrow heads, blinking when it turns.
-    function windSign(s, below = 0) {
-      const { w, hud, portrait } = stage();
-      const dir = Math.sign(s.windTo), count = 1 + Math.min(2, Math.floor((Math.abs(s.windTo) - 0.5) * 6));
-      const color = s.since < 1.4 && Math.floor(s.since * 7) % 2 === 0 ? '#fff' : '#f9d56e';
-      const tall = portrait ? 30 : 18, deep = tall * 0.45, gap = deep + (portrait ? 9 : 6);
-      const thick = portrait ? 6 : 4, size = portrait ? 3 : 2;
-      const arrows = (count - 1) * gap + deep, word = 15 * size; // "WIND" is 4 letters
-      // Upright the word sits over the arrows; lying, on the side the wind comes from.
-      const cy = (portrait ? hud + 74 : 33) + below;
-      const middle = portrait ? w / 2 : w / 2 + (dir * (word + 8)) / 2;
-      if (portrait) text('WIND', w / 2, cy - tall / 2 - 21, color, size, 'center');
-      else text('WIND', w / 2 - (dir * (arrows + 8)) / 2, cy - 5, color, size, 'center');
-      const drift = dir * (Math.floor(s.time * 10) % 4); // they creep the way it blows
-      for (let i = 0; i < count; i++) {
-        const x = middle - (dir * arrows) / 2 + dir * i * gap + drift;
-        for (const [extra, ink] of [[3, '#10101c'], [0, color]]) {
-          line(x, cy - tall / 2, x + dir * deep, cy, thick + extra, ink);
-          line(x + dir * deep, cy, x, cy + tall / 2, thick + extra, ink);
-        }
-      }
     }
 
     function rowing(m, look) {
@@ -436,7 +409,7 @@
         bike(i ? lookOf(m.athletes[i], i) : look, x, z, metres * 0.4, paint[i]);
       });
       course(m, 500);
-      const y = pads(s.last === 'left' ? 'right' : s.last === 'right' ? 'left' : null, 'PEDAL');
+      const y = pads(s.last === 'left' ? 'right' : 'left', 'PEDAL'); // one is always asked for
       const [from, to] = spec.green(s);
       const gy = portrait ? y - 14 : h - bottom - 12;
       const [cx, lx, size] = portrait ? [10, w / 2 + 8, w / 2 - 18] : [w / 2 - 86, w / 2 + 8, 78];
@@ -469,7 +442,7 @@
     // What a touch lands on: the side of the lit circle, or 'miss'.
     function holdAt(px, py, s) {
       if (s.next >= s.holds.length) return 'miss';
-      const hit = holdSpots(s, s.next).find((c) => Math.hypot(px - c.x, py - c.y) < 22);
+      const hit = holdSpots(s, s.next).find((c) => Math.hypot(px - c.x, py - c.y) < 19);
       return hit ? hit.side : 'miss';
     }
 
@@ -571,11 +544,14 @@
       }
       const finish = (150 - s.s) * 0.9;
       if (finish < 45) across(finish, '#fff', 5, 0.5);
-      // The kayak and its paddler.
-      poly([[mine - 0.45, 0.15, 0], [mine + 0.45, 0.15, 0], [mine + 0.4, 0.15, 2], [mine, 0.15, 3.2], [mine - 0.4, 0.15, 2]], '#14101c');
-      poly([[mine - 0.38, 0.17, 0.08], [mine + 0.38, 0.17, 0.08], [mine + 0.33, 0.17, 1.95], [mine, 0.17, 3], [mine - 0.33, 0.17, 1.95]], '#f9d56e');
-      const seat = project(mine, 0.17, 1);
-      if (seat) {
+      // A kayak and its paddler, `z` metres ahead of the camera's reference.
+      const kayak = (who, bx, z, color, dip) => {
+        const hull = (grow, y, tint) => poly([[bx - 0.38 - grow, y, z + 0.08 - grow], [bx + 0.38 + grow, y, z + 0.08 - grow],
+          [bx + 0.33 + grow, y, z + 1.95], [bx, y, z + 3 + grow * 3], [bx - 0.33 - grow, y, z + 1.95]], tint);
+        hull(0.07, 0.15, '#14101c');
+        hull(0, 0.17, color);
+        const seat = project(bx, 0.17, z + 1);
+        if (!seat) return;
         const k = seat.s / 40;
         const pose = kinds.row(0.5);
         pose.props = [];
@@ -583,19 +559,44 @@
         ctx.beginPath(); // the legs are inside the boat
         ctx.rect(0, 0, w, seat.y + 1);
         ctx.clip();
-        person(look, pose, seat.x, seat.y + 18 * k, k, 0);
+        person(who, pose, seat.x, seat.y + 18 * k, k, 0);
         ctx.restore();
-        const dip = s.paddle > 0 ? (s.last === 'left' ? -1 : 1) : 0;
         const cy = seat.y - 22 * k, ends = [-1, 1].map((side) => [seat.x + side * 36 * k, cy + (dip === side ? 22 : dip ? -20 : 0) * k]);
-        line(...ends[0], ...ends[1], Math.max(2, 2 * k), '#e8e8f0');
-        for (const [ex, ey] of ends) disc(ex, ey, Math.max(2, Math.round(5 * k)), '#d9283c');
-        if (dip) for (let i = 0; i < 4; i++) rect(ends[(dip + 1) / 2][0] - 7 + i * 5, ends[(dip + 1) / 2][1] + 4 + (i % 2) * 3, 3, 2, '#e8f8ff');
-      }
+        line(...ends[0], ...ends[1], Math.max(1, 2 * k), '#e8e8f0');
+        for (const [ex, ey] of ends) disc(ex, ey, Math.max(1, Math.round(5 * k)), '#d9283c');
+        if (dip) for (let i = 0; i < 4; i++) rect(ends[(dip + 1) / 2][0] + (-7 + i * 5) * k, ends[(dip + 1) / 2][1] + (4 + (i % 2) * 3) * k, 3, 2, '#e8f8ff');
+      };
+      // Everybody on the water, farthest first; yours is at depth 0.
+      const paint = ['#d9283c', '#2b62c9', '#5be37d', '#f4f4f4', '#8a5cc4'];
+      const fleet = s.boats.map((b, i) => ({ z: (b.s - s.s) * 0.9, draw: (z) => kayak(lookOf(m.athletes[i + 1], i + 1),
+        b.x * REACH, z, paint[i % paint.length], m.phase === 'play' ? (Math.floor(b.s * 0.9 + i) % 2 ? 1 : -1) : 0) }));
+      fleet.push({ z: 0, draw: () => kayak(look, mine, 0, '#f9d56e', s.paddle > 0 ? (s.last === 'left' ? -1 : 1) : 0) });
+      fleet.filter((b) => b.z > -2.6 && b.z < 42).sort((a, b) => b.z - a.z).forEach((b) => {
+        ctx.globalAlpha = b.z < -0.8 ? 0.55 : 1; // one right behind must not hide yours
+        b.draw(b.z);
+        ctx.globalAlpha = 1;
+      });
+      // Who is coming from behind, and on which line: let one in front of you hit you.
+      const chasing = [];
+      s.boats.forEach((b, i) => {
+        const gap = s.s - b.s;
+        if (m.phase === 'play' && gap > 2.9 && gap < 11) chasing.push({ x: b.x * REACH, gap, color: paint[i % paint.length] });
+      });
       course(m, 150);
       const done = s.gates.filter((g) => g.passed !== null).length;
       if (m.phase === 'play') text(`GATE ${done}/${spec.GATES}  +${s.penalty}S`, w / 2, hud + (portrait ? 44 : 10), s.penalty ? '#ff8890' : '#fff', 1, 'center');
       const y = steerPads(s.steer);
       const width = portrait ? 150 : 110;
+      for (const c of chasing) { // arrows over the pads, bigger the closer it is
+        const p = project(c.x, 0.1, -1.2);
+        if (!p) continue;
+        const ax = clamp(p.x, 14, w - 14), ay = portrait ? y - 42 : h - bottom - 38;
+        const r = c.gap < 6 ? 9 : 6;
+        line(ax - r, ay + r, ax, ay, 5, '#14101c');
+        line(ax, ay, ax + r, ay + r, 5, '#14101c');
+        line(ax - r, ay + r, ax, ay, 3, c.color);
+        line(ax, ay, ax + r, ay + r, 3, c.color);
+      }
       gauge('SPEED', s.speed / 6, Math.round((w - width) / 2), portrait ? y - 14 : h - bottom - 12, width);
     }
 
@@ -672,14 +673,13 @@
           for (const dy of [-1, 1]) line(p.x + side * (reach + 3), y, p.x + side * (reach - 5), y + dy * 7, 4, '#fff');
         }
       }
-      const lean = s.helm * 0.22 + s.wind * 0.1; // into the turn and with the gust
+      const lean = s.helm * 0.26; // into the turn
       dinghy(look, s.x, 0, lean, '#74acdf', true);
       for (let i = 0; i < 8; i++) {
         const p = project(s.x + ((i % 4) - 1.5) * 0.25, 0, -0.6 - (i % 3) * 0.4);
         if (p) rect(p.x, p.y, 4, 2, '#e8f8ff');
       }
       course(m, spec.distance);
-      if (m.phase === 'play') windSign(s, portrait ? -3 : 0);
       // Power arrows.
       const base = h - bottom - (portrait ? 40 : 28);
       const mid = portrait ? w / 2 : 50, low = portrait ? 0 : 20; // in a corner on wide screens
@@ -958,7 +958,8 @@
         p = lerp(from, 1, clamp(s.time / spec.OPEN_FALL) ** 1.4);
       } else if (s.phase === 'water') p = 1;
       const waiting = m.phase === 'start' || s.phase === 'ready';
-      const height = waiting ? 10 : Math.max(0, 10 + 5 * p - 15 * p * p);
+      const top = spec.TOWER;
+      const height = waiting ? top : Math.max(0, top + 5 * p - (top + 5) * p * p);
       // Where the diver stays on screen: under the start banner, then higher up.
       const { horizon } = stage();
       const start = portrait ? horizon + 140 : ground - 10, falling = portrait ? horizon + 60 : horizon + 40;
@@ -966,9 +967,29 @@
       const camera = Math.max(0, height - (ground - anchor) / ppm);
       const surface = ground + camera * ppm;
       outdoors(surface - 6);
-      water(surface, h + 10, s.total * 6);
-      const board = surface - 10 * ppm, edge = w * (portrait ? 0.24 : 0.3);
-      rect(8, board, 6, surface - board, '#9a9ab0');
+      // Clouds up the tower: they rush past as he falls.
+      for (let i = 0; i < 14; i++) {
+        const cy = surface - (7 + i * 3.1) * ppm;
+        if (cy < -12 || cy > h) continue;
+        const cx = wrap(i * 97 + s.total * 4, w + 60) - 30;
+        rect(cx, cy, 30, 6, '#e8f2ff');
+        rect(cx + 7, cy - 4, 15, 4, '#e8f2ff');
+      }
+      if (surface < h + 10) water(surface, h + 10, s.total * 6);
+      const board = surface - top * ppm, edge = w * (portrait ? 0.24 : 0.3);
+      const foot = Math.min(h, surface), head = Math.max(0, board);
+      rect(8, head, 4, foot - head, '#9a9ab0');
+      rect(22, head, 4, foot - head, '#7a7a94');
+      // A brace every two metres and the height painted every five.
+      for (let metre = 0; metre <= top; metre += 1) {
+        const y = surface - metre * ppm;
+        if (y < -8 || y > h + 8) continue;
+        if (metre % 2 === 0) line(10, y, 24, y - 2 * ppm, 1, '#8a8aa6');
+        if (metre && metre % 5 === 0) {
+          rect(8, y, 24, 2, '#f4f4f4');
+          if (y > stage().hud + 24) text(`${metre} M`, 36, y - 3, '#fff'); // clear of MENU
+        }
+      }
       rect(0, board, edge, 5, '#c9c9d6');
       // A leap out from the board, then drifting on while falling.
       const leap = 1 - (1 - clamp(s.total / 0.55)) ** 2;
@@ -1014,6 +1035,9 @@
         entryRing(x, y, r, s.angle, spec.zone(s));
         person(look, kinds.dive(tuck, s.angle), x, y + 34 * scale, scale);
         count(r);
+        const left = `${Math.ceil(height)} M`; // to go to the water
+        shade(w - 46, stage().hud + (portrait ? 14 : 2), 42, 13);
+        text(left, w - 25, stage().hud + (portrait ? 17 : 5), height < 8 ? '#ff8890' : '#fff', 1, 'center');
         button(!open);
       } else {
         // On "set" he gets ready to jump.
@@ -1116,44 +1140,94 @@
       }
     }
 
-    // Over each tall crest: the lip thrown forward, falling water and the white water.
+    // Over each tall crest the wave throws its lip at the rider: one sheet of water that
+    // rises out of the top of the wave, curls forward and lands on its own face, leaving
+    // a hollow underneath. Points are in units of the breaker, with the crest at 0, 0; a
+    // height of null sits on the water.
+    const LIP_OUT = [[26, null], [15, -4], [4, -15], [-9, -22], [-23, -21], [-34, -14], [-42, -3], [-45, 8], [-43, null]];
+    const LIP_IN = [[14, null], [7, 0], [-1, -5], [-10, -10], [-19, -11], [-27, -7], [-33, -1], [-37, 8], [-43, null]];
     function surfBreakers(s, spec, sx, sy, ppm) {
       const { w } = stage();
-      const waterAt = (x) => spec.water(s.crests, x).y;
       for (const c of s.crests) {
         const x = sx(c.x), y = sy(c.h);
-        if (!c.size || x < -70 || x > w + 90) continue;
-        const k = (ppm / 11) * (1.35 + (c.h - 4.4) * 0.15), beat = Math.sin(s.time * 7 + c.x) * 1.5;
+        if (!c.size || x < -80 || x > w + 100) continue;
+        const k = (ppm / 11) * (1.35 + (c.h - 4.4) * 0.14), beat = Math.sin(s.time * 9 + c.x);
+        const face = (dx) => (sy(spec.water(s.crests, c.x + (dx * k) / ppm).y) - y) / k + 1;
         const at = ([dx, dy]) => [x + dx * k, y + dy * k];
-        // White water pouring down the face under the lip.
-        for (let i = 0; i < 46; i++) {
-          const t = wrap(s.time * 0.9 + i * 0.618, 1);
-          const wx = c.x - t * 6.5, wy = waterAt(wx) - (i % 5) * 0.16;
-          const px = sx(wx), py = sy(wy) + (i % 4) * 2;
-          disc(px, py, Math.max(1, Math.round((1 - t) * (3 + (i % 3)) * k * 0.7)), i % 3 ? '#ffffff' : '#cdeff8');
+        const place = ([dx, dy], i) => [dx, dy === null ? face(dx) + 2 : dy + beat * (i / 8) * 1.2];
+        const outer = LIP_OUT.map(place), inner = LIP_IN.map(place);
+        // A line of the sheet, a fraction of the way from its skin to its underside.
+        const layer = (f) => outer.map((p, i) => at([p[0] + (inner[i][0] - p[0]) * f, p[1] + (inner[i][1] - p[1]) * f]));
+        // The hollow: between the underside of the lip and the face of the wave.
+        const floor = [-43, -34, -25, -16, -8, 0].map((dx) => [dx, face(dx) + 1]);
+        poly([...inner.slice(1).map(at), ...floor.map(at)], '#093f70');
+        poly([[-3, -3], [-12, -8], [-21, -7], [-27, -2], [-25, face(-25) - 2], [-9, face(-9) - 1]].map(at), '#062f58');
+        // The sheet of water, darkest underneath.
+        [[1, '#0c619c'], [0.76, '#1182b4'], [0.54, '#1aa8c0'], [0.34, '#35d0c8'], [0.13, '#eafcff']]
+          .forEach(([deep, color]) => poly([...layer(0), ...layer(deep).reverse()], color));
+        // Ridges of water running along it.
+        for (const [f, color] of [[0.24, '#8cf0dc'], [0.45, '#58dcd4'], [0.65, '#2fb4cc']]) {
+          const ridge = layer(f);
+          for (let i = 0; i < ridge.length - 1; i++) {
+            if (wrap(i - Math.floor(s.time * 12), 4) === 0) continue;
+            line(...ridge[i], ...ridge[i + 1], 1, color);
+          }
         }
-        // The curl: thrown from the back of the crest over the face the rider climbs,
-        // hollow underneath.
-        poly([[-3, 1], [-12, -1], [-22, 3], [-29, 12], [-27, 21], [-15, 17], [-4, 9]].map(at), '#0a4f86');
-        poly([[20, 12], [9, -5], [-5, -14], [-20, -14], [-31, -6 + beat], [-35, 6 + beat], [-31, 20 + beat],
-          [-27, 8], [-21, 0], [-12, -3], [-4, 0], [2, 8]].map(at), '#eafcff');
-        poly([[17, 11], [7, -3], [-5, -10], [-18, -10], [-27, -3 + beat], [-31, 7 + beat], [-26, 2], [-14, -5], [-4, -3], [5, 6]].map(at), '#35d0c8');
-        poly([[12, 8], [4, -1], [-6, -6], [-17, -7], [-8, -4], [1, 2], [7, 9]].map(at), '#8cf0dc');
-        for (let i = 0; i < 22; i++) { // water falling from the lip
-          const t = wrap(s.time * 1.8 + i / 22 + c.x, 1);
-          const [px, py] = at([-25 - Math.sin(i * 2.7) * 6 - t * 6, 6 + t * t * 34]);
-          rect(px, py, i % 4 ? 2 : 3, 2 + (i % 3), i % 3 ? '#ffffff' : '#bdf2f4');
+        // Foam boiling along the front of the lip, with fingers reaching ahead.
+        const skin = layer(0.06);
+        for (let i = 3; i < skin.length; i++) {
+          const [px, py] = skin[i], r = Math.max(2, Math.round((1.4 + Math.min(i - 3, 4) * 0.7) * k));
+          disc(px, py + beat, r, '#ffffff');
+          disc(px + r * 0.5, py + r * 0.8 - beat, Math.max(1, r - 2), '#cdeff8');
+          if (i > 3 && i < 8) {
+            const reach = (6 + (i % 3) * 3 + beat * 2) * k;
+            line(px, py, px - reach, py + reach * 0.45, 2, '#ffffff');
+            rect(px - reach - 3 * k, py + reach * 0.45 + 3 * k, 2, 2, '#ffffff');
+          }
         }
-        for (let i = 0; i < 18; i++) { // spray blown off the top
-          const t = wrap(s.time * 1.3 + i / 18, 1);
-          const [px, py] = at([-6 + t * 34 + (i % 3) * 4, -10 - Math.sin(t * Math.PI) * (7 + (i % 4) * 3)]);
-          disc(px, py, t > 0.65 ? 1 : 1 + (i % 3 === 0 ? 1 : 0), '#ffffff');
+        for (let i = 0; i < 18; i++) { // water pouring from the tip
+          const t = wrap(s.time * 2.6 + i / 18 + c.x, 1);
+          const [px, py] = at([-44 - Math.sin(i * 2.7) * 5 - t * 3, 2 + t * (face(-45) + 2)]);
+          rect(px, py, 2, 3 + (i % 3), i % 3 ? '#ffffff' : '#bdf2f4');
         }
-        for (let i = 0; i < 26; i++) { // where it lands
-          const t = wrap(s.time * 2.2 + i * 0.618, 1);
-          const [px, py] = at([-30 + Math.sin(i * 2.4) * 12 - t * 8, 20 - Math.sin(t * Math.PI) * (5 + (i % 4) * 2)]);
-          disc(px, py, t > 0.6 ? 1 : 2, i % 3 ? '#ffffff' : '#cdeff8');
+        for (let i = 0; i < 40; i++) { // the white water where it lands
+          const t = wrap(s.time * 2.1 + i * 0.618, 1);
+          const dx = -40 - t * 40 - (i % 5) * 3;
+          const [px, py] = at([dx, face(dx) - Math.sin(t * Math.PI) * (3 + (i % 4) * 4) + 1]);
+          disc(px, py, Math.max(1, Math.round((1 - t) * (3 + (i % 3)) * k * 0.85)), i % 4 ? '#ffffff' : '#cdeff8');
         }
+        for (let i = 0; i < 24; i++) { // spray blown off the top
+          const t = wrap(s.time * 1.7 + i / 24, 1);
+          const [px, py] = at([-12 + t * 60 + (i % 3) * 4, -23 - Math.sin(t * Math.PI * 0.8) * (5 + (i % 4) * 3) + t * 8]);
+          rect(px, py, t > 0.6 ? 1 : 2, t > 0.6 ? 1 : 2, '#ffffff');
+        }
+      }
+    }
+
+    // What sells the speed: streaks of air and water flying past, and the swell in the
+    // foreground rushing by faster than the wave.
+    function surfRush(s, sea) {
+      const { w, h } = stage();
+      const rush = clamp((s.vx - 6) / 9);
+      ctx.globalAlpha = 0.55 * rush;
+      for (let i = 0; i < 16; i++) {
+        const long = 12 + (i % 4) * 9;
+        const x = wrap(i * 61 - s.x * (22 + (i % 3) * 7), w + long + 40) - long - 20;
+        rect(x, sea - 105 + wrap(i * 37, 150), long, 1, '#ffffff');
+      }
+      ctx.globalAlpha = 1;
+      const base = Math.max(sea + 62, h - 46);
+      const top = [];
+      for (let x = 0; x <= w + 5; x += 5) {
+        const t = (x + s.x * 21) / 26;
+        top.push([x, base + Math.sin(t) * 7 + Math.sin(t * 2.7) * 3]);
+      }
+      poly([[0, h + 10], ...top, [w + 5, h + 10]], '#05213f');
+      for (const [x, y] of top) rect(x, y - 1, 5, 2, '#2f7ab0');
+      for (let i = 0; i < 22; i++) {
+        const long = 8 + (i % 5) * 6;
+        const x = wrap(i * 47 - s.x * (24 + (i % 4) * 5), w + long + 30) - long - 15;
+        rect(x, base + 8 + wrap(i * 11, Math.max(12, h - base - 8)), long, 1 + (i % 6 === 0 ? 1 : 0), i % 3 ? '#4f9cc8' : '#bdf2f4');
       }
     }
 
@@ -1170,7 +1244,7 @@
     function surfing(m, look) {
       const s = m.state, spec = m.spec, { w, h, portrait } = stage();
       const ppm = portrait ? 11 : 10.5, size = portrait ? 0.85 : 0.7;
-      const left = w * 0.3, sea = portrait ? h * 0.68 : 142;
+      const left = w * 0.26, sea = portrait ? h * 0.68 : 142; // room to see what comes
       const lift = Math.max(0, s.y - (portrait ? 11 : 7)); // the camera follows a big air up
       const sx = (x) => left + (x - s.x) * ppm;
       const sy = (y) => sea - (y - lift) * ppm;
@@ -1178,6 +1252,7 @@
       surfSky(s, sea + Math.min(40, lift * ppm * 0.4));
       surfWave(s, spec, sx, sy, ppm, left);
       surfBreakers(s, spec, sx, sy, ppm);
+      surfRush(s, sea);
       // Where it will come down, and whether the board matches it.
       if (s.air && m.level.name !== 'hard') {
         let x = s.x, y = s.y, vy = s.vy;
@@ -1224,7 +1299,7 @@
       const yy = stage().hud, cx = portrait ? w / 2 : w * 0.34; // clear of the instructions
       shade(cx - 52, yy - 4, 104, 26, 0.55);
       text(`${Math.round(s.points)} PTS`, cx, yy, '#f9d56e', 2, 'center');
-      text(`DIST ${Math.round(s.x)}M - ${Math.max(0, Math.ceil(spec.WAVE - s.time))}S`, cx, yy + 14, '#fff', 1, 'center');
+      text(`${Math.round(s.vx * spec.PACE * 3.6)} KM/H - ${Math.max(0, Math.ceil(spec.WAVE - s.time))}S`, cx, yy + 14, '#fff', 1, 'center');
       if (s.air && s.time > 4) banner('MATCH THE SLOPE!', '#fff', 1, portrait ? -40 : 14);
     }
 
@@ -1236,13 +1311,19 @@
       rect(20, deck, w - 40, 9, '#d9a86a');
       rect(20, deck + 7, w - 40, 2, '#a9743f');
       for (const x of [34, w - 40]) rect(x, deck + 9, 6, 36, '#9a9ab0');
-      const k = s.doing ? Math.sin(Math.PI * clamp(s.doing.t / 0.7)) : 0;
-      const lean = s.wobble > 0 ? Math.sin(s.wobble * 22) * s.wobble : 0;
-      const move = kinds.balance(lean, s.doing && s.doing.dir, k);
-      move.roll = lean * 0.5;
-      // She jumps with the element that goes up.
-      const hop = s.doing && s.doing.dir === 'up' ? k * 18 : 0;
-      person(look, move, w / 2, deck + 1 - hop, scale * 1.15, FRONT);
+      const d = s.doing, k = d ? clamp(d.t / m.spec.SHOW) : 0;
+      const reach = Math.min(w / 2 - (portrait ? 46 : 90), 110);
+      const spot = d ? d.from + (s.spot - d.from) * (0.5 - Math.cos(Math.PI * k) / 2) : s.spot;
+      const x = w / 2 + spot * reach;
+      if (d) {
+        const gym = kinds.gym(d.name, k, d.dir === 'left' ? -1 : 1);
+        person(look, gym.move, x, deck + 1 - gym.hop * scale * 1.15, scale * 1.15, (gym.side ? SIDE : FRONT) + gym.turn);
+      } else {
+        const lean = s.wobble > 0 ? Math.sin(s.wobble * 22) * s.wobble : 0;
+        const move = kinds.balance(lean);
+        move.roll = lean * 0.5;
+        person(look, move, x, deck + 1, scale * 1.15, FRONT);
+      }
       const y = portrait ? hud + 112 : 78, cueX = portrait ? w / 2 : w / 2 - 78, c = s.cue;
       if (c) {
         const left = 1 - c.t / c.limit;
@@ -1254,6 +1335,7 @@
       const cx = portrait ? w / 2 : w * 0.34; // clear of the instructions
       text(`ELEMENT ${s.asked}/${m.spec.CUES}`, cx, hud, '#f9d56e', 2, 'center');
       text(`CLEAN ${s.hit}  FALLS ${s.falls}`, cx, hud + 13, '#fff', 1, 'center');
+      if (d) text(d.name, w / 2, ground + (portrait ? 34 : 22), '#fff', portrait ? 2 : 1, 'center');
     }
 
     // The part of the screen the clays fly over.
@@ -1297,8 +1379,8 @@
       const s = m.state, { w, h, ground, scale, horizon, portrait, bottom } = stage();
       indoors(horizon);
       rect(0, horizon + 4, w, h, '#4a3a33');
-      const near = { y: portrait ? Math.round(h * 0.8) : ground, half: Math.min(w * 0.46, 120) };
-      const far = { y: horizon + 26, half: near.half * 0.5 };
+      const near = { y: portrait ? Math.round(h * 0.8) : ground, half: Math.min(w * 0.36, 90) };
+      const far = { y: horizon + 26, half: near.half }; // as wide at his end as at ours
       const spot = (x, depth) => {
         const k = depth / (1 + (1 - depth) * 0.45); // closer points spread more
         const y = near.y + (far.y - near.y) * k;
@@ -1674,28 +1756,61 @@
     const swing = []; // where the tip of your sword has just been
     // The rival's sword as last drawn, and where it set off from for the next move.
     let foeSword = null, foeFrom = null, foeClock = 0;
+    // The spots of his body as last drawn: where a thrust can go.
+    let foeSpots = {};
+    const SPOT_AT = { mask: [-1, 63], shoulder: [11, 49], chest: [0, 44], belly: [0, 33], leg: [-14, 18] };
+    // The spot nearest to a point of the screen, if it is on him.
+    function spotOf(px, py) {
+      let best = null, reach = stage().portrait ? 26 : 20;
+      for (const [name, [x, y]] of Object.entries(foeSpots)) {
+        const d = Math.hypot(px - x, py - y);
+        if (d < reach) { best = name; reach = d; }
+      }
+      return best;
+    }
 
     function fencing(m, look, finger) {
       const s = m.state, spec = m.spec, { w, h, ground, portrait, bottom } = stage();
       const base = ground - (portrait ? 34 : 24);
-      fencingHall(s, base);
       const f = drawBox(), at = ([x, y]) => [f.x + x * f.size, f.y + y * f.size];
       const mix = (a, c, k) => [lerp(a[0], c[0], k), lerp(a[1], c[1], k)];
+      const ease = (k) => k * k * (3 - 2 * k);
+      // The thrust in slow motion: how far through, and how it ends.
+      const thrust = s.move === 'thrust' ? clamp(s.t / spec.THRUST) : null;
+      const after = s.move === 'scored' || s.move === 'dodged';
+      const evading = s.result === 'dodge' ? (thrust !== null ? ease(clamp((thrust - 0.35) / 0.55)) : s.move === 'dodged' ? 1 - ease(clamp(s.t / 0.6)) : 0) : 0;
+      const u = portrait ? 2 : 1.45;
+      const homeX = w * (portrait ? 0.62 : 0.57), homeY = ground + (portrait ? 10 : 4) - 5;
+      const spotHome = (name) => [homeX + SPOT_AT[name][0] * u, homeY - SPOT_AT[name][1] * u];
+      // The camera closes in on the spot while the thrust lasts.
+      const close = thrust !== null ? ease(clamp(thrust / 0.35)) : after && s.target ? 1 - ease(clamp((s.t - 0.3) / 0.4)) : 0;
+      ctx.save();
+      if (close > 0 && s.target) {
+        const [cx, cy] = spotHome(s.target), zoom = 1 + (portrait ? 0.4 : 0.15) * close;
+        ctx.translate(cx, cy);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-cx, -cy);
+      }
+      fencingHall(s, base);
 
       // ---- the rival: his sword never rests until it is your turn to stop it
       const foe = lookOf(m.athletes[1], 1);
-      const hurt = s.move === 'open' || s.move === 'scored';
+      const hurt = s.move === 'open' || s.move === 'scored' || s.move === 'thrust' || s.move === 'dodged';
       const gone = s.move === 'struck' ? clamp(s.t * 5) : 0;
       const ready = s.move === 'guard' ? clamp(s.t / s.wait) : 0;
-      const u = portrait ? 2 : 1.45;
       const lunge = s.move === 'struck' ? gone : s.move === 'attack' ? 0.55 : ready * 0.4;
       const reel = s.move === 'open' ? Math.sin(s.t * 22) * 4 * clamp(1 - s.t) : s.move === 'scored' ? 8 * clamp(s.t * 4) : 0;
       const bounce = s.move === 'guard' ? Math.sin(s.time * 7) * 2.5 : 0;
-      const fx = w * (portrait ? 0.62 : 0.57) + reel + bounce, fy = ground + (portrait ? 10 : 4) + lunge * 6 - (hurt ? 5 : 0);
+      // Getting out of the way: ducking under, hopping over or stepping aside.
+      const away = { mask: [10, 17], shoulder: [-22, 6], chest: [24, 4], belly: [24, -2], leg: [6, -22] }[s.target] || [0, 0];
+      const jolt = s.move === 'scored' ? Math.sin(clamp(s.t * 4) * Math.PI / 2) * 6 : 0;
+      const fx = homeX + reel + bounce + away[0] * u * evading + jolt;
+      const fy = ground + (portrait ? 10 : 4) + lunge * 6 - (hurt ? 5 : 0) + away[1] * u * evading;
       ctx.globalAlpha = 0.35;
       oval(fx, fy, 30 * u, 4 * u, '#000');
       ctx.globalAlpha = 1;
       const shoulder = rivalFencer(foe, fx, fy, u, hurt ? 0 : lunge);
+      foeSpots = Object.fromEntries(Object.entries(SPOT_AT).map(([name, [x, y]]) => [name, [fx + x * u, fy - y * u]]));
       const long = f.size * 0.42;
       const engarde = [[shoulder[0] - u * 9, shoulder[1] + u * 12], [shoulder[0] - u * 9 + long * 0.35, shoulder[1] + u * 12 - long * 0.94]];
       // Where a line puts his sword: the grip at the end nearer to his shoulder.
@@ -1723,10 +1838,11 @@
           const [a, c] = across(s.line);
           held = [mix(a, [a[0] + 16, a[1] + 56], gone), mix(c, [c[0] + 26, c[1] + 84], gone)];
           wide += gone * 5;
-        } else if (hurt) { // knocked aside
-          const k = clamp(s.t * 6);
-          const hand = [shoulder[0] - u * (9 + 11 * k), shoulder[1] + u * (12 - 9 * k)];
-          held = [hand, [hand[0] - long * (0.8 * k - 0.35 * (1 - k)), hand[1] - long * 0.55]];
+        } else if (hurt && s.cover) { // knocked back, it only covers one spot
+          const k = s.move === 'open' ? clamp(s.t * 6) : 1;
+          const [sx, sy] = foeSpots[s.cover];
+          const hand = [sx - u * 15, sy + u * 9], point = [sx + u * 13, sy - u * 15];
+          held = [mix(engarde[0], hand, k), mix(engarde[1], point, k)];
         }
       }
       foeSword = held;
@@ -1743,10 +1859,20 @@
       }
       swordArm(shoulder, hand, 3.4 * u);
       sword(hand, tip, wide, coming > 0.65 ? '#ffb4bc' : '#d8dfee');
+      if (s.move === 'open') { // the places to go for
+        const beat = Math.floor(s.t * 8) % 2;
+        for (const [px, py] of Object.values(foeSpots)) {
+          for (let a = 0; a < TAU; a += TAU / 16) rect(px + Math.cos(a) * (8 + beat) - 1, py + Math.sin(a) * (8 + beat) - 1, 3, 3, '#10101c');
+          for (let a = 0; a < TAU; a += TAU / 16) rect(px + Math.cos(a) * (8 + beat) - 1, py + Math.sin(a) * (8 + beat) - 1, 2, 2, '#3fff7f');
+          rect(px - 1, py - 1, 3, 3, '#ffffff');
+        }
+      }
 
       // ---- you, from behind the shoulder, the sword following your finger
       const mine = portrait ? 2.1 : 1.5;
-      const x = w * (portrait ? 0.2 : 0.25), y = h - bottom - (portrait ? 4 : 0);
+      // He leans into his own thrust.
+      const driving = thrust !== null ? ease(thrust) : after && s.target ? 1 - ease(clamp(s.t / 0.5)) : 0;
+      const x = w * (portrait ? 0.2 : 0.25) + driving * 16, y = h - bottom - (portrait ? 4 : 0) - driving * 6;
       ownFencer(look, x, y, mine);
       const root = [x + 15 * mine, y - 27 * mine];
       const rest = [root[0] + (portrait ? 22 : 24), root[1] - 4];
@@ -1772,16 +1898,47 @@
         ctx.globalAlpha = 1;
         path([s.slash.a, mix(s.slash.a, s.slash.b, through)], 3, '#cfefff');
       } else if (finger) target = [finger.x, finger.y];
-      const [grip, point] = reachFor(target);
-      if (finger && !s.slash) swing.push({ tip: point, at: s.time });
+      let [grip, point] = reachFor(target);
+      if (driving > 0 && s.target) { // the point travels all the way to the spot
+        const aim = spotHome(s.target);
+        const from = reachFor(guard);
+        const dx = aim[0] - root[0], dy = aim[1] - root[1], d = Math.hypot(dx, dy) || 1;
+        // Past him if he got away, short of him if his sword is there.
+        const far = s.result === 'dodge' ? 26 : s.result === 'parry' ? -8 : 1;
+        const end = [aim[0] + (dx / d) * far, aim[1] + (dy / d) * far];
+        point = mix(from[1], end, driving);
+        grip = mix(from[0], [end[0] - (dx / d) * blade * 1.15, end[1] - (dy / d) * blade * 1.15], driving);
+      }
+      if (finger && !s.slash && thrust === null) swing.push({ tip: point, at: s.time });
       while (swing.length && (s.time - swing[0].at > 0.18 || swing[0].at > s.time)) swing.shift();
       ctx.globalAlpha = 0.3;
       for (let i = 1; i < swing.length; i++) poly([grip, swing[i - 1].tip, swing[i].tip], '#cfefff');
       ctx.globalAlpha = 1;
       swordArm(root, grip, 5 * mine);
+      if (thrust !== null) { // ghosts of the blade behind it
+        const from = reachFor(guard);
+        for (const [back, alpha] of [[0.16, 0.18], [0.08, 0.3]]) {
+          ctx.globalAlpha = alpha;
+          limbs([mix(grip, from[0], back * 2), mix(point, from[1], back * 2)], [4], '#cfefff');
+        }
+        ctx.globalAlpha = 1;
+      }
       sword(grip, point, portrait ? 7 : 6, '#9fe4ff');
+      if (thrust !== null && s.result === 'parry' && thrust > 0.82) spark(spotHome(s.target), (thrust - 0.82) / 0.4);
+      if (s.move === 'scored' && s.t < 0.45) spark(foeSpots[s.target], s.t / 0.45);
+      if (s.move === 'dodged' && s.result === 'parry' && s.t < 0.3) spark(spotHome(s.target), 0.45 + s.t);
+      ctx.restore(); // the camera is back for the signs
+      if (close > 0) { // cinema bars
+        const tall = Math.round((portrait ? 34 : 12) * close);
+        rect(0, portrait ? stage().hud + 20 : 0, w, tall, '#05040c');
+        rect(0, h - tall, w, tall, '#05040c');
+        if (thrust !== null) text('SLOW MOTION', w / 2, h - tall + Math.round(tall / 2) - 3, '#cfefff', 1, 'center');
+      }
 
       // What to do now goes over everything, your own fencer included.
+      // On wide screens they go to the side: his head is at the top of the middle.
+      const signs = stage().hud + (portrait ? 58 : 40), middle = portrait ? w / 2 : w * 0.24;
+      const bar = portrait ? f.size : 104;
       if (s.move === 'attack') {
         // Across his sword is where yours has to go.
         const [ax, ay] = at(s.line.a), [bx, by] = at(s.line.b);
@@ -1797,16 +1954,12 @@
         rect(f.x - 1, f.y + f.size + 2, f.size + 2, 6, '#10101c');
         rect(f.x, f.y + f.size + 3, f.size * (1 - coming), 4, coming > 0.65 ? '#e8505b' : '#f9d56e');
       } else if (s.move === 'open') {
-        const [ax, ay] = at(s.line.a), [bx, by] = at(s.line.b);
-        const beat = Math.floor(s.t * 10) % 2;
-        limbs([[ax, ay], [bx, by]], [5 + beat * 2], '#3fff7f');
         const left = 1 - s.t / spec.opening(s);
-        rect(f.x - 1, f.y + f.size + 2, f.size + 2, 6, '#10101c');
-        rect(f.x, f.y + f.size + 3, f.size * clamp(left), 4, '#3fff7f');
+        rect(middle - bar / 2 - 1, signs - 9, bar + 2, 6, '#10101c');
+        rect(middle - bar / 2, signs - 8, bar * clamp(left), 4, '#3fff7f');
       }
 
       if (s.move === 'open' && s.t < 0.3) spark(mix(at(s.line.a), at(s.line.b), 0.5), s.t / 0.3);
-      if (s.move === 'scored' && s.t < 0.35) spark(mix(at(s.line.a), at(s.line.b), 0.5), s.t / 0.35);
       if (s.move === 'struck') {
         ctx.globalAlpha = 0.3 * clamp(1 - s.t);
         rect(0, 0, w, h, '#d9283c');
@@ -1814,10 +1967,12 @@
       }
       duelScore(m, s);
       if (m.phase !== 'play') return;
-      const words = s.move === 'attack' && !s.tried ? 'BLOCK!' : s.move === 'open' ? 'CUT THE GREEN!' : null;
+      const words = s.move === 'attack' && !s.tried ? 'BLOCK!' : s.move === 'open' ? say('TAP A SPOT!', 'CLICK A SPOT!') : null;
       if (!words) return;
-      shade(Math.round(w / 2 - words.length * 4 - 4), f.y + f.size + 11, words.length * 8 + 8, 17);
-      text(words, w / 2, f.y + f.size + 14, s.move === 'open' ? '#3fff7f' : '#f9d56e', 2, 'center');
+      const where = s.move === 'open' ? signs : f.y + f.size + 14; // over his head, clear of the spots
+      const wx = s.move === 'open' ? middle : w / 2;
+      shade(Math.round(wx - words.length * 4 - 4), where - 3, words.length * 8 + 8, 17);
+      text(words, wx, where, s.move === 'open' ? '#3fff7f' : '#f9d56e', 2, 'center');
     }
 
     const scenes = {
@@ -1846,6 +2001,7 @@
       goal,
       spotAt,
       holdAt,
+      spotOf,
       drawBox,
     };
   }

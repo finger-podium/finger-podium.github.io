@@ -68,12 +68,13 @@ test('standing still hurts', () => {
 
 test('the opponent can slip a punch, which tires whoever threw it', () => {
   const b = fight();
-  const rolls = [0, 0.9]; // he defends, and does it by slipping
+  const rolls = [0]; // he sees it coming with the guard down
   b.rng = () => rolls.shift() ?? 0.9;
-  b.opponent.length = 10;
-  Boxing.punch(b, 'left', 'uppercut');
-  run(b, 0.24);
-  const spec = Boxing.PUNCH.uppercut;
+  b.level.slip = 0.5;
+  Object.assign(b.opponent, { length: 10, cover: false, coverT: 10, raise: 0 });
+  Boxing.punch(b, 'left');
+  run(b, 0.12);
+  const spec = Boxing.PUNCH;
   assert.strictEqual(b.opponent.health, Boxing.HEALTH);
   assert.deepStrictEqual(b.opponent.dodge.direction, 'right');
   assert.ok(b.player.stamina < Boxing.STAMINA - spec.cost - spec.miss + 8);
@@ -82,8 +83,8 @@ test('the opponent can slip a punch, which tires whoever threw it', () => {
 test('a tired opponent defends worse', () => {
   for (const [stamina, lands] of [[Boxing.STAMINA, false], [0, true]]) {
     const b = fight();
-    b.rng = () => 0.4; // below his fresh defence, above his tired one
-    b.opponent.length = 10;
+    b.rng = () => 0.5; // below his fresh defence, above his tired one
+    Object.assign(b.opponent, { length: 10, coverT: 10 });
     b.opponent.stamina = stamina;
     Boxing.punch(b, 'left');
     run(b, 0.12);
@@ -101,14 +102,41 @@ test('a winded opponent cannot start a punch', () => {
   assert.notStrictEqual(b.opponent.stamina, 0);
 });
 
-test('only a late uppercut stops a wind-up', () => {
+test('the guard blocks a punch to the face and lets it through when down', () => {
+  for (const up of [true, false]) {
+    const b = fight();
+    b.rng = () => 0.5;
+    Object.assign(b.opponent, { length: 10, cover: up, coverT: 10, raise: up ? 1 : 0 });
+    Boxing.punch(b, 'left');
+    run(b, 0.12);
+    assert.strictEqual(b.opponent.health === Boxing.HEALTH, up);
+  }
+});
+
+test('he raises and lowers his guard, and covers up after a hit', () => {
+  const b = fight();
+  b.opponent.length = 30;
+  const seen = new Set();
+  for (let i = 0; i < 360; i++) {
+    Boxing.step(b, DT);
+    seen.add(b.opponent.cover);
+  }
+  assert.deepStrictEqual([...seen].sort(), [false, true]);
+  b.rng = () => 0.9;
+  Object.assign(b.opponent, { state: 'guard', length: 30, t: 0, cover: false, coverT: 10, raise: 0 });
+  Boxing.punch(b, 'left');
+  run(b, 0.45);
+  assert.ok(b.opponent.cover);
+});
+
+test('only a late punch stops a wind-up', () => {
   for (const late of [false, true]) {
     const b = fight();
     until(b, 'windup');
     if (late) b.opponent.t = b.opponent.length * 0.55;
     else b.opponent.length = 2;
-    Boxing.punch(b, 'right', 'uppercut');
-    run(b, 0.24);
+    Boxing.punch(b, 'right');
+    run(b, 0.12);
     assert.strictEqual(b.opponent.state === 'guard', late);
     assert.strictEqual(b.opponent.health < Boxing.HEALTH, late);
   }
@@ -117,10 +145,10 @@ test('only a late uppercut stops a wind-up', () => {
 test('hammering the guard provokes an answer', () => {
   const b = fight({ difficulty: 'hard' });
   b.rng = () => 0; // every punch is blocked
-  b.opponent.length = 30;
+  Object.assign(b.opponent, { length: 30, coverT: 30 });
   for (let i = 0; i < 2; i++) {
     Boxing.punch(b, 'left');
-    run(b, 0.3);
+    run(b, 0.35);
   }
   assert.strictEqual(b.opponent.state, 'windup');
 });
