@@ -39,26 +39,38 @@
 
   // ---------- 100 m ----------
 
-  // Two buttons in turn: every change of side is a stride, and the faster they come the
-  // faster the athlete. A stride adds less the closer the speed is to the limit.
-  const VMAX = 16.4, STRIDE = 3, AIR_DRAG = 0.9;
+  // The game asks for a side at random: the sooner the right one is pressed, the longer
+  // the stride. The wrong one trips the athlete.
+  const VMAX = 14.5, STRIDE = 5.2, AIR_DRAG = 0.33;
+  const SHARP = 0.22, SLOW = 0.75; // seconds to answer for a whole stride, and for the least
+  const sideAt = (rng) => (rng() < 0.5 ? 'left' : 'right');
   define({
     id: 'sprint100', name: '100M DASH', kind: 'time', start: true, distance: 100,
-    rival: times(11.1, 1),
-    create: (env) => racer(env, { last: null, strides: 0 }),
+    rival: times(13.6, 1.2),
+    create: (env) => racer(env, { ask: sideAt(env.rng), wait: 0, trip: 0, strides: 0 }),
     step(s, dt) {
+      s.wait += dt;
+      s.trip = Math.max(0, s.trip - dt);
       s.speed = Math.max(0, s.speed - s.speed * AIR_DRAG * dt);
       advance(s, dt, 100);
     },
     act(s, a) {
-      if (a.type !== 'press' || a.side === s.last) return; // the same button twice is no stride
-      s.last = a.side;
+      if (a.type !== 'press' || s.trip > 0) return;
+      if (a.side !== s.ask) {
+        s.speed *= 0.82;
+        s.trip = 0.3;
+        s.buzz = 100;
+        say(s, 'WRONG SIDE', false);
+        return;
+      }
+      const quick = clamp(1 - (s.wait - SHARP * s.ease) / (SLOW - SHARP), 0.25, 1);
+      s.speed += STRIDE * quick * Math.max(0, 1 - s.speed / VMAX);
       s.strides++;
-      s.speed += STRIDE * Math.max(0, 1 - s.speed / VMAX);
+      s.ask = sideAt(s.rng);
+      s.wait = 0;
     },
     bot(s) {
-      const due = Math.floor(s.time * 8.5) > s.strides;
-      return { input: {}, actions: due ? [{ type: 'press', side: s.last === 'left' ? 'right' : 'left' }] : [] };
+      return { input: {}, actions: s.wait > 0.2 && !s.trip ? [{ type: 'press', side: s.ask }] : [] };
     },
   });
 
@@ -71,10 +83,11 @@
   const PULL = 0.55;            // m/s a well timed release adds
   const SLIP = 1.35;            // part of a stroke after which a held arm just drags
   const FULL = [0.85, 1.15];    // where a release counts as full
+  const REST_AFTER = 0.4;       // seconds without stroking before the head comes up
   define({
     id: 'swimming', name: '100M FREESTYLE', kind: 'time', start: true, distance: 100, FULL, SLIP, POOL,
-    rival: times(26.4, 2),
-    create: (env) => racer(env, { air: 1, last: null, hold: null, turned: false, breathing: 0, arms: 0 }),
+    rival: times(27.6, 2),
+    create: (env) => racer(env, { air: 1, last: null, hold: null, turned: false, breathing: 0, resting: false, idle: 0, arms: 0 }),
     // Seconds a whole stroke takes: quicker the faster the swimmer goes.
     length: (s) => 0.66 - 0.045 * s.speed,
     // The part of the stroke done, 1 when the ring is full.
@@ -103,9 +116,13 @@
       else say(s, fill < 1 ? 'TOO SOON' : 'TOO LATE', false);
     },
     step(s, dt, input) {
-      // Breathing: tilt sideways. It fills the lungs but costs speed.
-      s.breathing = input.tiltX !== null && Math.abs(input.tiltX) > 14 ? Math.sign(input.tiltX) : 0;
-      s.air = clamp(s.air + (s.breathing ? 0.9 : -0.11 / s.ease) * dt);
+      // Breathing: stop stroking and the head comes up, or tilt sideways without stopping.
+      // Either fills the lungs; the water slows the swimmer down meanwhile.
+      s.idle = s.hold ? 0 : s.idle + dt;
+      s.resting = s.idle > REST_AFTER && s.air < 0.99;
+      const tilted = input.tiltX !== null && Math.abs(input.tiltX) > 14 ? Math.sign(input.tiltX) : 0;
+      s.breathing = tilted || (s.resting ? 1 : 0);
+      s.air = clamp(s.air + (s.breathing ? 0.9 : -0.09 / s.ease) * dt);
       if (s.hold) {
         s.hold.t += dt;
         const fill = this.fill(s);
@@ -118,7 +135,7 @@
           say(s, 'TOO LONG', false);
         }
       }
-      const drag = 0.5 + (s.breathing ? 0.45 : 0) + (s.air < 0.01 ? 1.6 : 0);
+      const drag = 0.5 + (tilted ? 0.45 : 0) + (s.air < 0.01 ? 1.6 : 0);
       s.speed = Math.max(0, s.speed - drag * dt * (0.5 + s.speed / 3));
       if (!s.turned && s.s >= POOL) { // touched the wall without a flip turn
         s.turned = true;
@@ -150,136 +167,95 @@
 
   // ---------- Rowing ----------
 
-  // Each oar pushes as much as its swipe is long: pulling harder on one side turns the
-  // boat to the other, which is how it is held in its lane against the wind. Strokes cost
-  // energy that comes back slowly, so it pays to save it for the finish.
+  // The cox calls an oar at random: left, right or both. The sooner the right swipe
+  // comes, the harder the boat is pushed; the wrong one drags it.
   const PARTNER = 0.25;     // seconds a hand waits for the other one
-  const CATCH = 0.45;       // seconds the blades need to be ready for a full stroke
-  const TURN = 0.2;         // radians a stroke turns for a whole oar of difference
-  const EVEN_OARS = 0.1;    // difference between the oars that does not turn the boat
-  const KEEL = 0.5;         // how fast the boat straightens by itself, per second
-  const WIND_TURN = 0.042;  // radians per second a full wind turns the boat
-  const WIND_PUSH = 0.1;    // m/s a full wind carries it sideways
-  const LANE = 1.35;        // metres the boat may leave the middle before a buoy
-  const COST = 0.07;        // energy of one stroke at full strength
-  const REST = 0.07;        // energy recovered per second
-  const TIRED = 0.3;        // energy under which the strokes lose strength...
-  const SPENT = 0.1;        // ...down to this share of it with nothing left
-
-  // A gust: how hard (-1..1, positive pushes to the right) and for how long.
-  function gust(s) {
-    const side = s.windTo > 0 ? -1 : s.windTo < 0 ? 1 : s.rng() < 0.5 ? -1 : 1;
-    s.windTo = (s.rng() < 0.8 ? side : -side) * (0.5 + s.rng() * 0.5);
-    s.change = 6 + s.rng() * 4;
-    s.since = 0; // seconds this gust has been blowing
+  const ROW = 2.5;          // m/s a perfect answer adds, less the closer to the top
+  const ROW_TOP = 8.5;
+  const QUICK = 0.35, LATE = 1.4; // seconds to answer for a whole stroke, and for the least
+  const READY = 0.2;        // seconds the blades take to come back
+  const OARS = ['left', 'right', 'both'];
+  function call(s) {
+    const others = OARS.filter((o) => o !== s.ask);
+    s.ask = others[Math.floor(s.rng() * others.length)];
+    s.wait = 0;
   }
 
   define({
-    id: 'rowing', name: 'ROWING', kind: 'time', start: true, distance: 200, LANE, TIRED,
-    rival: times(41.5, 2.4),
+    id: 'rowing', name: 'ROWING', kind: 'time', start: true, distance: 200,
+    rival: times(38, 2.4),
     create: (env) => {
-      const s = racer(env, {
-        clock: 0, hands: {}, stroke: 9, streak: 0, energy: 1, x: 0, heading: 0,
-        wind: 0, windTo: 0, change: 0, since: 0, bump: 0, oars: { left: 0, right: 0 },
-      });
-      gust(s);
+      const s = racer(env, { ask: null, wait: 0, pause: 0, pending: null, oars: { left: 0, right: 0 } });
+      call(s);
       return s;
     },
-    // One stroke. sync: 0..1, how together the hands came; left and right: 0..1, how
-    // strong each oar pulled (0: it did not).
-    pull(s, sync, left, right) {
-      const both = left > 0 && right > 0;
-      const power = both ? (left + right) / 2 : left + right;
-      const ready = clamp(s.stroke / CATCH, 0.3, 1);
-      const strength = s.energy >= TIRED ? 1 : SPENT + (1 - SPENT) * (s.energy / TIRED) ** 2;
-      s.stroke = 0;
-      s.oars = { left, right };
-      s.energy = clamp(s.energy - COST * power * (both ? 1 : 0.5));
-      const even = both && sync > 0.7;
-      s.streak = even ? s.streak + 1 : 0;
-      const gain = 1.2 * power * ready * strength * (both ? 0.55 + 0.45 * sync : 0.4);
-      s.speed = Math.min(7.2, s.speed + gain + Math.min(0.25, s.streak * 0.03) * power);
-      // The stronger oar on the left turns the boat to the right.
-      const apart = left - right;
-      const turn = Math.sign(apart) * Math.max(0, Math.abs(apart) - EVEN_OARS);
-      s.heading = clamp(s.heading + turn * TURN, -0.5, 0.5);
-      if (strength < 0.7) say(s, 'TIRED!', false);
-      else if (both) say(s, even ? 'IN SYNC!' : 'OUT OF SYNC', even);
-      if (even) s.buzz = 25;
+    // One answer: 'left', 'right' or 'both'.
+    row(s, oar) {
+      if (s.pause > 0) return;
+      s.oars = { left: oar === 'right' ? 0 : 0.4, right: oar === 'left' ? 0 : 0.4 };
+      if (oar !== s.ask) {
+        s.speed *= 0.85;
+        s.pause = 0.35;
+        s.buzz = 100;
+        say(s, 'WRONG OAR', false);
+        return;
+      }
+      const quick = clamp(1 - (s.wait - QUICK * s.ease) / (LATE - QUICK), 0.35, 1);
+      s.speed += ROW * quick * Math.max(0, 1 - s.speed / ROW_TOP);
+      if (quick > 0.9) say(s, 'PERFECT');
+      else if (quick < 0.45) say(s, 'TOO SLOW', false);
+      s.pause = READY;
+      call(s);
     },
     step(s, dt) {
-      s.clock += dt;
-      s.stroke += dt;
-      const { left, right } = s.hands;
-      if (left && right) {
-        const apart = Math.abs(left.at - right.at);
-        const sync = clamp(1 - Math.max(0, apart - 0.07) / (0.2 * s.ease));
-        this.pull(s, sync, left.power, right.power);
-        s.hands = {};
-      } else if ((left || right) && s.clock - (left || right).at > PARTNER) {
-        this.pull(s, 0, left ? left.power : 0, right ? right.power : 0);
-        s.hands = {};
+      for (const side of ['left', 'right']) s.oars[side] = Math.max(0, s.oars[side] - dt);
+      if (s.pause > 0) s.pause -= dt;
+      else s.wait += dt;
+      // A hand alone, once the other had time to join it.
+      if (s.pending && (s.pending.t += dt) > PARTNER) {
+        const { side } = s.pending;
+        s.pending = null;
+        this.row(s, side);
       }
-      s.energy = clamp(s.energy + REST * dt);
-      s.speed = Math.max(0, s.speed - (0.25 + s.speed * s.speed * 0.045) * dt);
-      // The wind turns the boat and carries it; the keel brings it back straight.
-      s.since += dt;
-      if ((s.change -= dt) <= 0) gust(s);
-      s.wind += (s.windTo - s.wind) * Math.min(1, dt * 1.5);
-      const blow = s.wind / s.ease;
-      const moving = Math.min(1, s.speed / 2);
-      s.heading += (blow * WIND_TURN - s.heading * KEEL) * dt * moving;
-      s.x += (s.speed * Math.sin(s.heading) + blow * WIND_PUSH * moving) * dt;
-      s.bump = Math.max(0, s.bump - dt);
-      if (Math.abs(s.x) > LANE) { // into the buoys
-        const side = Math.sign(s.x);
-        s.x = side * LANE;
-        if (!s.bump) {
-          s.speed *= 0.6;
-          s.streak = 0;
-          s.bump = 1;
-          s.buzz = 120;
-          say(s, 'BUOY!', false);
-        }
-        s.heading = -side * 0.06;
-      }
+      s.speed = Math.max(0, s.speed - (0.2 + s.speed * 0.08) * dt);
       advance(s, dt, 200);
     },
+    // Swipes down from the fingers; the keys answer at once.
     act(s, a) {
-      if (a.type === 'swipe' && a.dir === 'down') {
-        s.hands[a.side] = { at: s.clock, power: clamp(((a.length || 80) - 10) / 70, 0.25, 1) };
-      } else if (a.type === 'stroke' && a.key) s.hands[a.side] = { at: s.clock, power: 1 };
-      else if (a.type === 'both') { s.hands = {}; this.pull(s, 1, 1, 1); }
-      else if (a.type === 'oars') { s.hands = {}; this.pull(s, 1, a.left, a.right); }
+      if (a.type === 'both') this.row(s, 'both');
+      else if (a.type === 'stroke' && a.key) this.row(s, a.side);
+      else if (a.type === 'swipe' && a.dir === 'down') {
+        if (s.pending && s.pending.side !== a.side) {
+          s.pending = null;
+          this.row(s, 'both');
+        } else if (s.ask === 'both') s.pending = { side: a.side, t: 0 };
+        else this.row(s, a.side);
+      }
     },
-    // Rows steadily, saves for the sprint and steers with the oars.
     bot(s) {
-      if (s.stroke <= (s.s > 100 ? 0.55 : 0.75)) return { input: {}, actions: [] };
-      const want = -s.x * 0.12 - s.wind * 0.1;
-      const steer = clamp((want - s.heading) * 4, -0.5, 0.5);
-      const left = 1 + Math.min(0, steer), right = 1 - Math.max(0, steer);
-      return { input: {}, actions: [{ type: 'oars', left, right }] };
+      if (s.pause > 0 || s.wait < 0.3) return { input: {}, actions: [] };
+      return { input: {}, actions: [s.ask === 'both' ? { type: 'both' } : { type: 'stroke', side: s.ask, key: true }] };
     },
   });
 
   // ---------- Track cycling ----------
 
-  const PEDAL = 0.14;  // cadence added by one turn of a foot
-  const SLOWING = 1.4; // how fast the cadence falls, per second
+  const PEDAL = 0.12;   // cadence added by one turn of a foot
+  const SLOWING = 0.9; // how fast the cadence falls, per second
   const SWEET = 0.62;  // middle of the green cadence
   define({
     id: 'cycling', name: 'TRACK CYCLING', kind: 'time', start: true, distance: 500,
-    rival: times(41.8, 3),
+    rival: times(40.5, 3),
     create: (env) => racer(env, { cadence: 0, legs: 1, last: null, turns: 0, beat: 0 }),
     // The green part of the cadence, as [from, to].
-    green: (s) => [SWEET - 0.13 * s.ease, SWEET + 0.13 * s.ease],
+    green: (s) => [SWEET - 0.16 * s.ease, SWEET + 0.16 * s.ease],
     step(s, dt) {
       const [from, to] = this.green(s);
       s.cadence *= Math.exp(-SLOWING * dt);
       const over = Math.max(0, s.cadence - to);
       const green = s.cadence >= from && !over;
-      // Spinning too fast burns the legs; taking it easy rests them.
-      s.legs = clamp(s.legs + (over ? -(0.08 + over * 0.9) : green ? -0.012 : 0.04) * dt);
+      // Only spinning too fast burns the legs; holding the green or easing off rests them.
+      s.legs = clamp(s.legs + (over ? -(0.05 + over * 0.7) : green ? 0.02 : 0.06) * dt);
       const push = Math.min(1, s.cadence / from);
       const top = s.cadence < 0.05 ? 0
         : (5 + 8.5 * push) * (0.8 + 0.2 * s.legs) + (green ? 1 : 0) + over * 3 * s.legs;
@@ -302,32 +278,39 @@
 
   // ---------- Speed climbing ----------
 
+  // The next hold lights up somewhere on the wall and has to be touched: a left one, a
+  // right one, or two red ones at once.
   const HOLDS = 30;
+  const TOGETHER = 0.4; // seconds the second finger has to join the first
   define({
     id: 'climbing', name: 'SPEED CLIMBING', kind: 'time', start: true, distance: 15,
-    rival: times(9.6, 1.4),
+    rival: times(15.3, 2),
     create(env) {
-      // Left and right holds; every sixth one needs both hands.
+      // Every sixth hold needs both hands. x: how far from the middle of the wall, 0..1.
       const holds = Array.from({ length: HOLDS }, (_, i) =>
         (i % 6 === 5 ? 'both' : env.rng() < 0.5 ? 'left' : 'right'));
-      return racer(env, { holds, next: 0, slip: 0, hands: {}, y: 0, wait: 0 });
+      const spread = holds.map(() => env.rng());
+      return racer(env, { holds, spread, next: 0, slip: 0, hands: {}, y: 0, wait: 0 });
     },
+    // side: 'left', 'right', 'both' or 'miss' (a touch that hit no lit hold).
     grab(s, side) {
       if (s.slip > 0 || s.next >= HOLDS) return;
       const need = s.holds[s.next];
+      if (side === 'miss' || (need !== 'both' && side !== need)) {
+        s.slip = 0.55 / s.ease;
+        if (side !== 'miss') s.next = Math.max(0, s.next - 1);
+        s.hands = {};
+        s.buzz = 120;
+        say(s, 'SLIP!', false);
+        return;
+      }
       if (need === 'both') {
         if (side !== 'both') {
           s.hands[side] = s.time;
           const other = s.hands[side === 'left' ? 'right' : 'left'];
-          if (other === undefined || s.time - other > 0.18) return;
+          if (other === undefined || s.time - other > TOGETHER) return;
         }
         say(s, 'LEAP!');
-      } else if (side !== need) {
-        s.slip = 0.7 / s.ease;
-        s.next = Math.max(0, s.next - 1);
-        s.buzz = 120;
-        say(s, 'SLIP!', false);
-        return;
       }
       s.hands = {};
       s.next++;
@@ -345,14 +328,15 @@
       if (s.next >= HOLDS) Object.assign(s, { done: true, mark: round(s.time), s: 15, y: 15 });
       else if (s.time > 90) Object.assign(s, { done: true, mark: null, note: 'TIME OUT' });
     },
+    // A touch carries `hit`, what it landed on; a key carries its side.
     act(s, a) {
-      if (a.type === 'press') this.grab(s, a.side);
+      if (a.type === 'press') this.grab(s, a.hit || a.side);
       if (a.type === 'both') this.grab(s, 'both');
     },
     bot(s) {
-      s.wait = s.wait || 0.28;
+      s.wait = s.wait || 0.3;
       if (s.time < s.wait) return { input: {}, actions: [] };
-      s.wait = s.time + 0.28;
+      s.wait = s.time + 0.3;
       const need = s.holds[s.next];
       return { input: {}, actions: [need === 'both' ? { type: 'both' } : { type: 'press', side: need }] };
     },

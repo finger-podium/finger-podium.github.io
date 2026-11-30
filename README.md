@@ -161,33 +161,33 @@ All of them are one attempt at a time; javelin throws have three and heights end
 
 | Event | Phone | Computer |
 |---|---|---|
-| 100 m dash | Tap the left and right buttons in turn: the faster, the better | A / L (or Left / Right) in turn |
-| Javelin | Swipe down to run; hold a finger and the angle rises; lift it before the line | Arrows run; hold Space and release |
-| High jump | Swipe down to run; near the bar hold a finger and the angle rises; lift it to jump | Arrows run; hold Space and release |
-| Pole vault | Run; hold a finger to plant; lift it in the green; tilt or tap to clear | Arrows run; hold and release Space; Space again |
+| 100 m dash | Press the side that lights up (picked at random): the sooner, the more speed; the wrong one trips you | A / L (or Left / Right), whichever lights up |
+| Javelin | Swipe down to run; near the line tap to show the angle (the run freezes), tap again in the green | Arrows run; Space, then Space again |
+| High jump | Swipe down to run; near the bar swipe up to take off, tap when the angle is green | Arrows run; Space takes off, Space again |
+| Pole vault | Seen from behind. Swipe down to run; the pole plants by itself, then trace the arc with a finger from START: the truer the trace, the higher | Arrows run; drag the mouse along the arc |
 
 ## Water, wheels and walls
 
 | Event | Phone | Computer |
 |---|---|---|
-| 100 m freestyle | Hold an arm and let go when its ring is full, left then right; tilt to breathe; swipe up at the wall | Hold A / L; arrows breathe; Space turns |
+| 100 m freestyle | Hold an arm and let go when its ring is full, left then right; stop stroking and the head comes up to breathe; swipe up at the wall | Hold A / L; stop to breathe; Space turns |
 | Diving | The diver jumps on the "go" and spins; tap once while his head is in the green. Each full spin adds difficulty | Space once |
-| Rowing | One finger on each oar, swipe both down together. Longer swipe, stronger oar: steer against the wind and keep off the buoys. Strokes cost energy | Space both oars; A / L one oar to steer |
+| Rowing | The game lights the left oar, the right one or both: swipe them down (two fingers for both). The sooner, the faster the boat; the wrong oar drags it | A / L / Space for left, right, both |
 | Canoe slalom | Swipe down, left then right; tilt to steer through the gates, a missed one adds 2 s | A / L in turn; arrows steer |
 | Sailing | Tilt to steer and balance against the gusts; red buoys on their right, yellow on their left; good ones fill the power arrows | Left / Right arrows |
-| Surfing | Side view: every crest throws the board up; tilt to land it along the slope; full spins score | Arrows turn the board |
+| Surfing | Side view: small chop, middling and big waves; every crest throws the board up; tilt gently to land it along the slope; full spins score | Arrows turn the board |
 | Track cycling | Tap the pedals in turn; keep the cadence in the green, too fast burns the legs | A / L (or Left / Right) in turn |
 
 ## Skill and duels
 
 | Event | Phone | Computer |
 |---|---|---|
-| Speed climbing | Tap the side of the lit hold, both sides for red holds; the rival climbs the next wall | A / L; Space for both |
-| Balance beam | Tilt to balance; swipe where the arrow points | A / D balance; arrows for the moves |
-| Trap shooting | Move the phone to aim; tap to shoot | Mouse or arrows aim; click or Space |
-| Table tennis | Swipe up as the ball arrives, sideways to place it; tilt for spin | Space; arrows place it |
+| Speed climbing | Touch the lit circle on your wall (two red ones at once); a miss slips you down. The rival climbs beside you with no lights | A / L; Space for both |
+| Balance beam | Swipe where the arrow points before its timer runs out: the sooner, the better the mark | Arrow keys |
+| Trap shooting | Move the phone to aim, with the vertical axis inverted (down aims up); tap to shoot | Mouse aims; arrows (down aims up); click or Space |
+| Table tennis | Swipe up to drive, down to cut; the faster the swipe the faster the ball, its angle places it. High balls: swipe fast to smash. Too much power with poor timing goes out | Space fast, Up soft, Down cut; Left / Right place it |
 | Penalty kicks | Tap one of 8 spots, then tap while the power is in the green; in goal, tap where to dive | Arrows choose; Space confirms and kicks |
-| Fencing | Tilt or tap to parry high or low; flick up to lunge | Up / Down guard; Space lunges |
+| Fencing | First person. Swipe across the rival's sword to block it, then cut across the green line to score; first to 5 | Drag the mouse across the same lines |
 
 Without a motion sensor (or without permission to use it), dragging a finger tilts instead; trap
 shooting aims by tapping. These controls were checked with emulated touches and have yet to be

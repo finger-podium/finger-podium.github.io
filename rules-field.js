@@ -33,51 +33,51 @@
 
   // ---------- Javelin ----------
 
-  const LINE = 32, ARM_ZONE = 18, BEST_THROW = 36, ARM_HOLD = 0.18;
+  const LINE = 32, ARM_ZONE = 18, BEST_THROW = 36;
   const LOW = 10;        // degrees the angle starts from while the finger is held
   const THROW_RISE = 30; // degrees per second
+  const TAP_GUARD = 0.2; // seconds after the meter shows in which a touch does not set it
   define({
     id: 'javelin', name: 'JAVELIN', kind: 'distance', attempts: 3, run: true,
     LINE, ARM_ZONE, BEST_THROW,
     rival: marks(63, 11),
     create: (env) => attempt(env, { phase: 'run', s: 0, speed: 0, cycle: 0, angle: LOW, flight: null }),
+    // A tap near the line shows the angle; the next one throws. The world holds still
+    // meanwhile, like in the long jump.
     arm(s) {
       if (s.phase !== 'run' || s.s < LINE - ARM_ZONE) return;
-      go(s, 'armed');
+      go(s, 'angle');
     },
     release(s) {
-      if (s.phase !== 'armed') return;
-      const q = 1 - ((s.angle - BEST_THROW) / 34) ** 2;
+      if (s.phase !== 'angle') return;
+      const q = near(s.angle, BEST_THROW, 34 * s.ease);
       const mark = round(8.6 * s.speed * Math.max(0.3, q) + 3 * near(s.s, LINE - 1.5, 7));
       s.flight = { from: s.s, mark: Math.max(5, mark), angle: s.angle };
+      say(s, q > 0.75 ? 'GREAT THROW!' : s.angle < BEST_THROW ? 'TOO FLAT' : 'TOO STEEP', q > 0.75);
       go(s, 'flight');
     },
     step(s, dt, input) {
       tick(s, dt);
-      if (s.phase === 'run' || s.phase === 'armed') {
-        if (s.phase === 'run') {
-          runUp(s, dt, input);
-          if (input.held > ARM_HOLD) this.arm(s);
-        } else {
-          s.speed = Math.max(2, s.speed - 0.9 * dt); // crossover steps
-          s.s += s.speed * dt;
-          s.cycle += s.speed * dt * 0.34;
-          s.angle = Math.min(60, s.angle + (THROW_RISE / s.ease) * dt);
-        }
+      if (s.phase === 'run') {
+        runUp(s, dt, input);
         if (s.s > LINE) end(s, null, 'FOUL');
         else if (s.total > 40) end(s, null, 'NO THROW');
+      } else if (s.phase === 'angle') {
+        s.angle = Math.min(65, s.angle + (THROW_RISE / s.ease) * dt);
+        if (s.angle >= 65) this.release(s);
       } else if (s.phase === 'flight') {
         if (s.time >= 2) end(s, s.flight.mark);
       }
     },
     act(s, a) {
-      if (a.type === 'arm') this.arm(s);
-      if (a.type === 'release') this.release(s);
+      if (a.type !== 'tap' && a.type !== 'press' && a.type !== 'arm') return;
+      if (s.phase === 'run') { if (a.type !== 'press') this.arm(s); }
+      else if (a.type !== 'tap' && s.time > TAP_GUARD) this.release(s);
     },
     bot(s) {
       const actions = [];
-      if (s.phase === 'run' && s.s > LINE - 12) actions.push({ type: 'arm' });
-      if (s.phase === 'armed' && (s.angle >= BEST_THROW - 1 || s.s > LINE - 1)) actions.push({ type: 'release' });
+      if (s.phase === 'run' && s.s > LINE - 3) actions.push({ type: 'tap' });
+      if (s.phase === 'angle' && s.angle >= BEST_THROW - 1) actions.push({ type: 'press' });
       return { input: { charge: 0.85 }, actions };
     },
   });
@@ -98,15 +98,16 @@
     create: (env) => attempt(env, {
       phase: 'run', s: 0, speed: 0, cycle: 0, bar: env.bar, angle: LOW, jump: null,
     }),
+    // A swipe up takes off and shows the angle; a tap sets it, like in the long jump.
     arm(s) {
       if (s.phase !== 'run' || s.s < JUMP_AT - JUMP_ZONE) return;
-      go(s, 'armed');
+      go(s, 'angle');
     },
     release(s) {
-      if (s.phase !== 'armed') return;
-      const angle = near(s.angle, BEST_JUMP, 30 * s.ease);
-      const timing = near(s.s, JUMP_AT - 0.6, 3.4 * s.ease);
-      s.jump = { peak: 1.35 + Math.min(1, s.speed / 8.2) * 0.5 + 0.45 * angle + 0.35 * timing, angle, timing };
+      if (s.phase !== 'angle') return;
+      const angle = near(s.angle, BEST_JUMP, 16 * s.ease);
+      const timing = near(s.s, JUMP_AT - 0.6, 1.8 * s.ease);
+      s.jump = { peak: 1.2 + Math.min(1, s.speed / 8.2) * 0.45 + 0.6 * angle + 0.35 * timing, angle, timing };
       go(s, 'air');
       const good = angle > 0.6 && timing > 0.6;
       say(s, good ? 'GREAT TAKE-OFF!' : timing <= 0.6 ? (s.s < JUMP_AT - 0.6 ? 'TOO EARLY' : 'TOO LATE')
@@ -114,18 +115,13 @@
     },
     step(s, dt, input) {
       tick(s, dt);
-      if (s.phase === 'run' || s.phase === 'armed') {
-        if (s.phase === 'run') {
-          runUp(s, dt, input);
-          if (input.held > ARM_HOLD) this.arm(s);
-        } else {
-          s.speed = Math.max(2, s.speed - 0.5 * dt);
-          s.s += s.speed * dt;
-          s.cycle += s.speed * dt * 0.34;
-          s.angle = Math.min(80, s.angle + (JUMP_RISE / s.ease) * dt);
-        }
+      if (s.phase === 'run') {
+        runUp(s, dt, input);
         if (s.s > JUMP_AT + 0.6) end(s, null, 'RAN PAST');
         else if (s.total > 40) end(s, null, 'NO JUMP');
+      } else if (s.phase === 'angle') {
+        s.angle = Math.min(80, s.angle + (JUMP_RISE / s.ease) * dt);
+        if (s.angle >= 80) this.release(s);
       } else if (s.phase === 'air') {
         const p = s.time / 1.5;
         if (p >= 0.5 && !s.judged) {
@@ -137,15 +133,13 @@
       }
     },
     act(s, a) {
-      if (a.type === 'arm') this.arm(s);
-      if (a.type === 'release') this.release(s);
+      if (s.phase === 'run') { if (a.type === 'flick' || a.type === 'arm') this.arm(s); }
+      else if (a.type === 'press' && s.time > TAP_GUARD) this.release(s);
     },
     bot(s) {
       const actions = [];
-      if (s.phase === 'run' && s.s > JUMP_AT - 7) actions.push({ type: 'arm' });
-      if (s.phase === 'armed' && (s.s > JUMP_AT - 0.7 || (s.angle >= BEST_JUMP && s.s > JUMP_AT - 2))) {
-        actions.push({ type: 'release' });
-      }
+      if (s.phase === 'run' && s.s > JUMP_AT - 0.8) actions.push({ type: 'flick' });
+      if (s.phase === 'angle' && s.angle >= BEST_JUMP - 1) actions.push({ type: 'press' });
       return { input: { charge: 0.85 }, actions };
     },
   });
@@ -153,68 +147,95 @@
   // ---------- Pole vault ----------
 
   const BOX = 30;
+  const DRAW_TIME = 3.5;  // seconds to trace the vault
+  const SAMPLES = 24;     // points of the guide and of the traced path
+
+  // The arc to trace, in a square 0..1 with y downwards: from the box up and over.
+  function guideOf(rng) {
+    const flip = rng() < 0.5;
+    const p = [[0.12 + rng() * 0.15, 0.94], [0.05 + rng() * 0.35, 0.3 + rng() * 0.3],
+      [0.4 + rng() * 0.35, rng() * 0.25], [0.8 + rng() * 0.12, 0.2 + rng() * 0.35]];
+    return Array.from({ length: SAMPLES }, (_, i) => {
+      const t = i / (SAMPLES - 1), u = 1 - t;
+      const k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+      const x = p.reduce((sum, q, n) => sum + q[0] * k[n], 0);
+      return [flip ? 1 - x : x, p.reduce((sum, q, n) => sum + q[1] * k[n], 0)];
+    });
+  }
+
+  // The same path as points evenly spread along it.
+  function spread(points, count) {
+    const lengths = [0];
+    for (let i = 1; i < points.length; i++) {
+      lengths.push(lengths[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+    }
+    const total = lengths[lengths.length - 1];
+    let i = 1;
+    return Array.from({ length: count }, (_, n) => {
+      const at = (total * n) / (count - 1);
+      while (i < points.length - 1 && lengths[i] < at) i++;
+      const t = (at - lengths[i - 1]) / (lengths[i] - lengths[i - 1] || 1);
+      return [0, 1].map((k) => points[i - 1][k] + (points[i][k] - points[i - 1][k]) * clamp(t));
+    });
+  }
+
+  // How well a path follows the guide, 0..1: both have to be close to each other.
+  function accuracy(guide, points, ease) {
+    const path = spread(points, SAMPLES * 2), line = spread(guide, SAMPLES * 2);
+    const away = (from, to) => from.reduce((sum, [x, y]) =>
+      sum + Math.min(...to.map(([u, v]) => Math.hypot(x - u, y - v))), 0) / from.length;
+    const off = Math.max(away(path, line), away(line, path));
+    const wrongWay = Math.hypot(path[0][0] - guide[0][0], path[0][1] - guide[0][1]) > 0.3;
+    return clamp(1 - (off - 0.02 * ease) / (0.1 * ease)) * (wrongWay ? 0.4 : 1);
+  }
+
   define({
-    id: 'poleVault', name: 'POLE VAULT', kind: 'height', run: true, BOX,
+    id: 'poleVault', name: 'POLE VAULT', kind: 'height', run: true, BOX, DRAW_TIME,
     bars: [4.5, 4.8, 5.05, 5.25, 5.45, 5.6, 5.75, 5.9, 6.0, 6.1],
     rival: (rng, level) => {
       const bars = [5.05, 5.25, 5.45, 5.6, 5.75, 5.9];
       return bars[clamp(Math.floor((rng() * 5 + 0.5) * level.rivals), 0, 5)];
     },
     create: (env) => attempt(env, {
-      phase: 'run', s: 0, speed: 0, cycle: 0, bar: env.bar, bend: 0, y: 0, jump: null, push: 0,
+      phase: 'run', s: 0, speed: 0, cycle: 0, bar: env.bar, guide: guideOf(env.rng), jump: null,
     }),
-    plant(s) {
-      if (s.phase !== 'run' || s.s < BOX - 5) return;
-      s.plant = near(s.s, BOX - 1, 3.5 * s.ease);
-      go(s, 'bend');
-    },
-    letGo(s) {
-      if (s.phase !== 'bend') return;
-      const bend = near(s.bend, 0.82, 0.5 * s.ease);
-      const peak = 2.9 + Math.min(1, s.speed0 / 8.2) * 1.7 + 0.5 * s.plant + 0.85 * bend;
-      s.jump = { peak, bend };
+    vault(s, quality) {
+      const peak = 2.9 + Math.min(1, s.speed / 8.2) * 1.7 + 1.55 * quality;
+      s.jump = { peak, quality };
       go(s, 'air');
-      say(s, bend > 0.7 ? 'GREAT RELEASE!' : 'OK', bend > 0.4);
+      say(s, quality > 0.8 ? 'PERFECT VAULT!' : quality > 0.5 ? 'GOOD' : 'WOBBLY', quality > 0.5);
     },
     step(s, dt, input) {
       tick(s, dt);
       if (s.phase === 'run') {
         runUp(s, dt, input);
-        s.speed0 = s.speed;
-        if (input.held > ARM_HOLD) this.plant(s);
-        if (s.phase !== 'run') return;
-        if (s.s > BOX + 0.8) end(s, null, 'RAN PAST');
-        else if (s.total > 40) end(s, null, 'NO JUMP');
-      } else if (s.phase === 'bend') {
-        s.bend += dt * 1.25;
-        s.s += (BOX - s.s) * Math.min(1, dt * 3);
-        if (s.bend >= 1.25) this.letGo(s); // the pole throws the athlete back
+        // The pole goes into the box by itself; the world holds still for the trace.
+        if (s.s >= BOX - 1) {
+          if (s.speed < 3) end(s, null, 'TOO SLOW');
+          else go(s, 'draw');
+        } else if (s.total > 40) end(s, null, 'NO JUMP');
+      } else if (s.phase === 'draw') {
+        if (s.time >= DRAW_TIME * s.ease) this.vault(s, 0);
       } else if (s.phase === 'air') {
         const p = s.time / 1.7;
-        s.y = s.jump.peak * Math.sin(Math.PI * clamp(p));
-        const tipping = input.tiltY !== null ? Math.abs(input.tiltY) > 14 : s.tapped;
-        if (tipping && !s.push && p > 0.15) {
-          s.push = Math.max(0.05, near(p, 0.46, 0.26 * s.ease));
-          say(s, s.push > 0.6 ? 'CLEAN!' : 'PUSH', s.push > 0.6);
-        }
         if (p >= 0.52 && !s.judged) {
           s.judged = true;
-          s.clear = s.jump.peak + 0.22 * s.push;
+          s.clear = s.jump.peak;
           if (s.clear < s.bar) { s.buzz = 200; say(s, 'BAR DOWN', false); }
         }
         if (p >= 1.15) end(s, s.clear >= s.bar ? s.bar : null, s.clear >= s.bar ? null : 'NO');
       }
     },
+    // trace: the path drawn with the finger, in the same square as the guide.
     act(s, a) {
-      if (s.phase === 'run' && a.type === 'plant') this.plant(s);
-      else if (s.phase === 'bend' && (a.type === 'release' || a.type === 'let')) this.letGo(s);
-      else if (s.phase === 'air' && (a.type === 'press' || a.type === 'push') && s.time > 0.1) s.tapped = true;
+      if (s.phase !== 'draw' || a.type !== 'trace' || a.points.length < 4) return;
+      this.vault(s, accuracy(s.guide, a.points, s.ease));
     },
     bot(s) {
       const actions = [];
-      if (s.phase === 'run' && s.s > BOX - 1.2) actions.push({ type: 'plant' });
-      if (s.phase === 'bend' && s.bend > 0.8) actions.push({ type: 'let' });
-      if (s.phase === 'air' && s.time > 0.75) actions.push({ type: 'push' });
+      if (s.phase === 'draw' && s.time > 0.8) {
+        actions.push({ type: 'trace', points: s.guide.map(([x, y]) => [x + 0.015, y]) });
+      }
       return { input: { charge: 0.85 }, actions };
     },
   });

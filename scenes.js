@@ -131,6 +131,13 @@
       const { w, horizon, portrait } = stage();
       text(str, w / 2, (portrait ? horizon - 14 : 40) + dy, color, size, 'center');
     }
+    // A banner on a dark plate, for words over a busy background.
+    function sign(str, color, size = 2, dy = 0) {
+      const { w, horizon, portrait } = stage();
+      const y = (portrait ? horizon - 14 : 40) + dy, wide = str.length * 6 * size + 8;
+      shade(Math.round((w - wide) / 2), y - 4, wide, 7 * size + 8, 0.75);
+      text(str, w / 2, y, color, size, 'center');
+    }
     function arrow(dir, x, y, color) {
       const [dx, dy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
       line(x - dx * 14, y - dy * 14, x + dx * 14, y + dy * 14, 5, color);
@@ -219,7 +226,13 @@
         stand(i ? lookOf(m.athletes[i], i) : look, moving ? kinds.run(i ? metres * 0.34 + i : s.cycle) : kinds.run(0, 0), x, z);
       });
       course(m, 100);
-      const y = pads(s.last);
+      const y = pads(s.ask === 'left' ? 'right' : 'left');
+      if (m.phase === 'play') {
+        const side = s.ask === 'left' ? -1 : 1;
+        const ax = w / 2 + side * (portrait ? 44 : 70), ay = portrait ? stage().hud + 62 : 52;
+        shade(ax - 24, ay - 20, 48, 40, 0.6);
+        arrow(s.ask, ax, ay, s.trip > 0 ? '#e8505b' : '#f9d56e');
+      }
       gauge('SPEED', s.speed / 12.5, portrait ? (w - 150) / 2 : (w - 110) / 2,
         portrait ? y - 14 : h - bottom - 12, portrait ? 150 : 110);
     }
@@ -317,10 +330,11 @@
       course(m, 100);
       const top = armButtons(s, spec);
       const width = portrait ? 150 : 110, gx = Math.round((w - width) / 2);
-      if (m.phase === 'play') gauge(say('AIR - TILT TO BREATHE', 'AIR - ARROWS: BREATHE'), s.air, gx,
+      if (m.phase === 'play') gauge('AIR', s.air, gx,
         portrait ? hud + 48 : hud + 14, width, null, s.air < 0.3 ? '#e8505b' : '#74acdf');
       if (!s.turned && s.s > 44) banner(say('SWIPE UP: TURN!', 'SPACE: TURN!'), '#f9d56e', 2, portrait ? 0 : 20);
-      else if (s.air < 0.2) banner('BREATHE!', '#e8505b', 2, portrait ? 0 : 20);
+      else if (s.resting) sign('BREATHING...', '#74acdf', 2, portrait ? 56 : 44);
+      else if (s.air < 0.25) sign('STOP TO BREATHE!', '#ff6b75', portrait ? 1 : 2, portrait ? 56 : 44);
       return top;
     }
 
@@ -375,29 +389,21 @@
     }
 
     function rowing(m, look) {
-      const s = m.state, spec = m.spec, { w, h, bottom, portrait } = stage();
+      const s = m.state, { w, h, bottom, portrait, hud } = stage();
       const { camera, project, poly, disc: dot, backdrop } = space;
-      // The camera follows only half way, so the drift in the lane shows.
-      Object.assign(camera, { x: s.x * 0.45, h: 3, z: -8.5, focal: portrait ? 210 : 220 });
+      Object.assign(camera, { x: 0, h: 3, z: -8.5, focal: portrait ? 210 : 220 });
       backdrop();
       poly([[-80, 0, -7], [80, 0, -7], [80, 0, 120], [-80, 0, 120]], '#2f6fc4');
       for (let z = -6 - wrap(s.s, 4); z < 60; z += 4) poly([[-80, 0, z], [80, 0, z], [80, 0, z + 1.4], [-80, 0, z + 1.4]], '#2a64b4');
-      // Ripples running with the wind.
-      for (let i = 0; i < 26; i++) {
-        const x = wrap(i * 3.7 + s.time * s.wind * 3.5, 14) - 7, z = wrap(i * 5.3 - s.s, 30) - 3;
-        const a = project(x, 0.02, z), b = project(x + s.wind * 0.8, 0.02, z);
-        if (a && b) line(a.x, a.y, b.x, b.y, 1, '#8fd0f4');
-      }
-      const edge = spec.LANE + 0.55;
-      for (const x of [-5.6, -edge, edge, 5.6]) {
-        const near = Math.abs(x) === edge && Math.sign(x) * s.x > spec.LANE - 0.45;
+      for (const x of [-5.6, -1.85, 1.85, 5.6]) {
         for (let n = 0, z = -4 - wrap(s.s, 2.5); z < 55; z += 2.5, n++) {
           const p = project(x, 0.05, z);
           const red = (n + Math.floor(s.s / 2.5)) % 3 === 0;
-          if (p) dot(p.x, p.y, Math.max(1, (near ? 0.15 : 0.1) * p.s), near ? '#f9d56e' : red ? '#d9283c' : '#f4f4f4');
+          if (p) dot(p.x, p.y, Math.max(1, 0.1 * p.s), red ? '#d9283c' : '#f4f4f4');
         }
       }
-      const k = s.stroke < 0.35 ? s.stroke / 0.35 : Math.max(0, 1 - (s.stroke - 0.35) / 0.5);
+      const pulled = Math.max(s.oars.left, s.oars.right);
+      const k = pulled > 0 ? Math.sin((Math.PI * (0.4 - pulled)) / 0.4) : 0;
       // Rivals in the lanes at both sides, farthest first.
       [[1, -3.7, '#f9d56e'], [2, 3.7, '#d9283c']]
         .map(([i, x, color]) => ({ i, x, color, gap: ahead(m, i, 200) - s.s }))
@@ -407,29 +413,25 @@
             shell(lookOf(m.athletes[i], i), x, gap * 0.9, 0.5 - 0.5 * Math.cos(ahead(m, i, 200) * 1.7), color);
           }
         });
-      shell(look, s.x, 0, k, '#f4f4f4', s.heading * 1.8); // the turn drawn larger than it is
+      shell(look, 0, 0, k, '#f4f4f4', 0);
       course(m, 200);
-      if (m.phase === 'play') windSign(s);
       const pads = oarPads(), width = portrait ? 150 : 110, gx = Math.round((w - width) / 2);
-      const tired = s.energy < spec.TIRED;
-      // Upright: above and below the oars. Lying: side by side, under the boat.
-      gauge('ENERGY', s.energy, portrait ? gx : 64, portrait ? pads[0][1] - 12 : h - 12, portrait ? width : 92,
-        null, tired ? '#e8505b' : '#5be37d');
-      gauge('SPEED', s.speed / 7.2, portrait ? gx : 164, portrait ? h - bottom - 12 : h - 12, portrait ? width : 92);
+      gauge('SPEED', s.speed / 7.5, gx, portrait ? pads[0][1] - 12 : h - bottom - 12, width);
+      const live = m.phase === 'play' && s.pause <= 0;
+      if (live) sign({ left: 'LEFT OAR!', right: 'RIGHT OAR!', both: 'BOTH OARS!' }[s.ask], '#f9d56e', 2, portrait ? -16 : 2);
       pads.forEach(([x, y, wide, tall], i) => {
-        const hot = s.stroke < 0.25, cx = x + wide / 2, power = i ? s.oars.right : s.oars.left;
+        const lit = live && (s.ask === 'both' || s.ask === (i ? 'right' : 'left')), cx = x + wide / 2;
         shade(x, y, wide, tall, 0.55);
-        // How hard this oar pulled in the last stroke.
-        if (s.stroke < 0.7 && power) {
-          ctx.globalAlpha = 0.6;
-          rect(x + 1, y + tall - 1 - power * (tall - 2), wide - 2, power * (tall - 2), '#2f9e5a');
+        if (lit) {
+          ctx.globalAlpha = 0.35;
+          rect(x, y, wide, tall, '#f9d56e');
           ctx.globalAlpha = 1;
-          if (portrait) text(`${Math.round(power * 100)}`, cx, y + tall - 11, '#fff', 1, 'center');
         }
-        for (const side of [y, y + tall - 1]) rect(x, side, wide, 1, hot ? '#f9d56e' : '#9ab');
-        for (const side of [x, x + wide - 1]) rect(side, y, 1, tall, hot ? '#f9d56e' : '#9ab');
-        text(say(i ? 'RIGHT OAR' : 'LEFT OAR', i ? 'L' : 'A'), cx, y + 4, '#fff', 1, 'center');
-        arrow('down', cx, y + tall / 2 + 2, hot ? '#f9d56e' : '#9ab');
+        const color = lit ? '#f9d56e' : '#667';
+        for (const edge of [y, y + tall - 2]) rect(x, edge, wide, 2, color);
+        for (const edge of [x, x + wide - 2]) rect(edge, y, 2, tall, color);
+        text(say(i ? 'RIGHT OAR' : 'LEFT OAR', i ? 'L' : 'A'), cx, y + 5, '#fff', 1, 'center');
+        arrow('down', cx, y + tall / 2 + 2, color);
       });
     }
 
@@ -476,63 +478,86 @@
       rect(cx + from * size, gy, (to - from) * size, 6, '#3fbf5f');
       rect(cx + clamp(s.cadence) * size - 1, gy - 2, 3, 10, '#fff');
       gauge('LEGS', s.legs, lx, gy, size, null, s.legs < 0.3 ? '#e8505b' : '#74acdf');
-      if (s.cadence > to) banner('TOO FAST: LEGS BURNING!', '#e8505b', 1, portrait ? 4 : 0);
+      if (s.cadence > to) sign('TOO FAST: LEGS BURNING!', '#ff6b75', 1, portrait ? 4 : 0);
+    }
+
+    // The climbing walls: yours, wide, and the rival's beside it.
+    function walls(s) {
+      const { w, ground, scale, portrait } = stage();
+      const wide = portrait ? Math.round(w * 0.68) : 150, other = portrait ? w - wide - 16 : 70;
+      const x = portrait ? 5 + wide / 2 : Math.round(w / 2 - 38);
+      const ppm = 62 * scale, camera = Math.max(0, s.y - 0.4);
+      return {
+        wide, other, x, ppm,
+        foe: x + wide / 2 + 6 + other / 2,
+        at: (metres) => ground - (metres - camera) * ppm,
+      };
+    }
+    // Where the circles of one hold are on your wall.
+    function holdSpots(s, i) {
+      const { wide, x, at } = walls(s);
+      const need = s.holds[i], out = 30 + s.spread[i] * (wide / 2 - 44);
+      const y = at((i / 30) * 15 + (stage().portrait ? 1.35 : 0.8));
+      return (need === 'both' ? ['left', 'right'] : [need]).map((side) => ({ side, y, x: x + (side === 'left' ? -out : out) }));
+    }
+    // What a touch lands on: the side of the lit circle, or 'miss'.
+    function holdAt(px, py, s) {
+      if (s.next >= s.holds.length) return 'miss';
+      const hit = holdSpots(s, s.next).find((c) => Math.hypot(px - c.x, py - c.y) < 22);
+      return hit ? hit.side : 'miss';
     }
 
     function climbing(m, look) {
-      const s = m.state, { w, h, ground, scale, hud, portrait } = stage();
-      const ppm = 62 * scale;
-      const camera = Math.max(0, s.y - 0.4);
-      const at = (metres) => ground - (metres - camera) * ppm;
+      const s = m.state, { w, h, scale, hud, portrait } = stage();
+      const { wide, other, x, foe: fx, at, ppm } = walls(s);
       outdoors(at(0) - 4);
       rect(0, at(0), w, h, '#3f9e45');
-      const wide = Math.min(94, Math.floor((w - 12) / 2));
-      // The one to beat: the fastest of the others, on the same route.
+      // The one to beat: the fastest of the others.
       let foe = 1;
       m.athletes.forEach((a, i) => { if (i && a.plan[0] < m.athletes[foe].plan[0]) foe = i; });
       const theirs = RaceRules.along(15, m.athletes[foe].plan[0], s.time);
-      const lanes = [
-        { x: w / 2 - wide / 2 - 3, who: look, y: s.y, next: s.next, slip: s.slip },
-        { x: w / 2 + wide / 2 + 3, who: lookOf(m.athletes[foe], foe), y: theirs, next: Math.floor((theirs / 15) * 30), slip: 0 },
-      ];
-      for (const lane of lanes) {
-        const x0 = lane.x - wide / 2;
-        rect(x0, Math.max(0, at(15.6)), wide, at(0) - Math.max(0, at(15.6)), '#b8683c');
-        for (let i = 0; i < 60; i++) rect(x0 + wrap(i * 41, wide - 4), at(wrap(i * 1.7, 15.4)), 3, 2, '#9a5230');
-        rect(x0, at(15), wide, 4, '#f9d56e');
-        // One hold per move, at the height the hands reach.
-        s.holds.forEach((need, i) => {
-          const y = at((i / 30) * 15 + 1.75);
-          if (y < -10 || y > h + 10) return;
-          const next = i === lane.next;
-          for (const side of need === 'both' ? [-1, 1] : [need === 'left' ? -1 : 1]) {
-            const x = lane.x + side * 25 * scale;
-            if (next) disc(x, y, 9, Math.floor(s.time * 8) % 2 ? '#ffffff' : '#f9d56e');
-            disc(x, y, next ? 6 : 4, i < lane.next ? '#7a5a34' : need === 'both' ? '#e8505b' : '#5be37d');
-          }
-        });
-        person(lane.who, kinds.climb(lane.next + (lane.slip > 0 ? 0.3 : 0)), lane.x, at(lane.y), scale * 0.9, 0);
+      for (const [cx, size] of [[x, wide], [fx, other]]) {
+        const x0 = cx - size / 2;
+        rect(x0, Math.max(0, at(15.6)), size, at(0) - Math.max(0, at(15.6)), '#b8683c');
+        for (let i = 0; i < 60; i++) rect(x0 + wrap(i * 41, size - 4), at(wrap(i * 1.7, 15.4)), 3, 2, '#9a5230');
+        rect(x0, at(15), size, 4, '#f9d56e');
+      }
+      // The rival's wall carries plain holds: only yours light up.
+      for (let i = 0; i < 30; i++) {
+        const y = at((i / 30) * 15 + (stage().portrait ? 1.35 : 0.8));
+        if (y > -10 && y < h + 10) disc(fx + (i % 2 ? 9 : -9), y, 3, '#7a5a34');
+      }
+      person(lookOf(m.athletes[foe], foe), kinds.climb(Math.floor((theirs / 15) * 30)), fx, at(theirs), scale * 0.62, 0);
+      person(look, kinds.climb(s.next + (s.slip > 0 ? 0.3 : 0)), x, at(s.y), scale * 0.9, 0);
+      // Your holds, over the climber: the lit one, and the two that follow, faint.
+      for (let i = Math.min(29, s.next + 2); i >= Math.max(0, s.next - 4); i--) {
+        for (const c of holdSpots(s, i)) {
+          if (c.y < -14 || c.y > h + 14) continue;
+          const color = s.holds[i] === 'both' ? '#e8505b' : '#5be37d';
+          if (i === s.next && m.phase === 'play') {
+            const beat = Math.floor(s.time * 8) % 2;
+            disc(c.x, c.y, 15 + beat, '#10101c');
+            disc(c.x, c.y, 13 + beat, s.slip > 0 ? '#777' : '#fff');
+            disc(c.x, c.y, 10, s.slip > 0 ? '#555' : color);
+          } else if (i > s.next) {
+            ctx.globalAlpha = i - s.next > 1 ? 0.35 : 0.6;
+            disc(c.x, c.y, 6, color);
+            ctx.globalAlpha = 1;
+          } else disc(c.x, c.y, 4, '#7a5a34');
+        }
       }
       const top = hud + (portrait ? 34 : 4);
-      ['YOU', 'RIVAL'].forEach((label, i) => {
-        shade(lanes[i].x - 15, top - 3, 30, 11);
-        text(label, lanes[i].x, top, i ? '#fff' : '#f9d56e', 1, 'center');
+      [[x, 'YOU', '#f9d56e'], [fx, 'RIVAL', '#fff']].forEach(([cx, label, color]) => {
+        shade(cx - 15, top - 3, 30, 11);
+        text(label, cx, top, color, 1, 'center');
       });
       // Out of sight, say how far apart.
       const feet = at(theirs);
-      if (feet < top + 20 || feet - 60 * scale > h) {
+      if (feet < top + 20 || feet - 50 * scale > h) {
         const above = theirs > s.y;
-        text(`${above ? '+' : '-'}${Math.abs(theirs - s.y).toFixed(1)}M`, lanes[1].x, above ? top + 14 : h - 48, '#fff', 2, 'center');
+        text(`${above ? '+' : '-'}${Math.abs(theirs - s.y).toFixed(1)}M`, fx, above ? top + 14 : h - 24, '#fff', 1, 'center');
       }
       course(m, 15);
-      const need = s.holds[s.next];
-      if (need) {
-        const [x, y, size] = slot(0);
-        shade(x - 3, y - 9, size + 6, 20);
-        text(need === 'both' ? say('BOTH SIDES TOGETHER!', 'PRESS SPACE!')
-          : say(`TAP ${need.toUpperCase()}`, `PRESS ${need === 'left' ? 'A' : 'L'}`), x + size / 2, y - 2,
-          need === 'both' ? '#e8505b' : '#5be37d', 1, 'center');
-      }
     }
 
     function canoe(m, look) {
@@ -755,22 +780,22 @@
       for (const side of [-1, 1]) {
         space.poly([[side * 0.1, 0, left], [side * 0.3, 0, left], [side * 15, 0, left + 60], [side * 14.4, 0, left + 60]], '#fff');
       }
-      const move = s.speed < 0.4 ? kinds.javelin(0, 0, 0, 8) : kinds.javelin(s.cycle, s.phase === 'armed' ? 1 : 0, 0, 8);
+      const move = s.speed < 0.4 ? kinds.javelin(0, 0, 0, 8) : kinds.javelin(s.cycle, s.phase === 'angle' ? 1 : 0, 0, 8);
       move.props = []; // seen from behind it is drawn here, to show the angle
       const p = stand(look, move, 0, 0);
-      const rad = ((s.phase === 'armed' ? s.angle : 8) * Math.PI) / 180;
+      const rad = ((s.phase === 'angle' ? s.angle : 8) * Math.PI) / 180;
       const hx = p.x + 14 * p.k, hy = p.y - 56 * p.k, reach = 38 * p.k;
       const dx = Math.cos(rad) * reach * 0.8, dy = Math.sin(rad) * reach * 1.25 + 3;
       line(hx - dx, hy + dy, hx + dx, hy - dy, 2, '#e8e8f0');
       rect(hx + dx - 2, hy - dy - 2, 4, 4, '#d9283c');
-      angleDial(s.phase === 'armed' ? s.angle : 10, spec.BEST_THROW, 60, m.level.name !== 'hard');
+      if (s.phase === 'angle') angleDial(s.angle, spec.BEST_THROW, 65, true);
       if (!s.done) {
         const str = `LINE IN ${Math.max(0, left).toFixed(1)} M`, y = stage().hud + (portrait ? 18 : -14);
         shade(stage().w / 2 - str.length * 2 - 5, y - 4, str.length * 4 + 10, 13);
         text(str, stage().w / 2, y, left < 4 ? '#ff8890' : '#fff', 1, 'center');
       }
-      if (s.phase === 'armed') banner(say('RELEASE TO THROW!', 'RELEASE SPACE!'), '#f9d56e');
-      else if (s.s > spec.LINE - spec.ARM_ZONE) banner(say('HOLD A FINGER!', 'HOLD SPACE!'), '#f9d56e');
+      if (s.phase === 'angle') banner(say('TAP IN THE GREEN!', 'SPACE IN THE GREEN!'), '#f9d56e');
+      else if (s.s > spec.LINE - spec.ARM_ZONE) banner(say('TAP: THROW ANGLE', 'SPACE: THROW ANGLE'), '#f9d56e');
     }
 
     function crossbar(x, y, knocked) {
@@ -818,54 +843,100 @@
         stand(look, s.speed < 0.4 ? kinds.run(0, 0) : kinds.run(s.cycle), 0, 0);
       }
       text(`BAR ${s.bar.toFixed(2)}`, w / 2, stage().hud + (portrait ? 14 : -16), '#f9d56e', 2, 'center');
-      if (s.phase === 'run' || s.phase === 'armed') {
-        angleDial(s.phase === 'armed' ? s.angle : 10, spec.BEST_JUMP, 90, m.level.name !== 'hard');
-        if (s.phase === 'armed') banner(say('RELEASE TO JUMP!', 'RELEASE SPACE!'), '#f9d56e');
-        else if (s.s > spec.JUMP_AT - spec.JUMP_ZONE) banner(say('HOLD A FINGER!', 'HOLD SPACE!'), '#f9d56e');
+      if (s.phase === 'angle') {
+        angleDial(s.angle, spec.BEST_JUMP, 90, true);
+        banner(say('TAP IN THE GREEN!', 'SPACE IN THE GREEN!'), '#f9d56e');
+      } else if (s.phase === 'run' && s.s > spec.JUMP_AT - spec.JUMP_ZONE) {
+        banner(say('SWIPE UP AT THE GREEN', 'SPACE AT THE GREEN'), '#f9d56e');
       }
     }
 
+    // The square where lines are traced (pole vault) or crossed (fencing).
+    function drawBox() {
+      const { w, h, hud, portrait, bottom } = stage();
+      const y = portrait ? hud + 44 : hud + 4;
+      // Room under it for the timer and the words.
+      const size = portrait ? Math.min(w - 16, Math.round(h * 0.5)) : Math.min(132, h - bottom - y - 28);
+      return { x: Math.round((w - size) / 2), y, size };
+    }
+
+    // A thick stroke through points of the draw box.
+    function path(points, size, color) {
+      const f = drawBox(), at = ([x, y]) => [f.x + x * f.size, f.y + y * f.size];
+      for (let i = 1; i < points.length; i++) line(...at(points[i - 1]), ...at(points[i]), size, color);
+    }
+
     function poleVault(m, look) {
-      const s = m.state, spec = m.spec, { ground, scale, w, ppm } = stage();
+      const s = m.state, spec = m.spec, { w, portrait } = stage();
       const flight = s.phase === 'air' ? clamp(s.time / 1.7, 0, 1.15) : 0;
-      const metres = s.phase === 'air' ? spec.BOX + flight * 2.4 : s.s;
-      const peak = s.phase === 'air' ? (s.clear || s.jump.peak + 0.22 * s.push) + 0.15 : 0;
-      const body = s.phase === 'air' ? lerp(0.85, peak, Math.sin(Math.PI * clamp(flight))) : 0.85;
-      // The camera follows the vaulter up.
-      const lift = s.phase === 'air' ? Math.max(0, body * ppm - (ground - 80)) : 0;
-      ctx.save();
-      const camera = Math.min(metres, spec.BOX - 0.4);
-      outdoors(ground - 34, camera * ppm * 0.35);
-      ctx.translate(0, Math.round(lift));
-      const at = (d) => w * 0.34 + (d - camera) * ppm;
-      rect(0, ground - 34, w, 600, '#cf5a3c');
-      rect(0, ground - 3, w, 1, '#f3e9dc');
-      const box = at(spec.BOX), bar = box + 26, high = ground + 6 - s.bar * ppm;
-      rect(box + 6, ground - 14, 100 * scale, 22, '#2b62c9');
-      rect(box + 6, ground - 14, 100 * scale, 4, '#74acdf');
-      crossbar(bar, high, s.judged && s.clear < s.bar);
-      const x = at(metres), y = ground + 6 - (body - 0.85) * ppm;
-      if (s.phase === 'run') {
-        const move = s.speed < 0.4 ? kinds.run(0, 0) : kinds.run(s.cycle);
-        line(x - 30 * scale, ground - 18 * scale, x + 44 * scale, ground - 50 * scale, 2, '#f4f4f4');
-        person(look, move, x, ground + 6, scale);
-        if (s.s > spec.BOX - 5) banner(say('HOLD A FINGER: PLANT!', 'HOLD SPACE: PLANT!'), '#f9d56e');
-      } else if (s.phase === 'bend') {
-        const hands = [x + 12 * scale, ground - 58 * scale - s.bend * 10];
-        const knee = [(box + hands[0]) / 2 + s.bend * 26, (ground + hands[1]) / 2 + s.bend * 6];
-        line(box, ground, ...knee, 2.5, '#f4f4f4');
-        line(...knee, ...hands, 2.5, '#f4f4f4');
-        person(look, kinds.plant(clamp(s.bend)), x, ground + 6 - s.bend * 12, scale);
+      const peak = s.phase === 'air' ? (s.clear || s.jump.peak) + 0.15 : 0;
+      // Metres to the box, and to the bar just past it.
+      const box = (spec.BOX - s.s) * 0.9, bar = box + 1.3;
+      const z = s.phase !== 'air' ? 0 : flight < 0.5 ? flight * 2 * bar : bar + (flight - 0.5) * 3;
+      const high = s.phase !== 'air' ? 0
+        : flight < 0.5 ? lerp(0, peak, Math.sin(Math.PI * flight))
+          : Math.max(0.7, peak * Math.sin(Math.PI * Math.min(1, flight)));
+      Object.assign(space.camera, { x: 0, h: 2.4 + high * 0.55, z: -4.4, focal: portrait ? 150 : 100 });
+      space.backdrop();
+      strip(-12, 12, '#3f9e45');
+      strip(-1.6, 1.6, '#cf5a3c', -4, box);
+      for (let d = Math.ceil((s.s - 4) / 3) * 3; d < spec.BOX; d += 3) across((d - s.s) * 0.9, '#d97a60', 1.6, 0.1);
+      across(box - 0.5, '#2a2e38', 0.35, 0.5);
+      const { poly, project } = space;
+      const mat = () => {
+        const z0 = bar + 0.3, z1 = bar + 4;
+        poly([[-3, 0.7, z0], [3, 0.7, z0], [3, 0.7, z1], [-3, 0.7, z1]], '#4a7ad8');
+        poly([[-3, 0, z0], [3, 0, z0], [3, 0.7, z0], [-3, 0.7, z0]], '#2b52a8');
+      };
+      const uprights = () => {
+        const down = s.judged && s.clear < s.bar;
+        const fall = down ? clamp((flight - 0.5) * 2.5) * (s.bar - 0.75) : 0;
+        for (const x of [-2.1, 2.1]) {
+          poly([[x - 0.07, 0, bar], [x + 0.07, 0, bar], [x + 0.07, s.bar + 0.4, bar], [x - 0.07, s.bar + 0.4, bar]], '#e8e8f0');
+        }
+        for (let i = 0; i < 10; i++) {
+          const x = -2.1 + i * 0.42, y = s.bar - fall - (down ? fall * 0.04 * i : 0);
+          poly([[x, y, bar], [x + 0.42, y, bar], [x + 0.42, y + 0.09, bar], [x, y + 0.09, bar]], i % 2 ? '#fff' : '#d9283c');
+        }
+      };
+      mat();
+      if (s.phase === 'air') {
+        const foot = project(0.2, 0, box - 0.5);
+        const jumper = () => {
+          const p = stand(look, kinds.flop(clamp(flight * 1.6), Math.min(1, flight * 1.6) * 1.8), 0, z, high, false);
+          // The pole stays with the hands on the way up, and falls back after.
+          if (foot) {
+            if (flight < 0.45 && p) line(foot.x, foot.y, p.x + 6 * p.k, p.y - 30 * p.k, 2, '#f4f4f4');
+            else line(foot.x, foot.y, foot.x - 26, foot.y - 70, 2, '#f4f4f4');
+          }
+        };
+        if (z > bar) { jumper(); uprights(); } else { uprights(); jumper(); }
       } else {
-        if (flight < 0.5) line(box, ground, x, y - 20 * scale, 2.5, '#f4f4f4');
-        else line(box, ground, box - 20, ground - 150, 2.5, '#f4f4f4');
-        person(look, kinds.flop(s.push, Math.min(1, flight * 1.6) * (s.push ? 1.9 : 2.6)), x, Math.min(ground, y), scale);
+        uprights();
+        const move = s.speed < 0.4 ? kinds.run(0, 0) : kinds.run(s.cycle);
+        const p = stand(look, move, 0, 0);
+        const tip = project(0, 2.6 - clamp((s.s - spec.BOX + 8) / 7) * 2.4, Math.min(box - 0.5, 4.5));
+        if (p && tip) line(p.x + 13 * p.k, p.y - 30 * p.k, tip.x, tip.y, 2, '#f4f4f4');
       }
-      ctx.restore();
-      text(`BAR ${s.bar.toFixed(2)}`, w / 2, stage().hud, '#f9d56e', 2, 'center');
-      if (s.phase === 'bend') {
-        gauge(say('LIFT THE FINGER IN THE GREEN', 'RELEASE SPACE IN THE GREEN'), s.bend / 1.25, ...slot(0), [0.58, 0.74]);
-      } else if (s.phase === 'air' && !s.push && flight < 0.5) banner(say('TILT OR TAP: CLEAR IT!', 'SPACE: CLEAR IT!'), '#f9d56e');
+      text(`BAR ${s.bar.toFixed(2)}`, w / 2, stage().hud + (portrait ? 14 : -16), '#f9d56e', 2, 'center');
+      if (s.phase === 'draw') {
+        const f = drawBox();
+        shade(f.x, f.y, f.size, f.size, 0.6);
+        path(s.guide, 11, '#2f6fc4');
+        path(s.guide, 3, '#cfeaff');
+        const at = ([x, y]) => [f.x + x * f.size, f.y + y * f.size];
+        const [sx, sy] = at(s.guide[0]), end = s.guide[s.guide.length - 1], before = s.guide[s.guide.length - 4];
+        const [ex, ey] = at(end), turn = Math.atan2(end[1] - before[1], end[0] - before[0]);
+        for (const side of [-1, 1]) line(ex, ey, ex - Math.cos(turn + side * 0.6) * 14, ey - Math.sin(turn + side * 0.6) * 14, 4, '#cfeaff');
+        disc(sx, sy, 9 + (Math.floor(s.time * 6) % 2), '#10101c');
+        disc(sx, sy, 8, '#5be37d');
+        text('START', sx, sy + (sy > f.y + f.size - 22 ? -18 : 13), '#5be37d', 1, 'center');
+        if (s.trail) path(s.trail, 5, '#f9d56e');
+        const left = 1 - s.time / (spec.DRAW_TIME * s.ease);
+        rect(f.x, f.y + f.size + 3, f.size, 5, '#333');
+        rect(f.x, f.y + f.size + 3, f.size * clamp(left), 5, left < 0.3 ? '#e8505b' : '#5be37d');
+        text(say('TRACE THE ARC!', 'DRAG ALONG THE ARC!'), w / 2, f.y + f.size + 14, '#f9d56e', 2, 'center');
+      } else if (s.phase === 'run' && s.s > spec.BOX - 8) sign('KEEP RUNNING!', '#f9d56e', 1, 6);
     }
 
     function diving(m, look) {
@@ -963,7 +1034,7 @@
       const s = m.state, spec = m.spec, { w, h, portrait, horizon } = stage();
       const ppm = portrait ? 11 : 12, size = portrait ? 0.85 : 0.7;
       const left = w * 0.24, sea = portrait ? h * 0.66 : 134;
-      const lift = Math.max(0, s.y - (portrait ? 5 : 3)); // the camera follows a big air up
+      const lift = Math.max(0, s.y - (portrait ? 9 : 5)); // the camera follows a big air up
       const sx = (x) => left + (x - s.x) * ppm;
       const sy = (y) => sea - (y - lift) * ppm;
       const at = (x) => spec.water(s.crests, x);
@@ -971,6 +1042,14 @@
       rect(0, horizon - 40, w, 46, '#f9d59e');
       disc(w * 0.78, horizon - 52, portrait ? 18 : 13, '#fff2c0');
       rect(0, horizon + 6, w, h, '#e89a62');
+      // A swell far behind, slower.
+      const far = [[0, h]];
+      for (let x = 0; x <= w + 6; x += 6) {
+        const t = (x + s.x * ppm * 0.35) / 34;
+        far.push([x, sea - 18 + Math.sin(t) * 9 + Math.sin(t * 2.3) * 4]);
+      }
+      far.push([w, h]);
+      poly(far, '#5aa6d6');
       const points = [[0, h]];
       for (let x = -4; x <= w + 4; x += 4) points.push([x, sy(at(s.x + (x - left) / ppm).y)]);
       points.push([w, h]);
@@ -979,6 +1058,15 @@
         const y = sy(at(s.x + (x - left) / ppm).y);
         rect(x, y, 4, 3, '#e8f8ff');
         rect(x, y + 14 + wrap(x * 7 + Math.floor(s.x * ppm) * 3, 40), 3, 1, '#6fc0ee');
+      }
+      // Spray off the lips of the big waves.
+      for (const c of s.crests) {
+        const cx = sx(c.x);
+        if (c.size < 2 || cx < -30 || cx > w + 30) continue;
+        for (let i = 0; i < 16; i++) {
+          const t = wrap(s.time * 1.7 + i / 16, 1);
+          disc(cx + 4 + t * 26 + (i % 3) * 3, sy(c.h) - Math.sin(t * Math.PI) * (10 + (i % 4) * 4), 1 + (i % 3 === 0 ? 2 : 1), '#fff');
+        }
       }
       // The foam that chases.
       for (let i = 0; i < 34; i++) {
@@ -1018,30 +1106,31 @@
     }
 
     function beam(m, look) {
-      const s = m.state, { w, h, ground, scale, horizon } = stage();
+      const s = m.state, { w, ground, scale, horizon, portrait, hud } = stage();
       indoors(ground - 20);
-      rect(0, ground + 14, w, h, '#2b62c9');
+      rect(0, ground + 14, w, 400, '#2b62c9');
       const deck = ground - 14;
       rect(20, deck, w - 40, 9, '#d9a86a');
       rect(20, deck + 7, w - 40, 2, '#a9743f');
       for (const x of [34, w - 40]) rect(x, deck + 9, 6, 36, '#9a9ab0');
-      if (s.down > 0) {
-        person(look, kinds.balance(Math.sign(s.lean || 1)), w / 2 + Math.sign(s.lean || 1) * 36, ground + 30, scale * 1.1, FRONT);
-      } else {
-        const k = s.doing ? Math.sin(Math.PI * clamp(s.doing.t / 0.8)) : 0;
-        const move = kinds.balance(s.lean, s.doing && s.doing.dir, k);
-        move.roll = s.lean * 0.45;
-        person(look, move, w / 2, deck + 1, scale * 1.15, FRONT);
+      const k = s.doing ? Math.sin(Math.PI * clamp(s.doing.t / 0.7)) : 0;
+      const lean = s.wobble > 0 ? Math.sin(s.wobble * 22) * s.wobble : 0;
+      const move = kinds.balance(lean, s.doing && s.doing.dir, k);
+      move.roll = lean * 0.5;
+      // She jumps with the element that goes up.
+      const hop = s.doing && s.doing.dir === 'up' ? k * 18 : 0;
+      person(look, move, w / 2, deck + 1 - hop, scale * 1.15, FRONT);
+      const y = portrait ? hud + 112 : 78, cueX = portrait ? w / 2 : w / 2 - 78, c = s.cue;
+      if (c) {
+        const left = 1 - c.t / c.limit;
+        shade(cueX - 30, y - 28, 60, 66, 0.75);
+        for (const [dx, dy] of [[0, 0], [2, 0], [0, 2]]) arrow(c.dir, cueX + dx - 1, y + dy - 1, left < 0.35 ? '#e8505b' : '#f9d56e');
+        rect(cueX - 24, y + 28, 48, 5, '#333');
+        rect(cueX - 24, y + 28, 48 * clamp(left), 5, left < 0.35 ? '#e8505b' : '#5be37d');
       }
-      needle('BALANCE: KEEP IT IN THE MIDDLE', s.lean, ...slot(0), 0);
-      if (s.cue) {
-        const y = horizon - 4;
-        shade(w / 2 - 24, y - 24, 48, 52);
-        arrow(s.cue.dir, w / 2, y - 2, '#f9d56e');
-        rect(w / 2 - 20, y + 22, 40 * clamp(s.cue.left / 1.8), 3, '#5be37d');
-      }
-      text(`MOVES ${s.hit}/${s.asked}`, w / 2, stage().hud, '#f9d56e', 2, 'center');
-      text(`${Math.max(0, Math.ceil(m.spec.ROUTINE - s.time))}S`, w / 2, stage().hud + 13, '#fff', 1, 'center');
+      const cx = portrait ? w / 2 : w * 0.34; // clear of the instructions
+      text(`ELEMENT ${s.asked}/${m.spec.CUES}`, cx, hud, '#f9d56e', 2, 'center');
+      text(`CLEAN ${s.hit}  FALLS ${s.falls}`, cx, hud + 13, '#fff', 1, 'center');
     }
 
     // The part of the screen the clays fly over.
@@ -1082,10 +1171,10 @@
     }
 
     function tableTennis(m) {
-      const s = m.state, { w, h, ground, scale, horizon } = stage();
+      const s = m.state, { w, h, ground, scale, horizon, portrait, bottom } = stage();
       indoors(horizon);
       rect(0, horizon + 4, w, h, '#4a3a33');
-      const near = { y: ground, half: Math.min(w * 0.46, 120) };
+      const near = { y: portrait ? Math.round(h * 0.8) : ground, half: Math.min(w * 0.46, 120) };
       const far = { y: horizon + 26, half: near.half * 0.5 };
       const spot = (x, depth) => {
         const k = depth / (1 + (1 - depth) * 0.45); // closer points spread more
@@ -1113,16 +1202,30 @@
       if (b) {
         const depth = clamp(b.depth, -0.25, 1);
         const [x, y] = spot(b.x, depth);
-        const hop = Math.abs(Math.sin(depth * Math.PI * 1.5 + 0.3)) * 22;
+        const lob = b.dir < 0 && b.high;
+        const hop = b.dir === 0 ? 14 + Math.abs(Math.sin(s.time * 4)) * 10
+          : Math.abs(Math.sin(depth * Math.PI * (lob ? 1 : 1.5) + 0.3)) * (lob ? 56 : b.dir > 0 && b.power > 0.7 ? 12 : 22);
+        const size = Math.max(2, Math.round(5 - depth * 2.5));
         rect(x - 3, y - 1, 6, 2, '#14663a');
-        disc(x, y - 8 - hop, Math.max(2, Math.round(5 - depth * 2.5)), '#fff');
-        px = w / 2 + clamp(b.dir < 0 ? b.x : 0, -1, 1) * near.half * 0.7 + 14;
+        // A fast ball leaves a trail.
+        if (b.dir > 0 && (b.power > 0.7 || b.smash)) {
+          for (let i = 1; i <= 4; i++) {
+            const [tx, ty] = spot(b.x - (b.to - b.from) * i * 0.04, Math.max(0, depth - i * 0.05));
+            disc(tx, ty - 8 - hop, Math.max(1, size - i * 0.6), i < 3 ? '#f9d56e' : '#f39c4a');
+          }
+        }
+        disc(x, y - 8 - hop, size + (lob ? 2 : 0), lob ? '#f9d56e' : '#fff');
+        px = w / 2 + clamp(b.dir > 0 ? 0 : b.x, -1, 1) * near.half * 0.7 + 14;
       }
-      const py = ground + 18 - (s.swing > 0 ? 18 : 0);
+      const py = near.y + 18 - (s.swing > 0 ? 18 : 0);
       line(px + 4, py + 6, px + 14, py + 24, 6, '#7a5a34');
       disc(px, py, 12, '#14101c'); disc(px, py, 11, '#d52b1e');
       duelScore(m, s);
-      if (b && b.dir < 0 && b.depth < 0.2) banner(say('SWIPE NOW!', 'SPACE NOW!'), '#f9d56e', 2, 4);
+      if (s.speed && b && b.dir > 0) text(`${s.speed} KM/H`, w / 2, stage().hud + 19, s.speed > 85 ? '#f39c4a' : '#fff', portrait ? 2 : 1, 'center');
+      if (m.phase !== 'play' || !b) return;
+      const words = b.dir === 0 ? say('SWIPE UP TO SERVE', 'SPACE TO SERVE')
+        : b.dir < 0 && b.depth < 0.28 ? (b.high ? say('HIGH: SWIPE FAST!', 'HIGH: SPACE!') : say('SWIPE NOW!', 'SPACE NOW!')) : null;
+      if (words) text(words, w / 2, portrait ? h - bottom - 52 : h - 14, '#f9d56e', b.dir === 0 && !portrait ? 1 : 2, 'center');
     }
 
     function duelScore(m, s) {
@@ -1240,29 +1343,61 @@
         text(str, x, y, '#f9d56e', 1, 'center');
       }
     }
+    // Seen through your own eyes, like the boxing.
     function fencing(m, look) {
-      const s = m.state, { w, h, ground, scale } = stage();
+      const s = m.state, spec = m.spec, { w, h, ground, scale, horizon, portrait, bottom } = stage();
       indoors(ground - 20);
-      rect(0, ground + 4, w, h, '#4a3a33');
-      rect(8, ground, w - 16, 9, '#9a9ab0');
-      for (let x = 20; x < w - 16; x += 30) rect(x, ground, 1, 9, '#667');
-      const size = scale * 1.1, gap = 31 * size;
-      const mine = s.me.move === 'lunge' ? Math.sin(Math.PI * clamp(s.me.t / 0.6)) : 0;
-      const attack = s.foe.move === 'attack' ? clamp(s.foe.t / 0.75) : 0;
-      const theirs = attack > 0.55 ? (attack - 0.55) / 0.45 : 0;
-      person(look, kinds.fence(mine, s.me.line), w / 2 - gap + mine * 12 * size, ground + 3, size);
-      const foe = { ...lookOf(m.athletes[1], 1) };
-      person(foe, kinds.fence(theirs, s.foe.line), w / 2 + gap - theirs * 12 * size, ground + 3, size, -SIDE);
-      if (s.foe.move === 'attack' && s.pause <= 0) {
-        const y = ground - (s.foe.line === 'high' ? 78 : 18) * size;
-        shade(w / 2 + gap - 22, y - 5, 44, 15);
-        text(s.foe.line.toUpperCase(), w / 2 + gap, y - 2, '#e8505b', 2, 'center');
+      rect(0, ground - 6, w, h, '#4a3a33');
+      for (const side of [-1, 1]) line(w / 2 + side * 26, ground - 6, w / 2 + side * w * 0.75, h, 3, '#9a9ab0');
+      const f = drawBox(), at = ([x, y]) => [f.x + x * f.size, f.y + y * f.size];
+      const coming = s.move === 'attack' ? clamp(s.t / spec.tell(s)) : 0;
+      const lunge = s.move === 'struck' ? 1 : s.move === 'attack' ? coming * 0.5 : 0;
+      const foe = lookOf(m.athletes[1], 1);
+      const back = s.move === 'open' || s.move === 'scored';
+      const size = scale * (portrait ? (back ? 2.3 : 2.5 + lunge * 0.45) : back ? 1.7 : 1.85 + lunge * 0.35);
+      person(foe, kinds.fence(lunge, 'high'), w / 2 + (back ? 6 : 0), ground + (back ? -2 : 4 + lunge * 10), size, FRONT);
+      if (s.move === 'attack') {
+        // His sword grows as it comes; across it is where yours has to go.
+        const [ax, ay] = at(s.line.a), [bx, by] = at(s.line.b);
+        const wide = 4 + coming * 7;
+        line(ax, ay, bx, by, wide + 4, '#10101c');
+        line(ax, ay, bx, by, wide, coming > 0.7 ? '#ff8890' : '#e8e8f0');
+        line(ax, ay, bx, by, 2, '#fff');
+        disc(ax, ay, Math.round(5 + coming * 5), '#c9a227');
+        const dx = bx - ax, dy = by - ay, long = Math.hypot(dx, dy);
+        const mx = (ax + bx) / 2, my = (ay + by) / 2, nx = -dy / long, ny = dx / long;
+        if (!s.tried) for (let k = -26; k <= 26; k += 6) if (Math.abs(k) > 8) rect(mx + nx * k - 1, my + ny * k - 1, 3, 3, '#f9d56e');
+        rect(f.x, f.y + f.size + 3, f.size, 4, '#333');
+        rect(f.x, f.y + f.size + 3, f.size * (1 - coming), 4, coming > 0.7 ? '#e8505b' : '#f9d56e');
+      } else if (s.move === 'open') {
+        const [ax, ay] = at(s.line.a), [bx, by] = at(s.line.b);
+        const beat = Math.floor(s.t * 10) % 2;
+        line(ax, ay, bx, by, 8 + beat * 2, '#10101c');
+        line(ax, ay, bx, by, 5 + beat * 2, '#3fff7f');
+        const left = 1 - s.t / spec.opening(s);
+        rect(f.x, f.y + f.size + 3, f.size, 4, '#333');
+        rect(f.x, f.y + f.size + 3, f.size * clamp(left), 4, '#3fff7f');
+      }
+      if (s.slash) {
+        path([s.slash.a, s.slash.b], 6, '#74acdf');
+        path([s.slash.a, s.slash.b], 2, '#fff');
+      }
+      // Your blade, from the bottom of the screen.
+      const hx = w * 0.74, hy = h - bottom - 16;
+      const tip = s.slash ? at(s.slash.b) : [w * 0.56, h * (portrait ? 0.72 : 0.7)];
+      line(hx, hy, tip[0], tip[1], 5, '#10101c');
+      line(hx, hy, tip[0], tip[1], 3, '#e8e8f0');
+      disc(hx, hy, 10, '#c9a227');
+      line(hx, hy, hx + 18, h, 13, look.skin);
+      if (s.move === 'struck') {
+        ctx.globalAlpha = 0.3 * clamp(1 - s.t);
+        rect(0, 0, w, h, '#d9283c');
+        ctx.globalAlpha = 1;
       }
       duelScore(m, s);
-      const [x, y, width] = slot(0);
-      shade(x - 3, y - 9, width + 6, 20);
-      text(`YOUR GUARD: ${s.me.line.toUpperCase()}`, x + width / 2, y - 2, '#74acdf', 1, 'center');
-      if (s.riposte > 0 && s.me.move === 'guard') banner('LUNGE NOW!', '#5be37d', 2, 14);
+      if (m.phase !== 'play') return;
+      const words = s.move === 'attack' && !s.tried ? 'BLOCK!' : s.move === 'open' ? 'CUT THE GREEN!' : null;
+      if (words) text(words, w / 2, f.y + f.size + 12, s.move === 'open' ? '#3fff7f' : '#f9d56e', 2, 'center');
     }
 
     const scenes = {
@@ -1277,8 +1412,12 @@
         const flash = m.state.flash;
         if (flash && m.phase === 'play') {
           const { w, horizon, portrait } = stage();
-          // The high jump keeps the bar in sight: its words go on the track.
-          const y = m.spec.id === 'highJump' ? (portrait ? horizon + 90 : 156) : portrait ? horizon + 12 : 66;
+          // The high jump keeps the bar in sight: its words go on the track. Where the
+          // middle of the screen is busy, they go right under the score.
+          const { hud } = stage();
+          const y = m.spec.id === 'highJump' ? (portrait ? horizon + 90 : 156)
+            : ['beam', 'fencing'].includes(m.spec.id) ? hud + (portrait ? 34 : 26)
+              : portrait ? horizon + 12 : 66;
           text(flash.text, w / 2, y, flash.good ? '#5be37d' : '#e8505b', 2, 'center');
         }
       },
@@ -1286,6 +1425,8 @@
       stage,
       goal,
       spotAt,
+      holdAt,
+      drawBox,
     };
   }
 

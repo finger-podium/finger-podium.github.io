@@ -116,58 +116,34 @@ test('penalties: diving to the rival spot saves; the choice is final', () => {
   assert.deepStrictEqual(m.state.log.theirs, [false]);
 });
 
-// Rowing.
-function stroke(apart, right = 80) {
+// Rowing: answers the call after `delay` seconds, `strokes` times.
+function rows(delay, strokes, wrong = false) {
   const m = Events.createMatch('rowing', { rng: seeded(5), starter: false });
-  runFor(m, 1);
-  Events.act(m, { type: 'swipe', dir: 'down', side: 'left', length: 80 });
-  runFor(m, apart);
-  if (apart < 1) Events.act(m, { type: 'swipe', dir: 'down', side: 'right', length: right });
-  runFor(m, 0.4);
-  return m.state;
-}
-
-test('rowing: both oars together push most, one oar least', () => {
-  const together = stroke(0), uneven = stroke(0.2), alone = stroke(2);
-  assert.ok(together.speed > uneven.speed, `${together.speed} ${uneven.speed}`);
-  assert.ok(uneven.speed > alone.speed, `${uneven.speed} ${alone.speed}`);
-  assert.strictEqual(together.streak, 1);
-});
-
-test('rowing: the stronger oar turns the boat to the other side', () => {
-  const even = stroke(0), weakRight = stroke(0, 35);
-  assert.deepStrictEqual(even.oars, { left: 1, right: 1 });
-  assert.ok(weakRight.heading > even.heading + 0.05, `${even.heading} ${weakRight.heading}`);
-  assert.ok(weakRight.speed < even.speed);
-});
-
-// Rows with both oars every `period` seconds, without steering.
-function rows(period, seconds) {
-  const m = Events.createMatch('rowing', { rng: seeded(5), starter: false });
-  for (let t = 0, next = 0; t < seconds; t += DT) {
-    if (t >= next) { Events.act(m, { type: 'both' }); next += period; }
-    Events.step(m, DT);
+  for (let i = 0; i < strokes; i++) {
+    runFor(m, delay);
+    const ask = wrong ? ['left', 'right', 'both'].find((o) => o !== m.state.ask) : m.state.ask;
+    Events.act(m, ask === 'both' ? { type: 'both' } : { type: 'stroke', side: ask, key: true });
+    runFor(m, 0.4);
   }
   return m.state;
 }
 
-test('rowing: rushing the strokes runs out of energy and goes slower', () => {
-  const steady = rows(0.75, 25), wild = rows(0.45, 25);
-  assert.ok(wild.energy < 0.1 && steady.energy > 0.3, `${wild.energy} ${steady.energy}`);
-  assert.ok(steady.s > wild.s, `${steady.s} ${wild.s}`);
+test('rowing: the sooner the call is answered the faster the boat', () => {
+  assert.ok(rows(0.3, 8).speed > rows(1.2, 8).speed + 1);
 });
 
-test('rowing: without steering the wind takes the boat into the buoys', () => {
+test('rowing: the wrong oar drags the boat', () => {
+  const s = rows(0.3, 4, true);
+  assert.strictEqual(s.speed, 0);
+});
+
+test('rowing: two swipes down at once count as both oars', () => {
   const m = Events.createMatch('rowing', { rng: seeded(5), starter: false });
-  let buoys = 0;
-  for (let t = 0; t < 20; t += DT) {
-    if (m.state.stroke > 0.75) Events.act(m, { type: 'both' });
-    const before = m.state.bump;
-    Events.step(m, DT);
-    if (m.state.bump > before) buoys++;
-    assert.ok(Math.abs(m.state.x) <= m.spec.LANE);
-  }
-  assert.ok(buoys >= 2, `${buoys}`);
+  m.state.ask = 'both';
+  Events.act(m, { type: 'swipe', dir: 'down', side: 'left' });
+  runFor(m, 0.1);
+  Events.act(m, { type: 'swipe', dir: 'down', side: 'right' });
+  assert.ok(m.state.speed > 1);
 });
 
 // Diving: presses `after` seconds into the fall (null: never).
@@ -228,54 +204,140 @@ function taps(m, rate, seconds, sides = ['left', 'right']) {
   return m.state;
 }
 
-test('100 m: faster tapping runs faster; one button alone does not', () => {
-  const slow = taps(started('sprint100'), 5, 4), fast = taps(started('sprint100'), 10, 4);
-  assert.ok(fast.speed > slow.speed + 1, `${slow.speed} ${fast.speed}`);
-  const one = taps(started('sprint100'), 10, 4, ['left']);
-  assert.strictEqual(one.strides, 1);
-  assert.ok(one.s < slow.s / 4);
+// The dash: answers the side asked after `delay` seconds, `n` times.
+function dash(delay, n, wrong = false) {
+  const m = started('sprint100');
+  for (let i = 0; i < n; i++) {
+    runFor(m, delay);
+    const side = m.state.ask === 'left' ? 'right' : 'left';
+    Events.act(m, { type: 'press', side: wrong ? side : m.state.ask });
+  }
+  return m.state;
+}
+
+test('100 m: the sooner the lit side is pressed the faster the run', () => {
+  assert.ok(dash(0.25, 8).speed > dash(0.7, 8).speed + 1);
+});
+
+test('100 m: the wrong side gives no speed', () => {
+  const s = dash(0.5, 4, true);
+  assert.strictEqual(s.strides, 0);
+  assert.strictEqual(s.speed, 0);
 });
 
 test('cycling: a steady cadence keeps the legs, spinning too fast burns them', () => {
-  const steady = taps(started('cycling'), 6, 20), wild = taps(started('cycling'), 12, 20);
-  assert.ok(steady.legs > 0.5, `${steady.legs}`);
+  const steady = taps(started('cycling'), 5, 20), wild = taps(started('cycling'), 12, 20);
+  assert.ok(steady.legs > 0.9, `${steady.legs}`);
   assert.ok(wild.legs < steady.legs - 0.3, `${wild.legs} ${steady.legs}`);
 });
 
-// Run-ups: holds from `at` metres and releases after `hold` seconds.
-function runUp(id, at, hold) {
+// Run-ups up to `at` metres.
+function runUp(id, at) {
   const m = started(id);
-  const input = { ...IDLE, charge: 0.85 };
-  while (m.state.phase === 'run' && m.state.s < at) Events.step(m, DT, input);
-  Events.act(m, { type: 'arm' });
-  for (let t = 0; t < hold && !m.state.done; t += DT) Events.step(m, DT, input);
-  Events.act(m, { type: 'release' });
+  while (m.state.phase === 'run' && !m.state.done && m.state.s < at) Events.step(m, DT, { ...IDLE, charge: 0.85 });
   return m;
 }
 
-test('javelin: the angle rises while held and crossing the line is a foul', () => {
-  const short = runUp('javelin', 20, 0.2).state, long = runUp('javelin', 20, 0.8).state;
-  assert.ok(long.flight.angle > short.flight.angle + 10);
-  const late = runUp('javelin', 28, 2).state;
-  assert.strictEqual(late.note, 'FOUL');
+test('javelin: a tap shows the angle and holds the run, the next one throws', () => {
+  const m = runUp('javelin', 28);
+  Events.act(m, { type: 'tap' });
+  const at = m.state.s;
+  runFor(m, 0.8);
+  assert.strictEqual(m.state.phase, 'angle');
+  assert.strictEqual(m.state.s, at);
+  Events.act(m, { type: 'press' });
+  assert.strictEqual(m.state.phase, 'flight');
+  assert.ok(m.state.flight.angle > 25);
 });
 
-test('javelin: a finger held too early does nothing', () => {
-  const m = started('javelin');
-  Events.act(m, { type: 'arm' });
+test('javelin: a tap too early does nothing and crossing the line is a foul', () => {
+  const m = runUp('javelin', 5);
+  Events.act(m, { type: 'tap' });
   assert.strictEqual(m.state.phase, 'run');
+  while (!m.state.done) Events.step(m, DT, { ...IDLE, charge: 0.85 });
+  assert.strictEqual(m.state.note, 'FOUL');
 });
 
 test('high jump: angle and distance to the bar decide the height', () => {
   const { JUMP_AT } = Events.specs.highJump;
   const peaks = [];
-  for (let hold = 0.1; hold < 1.2; hold += 0.1) {
-    const { jump } = runUp('highJump', JUMP_AT - 7, hold).state;
-    if (jump) peaks.push(jump.peak);
+  for (const hold of [0.25, 0.68, 1, 1.5]) {
+    const m = runUp('highJump', JUMP_AT - 0.6);
+    Events.act(m, { type: 'flick' });
+    runFor(m, hold);
+    Events.act(m, { type: 'press' });
+    peaks.push(m.state.jump.peak);
   }
-  assert.ok(Math.max(...peaks) > 2.3, `${peaks}`);
-  assert.ok(Math.max(...peaks) - Math.min(...peaks) > 0.25, `${peaks}`);
-  assert.strictEqual(runUp('highJump', JUMP_AT - 7, 3).state.note, 'RAN PAST');
+  assert.ok(Math.max(...peaks) > 2.4, `${peaks}`);
+  assert.ok(Math.max(...peaks) - Math.min(...peaks) > 0.3, `${peaks}`);
+});
+
+test('pole vault: a faithful trace goes higher than a poor one', () => {
+  const peak = (change) => {
+    const m = runUp('poleVault', 40);
+    assert.strictEqual(m.state.phase, 'draw');
+    Events.act(m, { type: 'trace', points: change(m.state.guide) });
+    return m.state.jump.peak;
+  };
+  const faithful = peak((g) => g), shifted = peak((g) => g.map(([x, y]) => [x + 0.1, y + 0.05]));
+  const backwards = peak((g) => g.slice().reverse());
+  assert.ok(faithful > 6, `${faithful}`);
+  assert.ok(faithful > shifted + 0.5);
+  assert.ok(faithful > backwards + 0.5);
+});
+
+test('climbing: the lit hold moves up, a touch elsewhere slips', () => {
+  const m = underway('climbing');
+  Events.act(m, { type: 'press', hit: m.state.holds[0] });
+  assert.strictEqual(m.state.next, 1);
+  Events.act(m, { type: 'press', hit: 'miss' });
+  assert.strictEqual(m.state.next, 1);
+  assert.ok(m.state.slip > 0);
+});
+
+test('beam: the right swipe scores more the sooner it comes; the wrong one falls', () => {
+  const routine = (delay, wrong) => {
+    const m = underway('beam');
+    while (m.phase === 'play') {
+      Events.step(m, DT);
+      const c = m.state.cue;
+      if (c && c.t >= delay) Events.act(m, { type: 'swipe', dir: wrong ? 'none' : c.dir });
+    }
+    return m.state.mark;
+  };
+  assert.ok(routine(0.35) > routine(0.9) + 2);
+  assert.ok(routine(0.35, true) < 4);
+});
+
+test('table tennis: a faster swipe sends a faster ball', () => {
+  const time = (speed) => {
+    const m = underway('tableTennis');
+    runFor(m, 1.2);
+    Events.act(m, { type: 'swipe', dir: 'up', dx: 0, dy: -80, speed });
+    return m.state.ball.time;
+  };
+  assert.ok(time(0.4) > time(1.4) + 0.5);
+});
+
+test('fencing: a stroke across the sword blocks, then across the green line scores', () => {
+  const m = underway('fencing');
+  const cross = () => {
+    const [a, b] = [m.state.line.a, m.state.line.b];
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = [-(b[1] - a[1]) / 2, (b[0] - a[0]) / 2];
+    Events.act(m, { type: 'slash', a: [mid[0] - n[0], mid[1] - n[1]], b: [mid[0] + n[0], mid[1] + n[1]] });
+  };
+  runFor(m, 1.5);
+  assert.strictEqual(m.state.move, 'attack');
+  cross();
+  assert.strictEqual(m.state.move, 'open');
+  cross();
+  assert.strictEqual(m.state.mine, 1);
+});
+
+test('fencing: an attack nobody blocks is a touch against', () => {
+  const m = underway('fencing');
+  runFor(m, 3.5);
+  assert.strictEqual(m.state.theirs, 1);
 });
 
 // Runs a match with the phone held a certain way.
@@ -315,10 +377,17 @@ test('swimming: the same arm twice hardly pulls, and an arm held on slips', () =
 
 test('swimming: tilting to breathe fills the lungs', () => {
   const m = underway('swimming');
-  runFor(m, 4);
-  const air = m.state.air;
+  m.state.air = 0.3;
   tilted(m, 0.5, 30);
-  assert.ok(m.state.air > air + 0.3);
+  assert.ok(m.state.air > 0.6);
+});
+
+test('swimming: stopping brings the head up and fills the lungs quickly', () => {
+  const m = underway('swimming');
+  m.state.air = 0.2;
+  runFor(m, 1.4);
+  assert.ok(m.state.resting || m.state.air > 0.9);
+  assert.ok(m.state.air > 0.85, `${m.state.air}`);
 });
 
 test('canoe: alternate strokes go faster than the same side', () => {

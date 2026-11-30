@@ -20,19 +20,19 @@
 
   const GUIDES = {
     sprint100: {
-      touch: ['TAP LEFT AND RIGHT IN TURN', 'THE FASTER THE BETTER'],
-      keys: ['A AND L IN TURN: RUN', 'THE FASTER THE BETTER'],
+      touch: ['TAP THE SIDE THAT LIGHTS UP', 'THE FASTER THE BETTER'],
+      keys: ['A OR L: THE SIDE THAT LIGHTS UP', 'THE FASTER THE BETTER'],
       press: { KeyA: tap('left'), KeyL: tap('right'), ArrowLeft: tap('left'), ArrowRight: tap('right') },
     },
     swimming: {
-      touch: ['HOLD AN ARM - LET GO WHEN FULL', 'LEFT THEN RIGHT', 'TILT: BREATHE - WALL: SWIPE UP'],
-      keys: ['HOLD A OR L - LET GO WHEN FULL', 'ARROWS: BREATHE', 'SPACE: TURN'], tilt: true,
+      touch: ['HOLD AN ARM - LET GO WHEN FULL', 'STOP STROKING TO BREATHE', 'AT THE WALL: SWIPE UP'],
+      keys: ['HOLD A OR L - LET GO WHEN FULL', 'STOP STROKING TO BREATHE', 'SPACE: TURN'], tilt: true,
       press: { KeyA: tap('left'), KeyL: tap('right'), Space: { type: 'flick' } },
       release: { KeyA: lift('left'), KeyL: lift('right') },
     },
     rowing: {
-      touch: ['SWIPE BOTH OARS DOWN', 'LONGER SWIPE: STRONGER OAR', 'STEER IN LANE - SAVE ENERGY'],
-      keys: ['SPACE: BOTH OARS', 'A OR L ALONE: STEER', 'STAY IN LANE - SAVE ENERGY'],
+      touch: ['SWIPE DOWN THE OAR THAT LIGHTS', 'BOTH LIT: USE BOTH FINGERS', 'THE FASTER THE BETTER'],
+      keys: ['A: LEFT  L: RIGHT  SPACE: BOTH', 'PRESS THE OAR THAT LIGHTS UP', 'THE FASTER THE BETTER'],
       press: { Space: { type: 'both' }, KeyA: { ...stroke('left'), key: true }, KeyL: { ...stroke('right'), key: true } },
     },
     cycling: {
@@ -41,7 +41,7 @@
       press: { KeyA: tap('left'), KeyL: tap('right'), ArrowLeft: tap('left'), ArrowRight: tap('right') },
     },
     climbing: {
-      touch: ['TAP THE SIDE OF THE LIT HOLD', 'RED HOLDS: BOTH SIDES AT ONCE'],
+      touch: ['TOUCH THE HOLD THAT LIGHTS UP', 'TWO RED ONES: BOTH AT ONCE'],
       keys: ['A: LEFT  L: RIGHT', 'SPACE: BOTH'],
       press: { KeyA: tap('left'), KeyL: tap('right'), ArrowLeft: tap('left'), ArrowRight: tap('right'), Space: { type: 'both' } },
     },
@@ -56,21 +56,19 @@
       tilt: true, press: {},
     },
     javelin: {
-      touch: ['SWIPE DOWN: RUN', 'HOLD A FINGER: THE ANGLE RISES', 'RELEASE BEFORE THE LINE'],
-      keys: ['ARROWS ALTERNATE: RUN', 'HOLD SPACE: THE ANGLE RISES', 'RELEASE BEFORE THE LINE'],
-      runKeys: arrows, press: { Space: { type: 'arm' } }, release: { Space: { type: 'release' } },
+      touch: ['SWIPE DOWN: RUN', 'NEAR THE LINE TAP: SEE THE ANGLE', 'TAP AGAIN IN THE GREEN'],
+      keys: ['ARROWS ALTERNATE: RUN', 'NEAR THE LINE SPACE: SEE ANGLE', 'SPACE AGAIN IN THE GREEN'],
+      runKeys: arrows, press: { Space: (s) => ({ type: s.phase === 'run' ? 'tap' : 'press' }) },
     },
     highJump: {
-      touch: ['SWIPE DOWN: RUN', 'HOLD A FINGER: THE ANGLE RISES', 'RELEASE NEAR THE BAR'],
-      keys: ['ARROWS ALTERNATE: RUN', 'HOLD SPACE: THE ANGLE RISES', 'RELEASE NEAR THE BAR'],
-      runKeys: arrows, press: { Space: { type: 'arm' } }, release: { Space: { type: 'release' } },
+      touch: ['SWIPE DOWN: RUN', 'NEAR THE BAR SWIPE UP: TAKE OFF', 'TAP WHEN THE ANGLE IS GREEN'],
+      keys: ['ARROWS ALTERNATE: RUN', 'NEAR THE BAR SPACE: TAKE OFF', 'SPACE AGAIN IN THE GREEN'],
+      runKeys: arrows, press: { Space: (s) => ({ type: s.phase === 'run' ? 'flick' : 'press' }) },
     },
     poleVault: {
-      touch: ['SWIPE DOWN: RUN', 'AT THE BOX: HOLD A FINGER', 'LIFT IT - THEN TILT OR TAP'],
-      keys: ['ARROWS ALTERNATE: RUN', 'HOLD SPACE: PLANT - RELEASE', 'SPACE AGAIN: CLEAR THE BAR'],
-      runKeys: arrows,
-      press: { Space: (s) => ({ type: s.phase === 'air' ? 'push' : 'plant' }) },
-      release: { Space: { type: 'let' } },
+      touch: ['SWIPE DOWN: RUN', 'THE POLE PLANTS BY ITSELF', 'TRACE THE ARC FROM START'],
+      keys: ['ARROWS ALTERNATE: RUN', 'THE POLE PLANTS BY ITSELF', 'THEN DRAG THE MOUSE ON THE ARC'],
+      runKeys: arrows, press: {},
     },
     diving: {
       touch: ['HE JUMPS ON THE GO AND SPINS', 'TAP WHEN HIS HEAD IS IN THE GREEN', 'MORE SPINS: MORE POINTS'],
@@ -83,19 +81,23 @@
       tilt: true, press: {},
     },
     beam: {
-      touch: ['TILT TO KEEP YOUR BALANCE', 'SWIPE WHERE THE ARROW POINTS'],
-      keys: ['A AND D: BALANCE', 'ARROWS: THE MOVES'], tilt: ['KeyA', 'KeyD'],
+      touch: ['SWIPE WHERE THE ARROW POINTS', 'THE FASTER THE BETTER'],
+      keys: ['ARROW KEYS: AS SHOWN', 'THE FASTER THE BETTER'],
       press: { ArrowUp: move('up'), ArrowDown: move('down'), ArrowLeft: move('left'), ArrowRight: move('right') },
     },
     trap: {
-      touch: ['MOVE THE PHONE TO AIM', 'TAP: SHOOT'],
-      keys: ['MOUSE OR ARROWS: AIM', 'CLICK OR SPACE: SHOOT'], tilt: true,
+      touch: ['MOVE THE PHONE: DOWN AIMS UP', 'TAP: SHOOT'],
+      keys: ['MOUSE: AIM  ARROWS: DOWN IS UP', 'CLICK OR SPACE: SHOOT'], tilt: true,
       press: { Space: { type: 'shoot' } },
     },
     tableTennis: {
-      touch: ['SWIPE UP AS THE BALL ARRIVES', 'SWIPE SIDEWAYS TO PLACE IT', 'TILT: SPIN'],
-      keys: ['SPACE AS THE BALL ARRIVES', 'ARROWS: WHERE TO SEND IT'], tilt: true,
-      press: { Space: (s, tilt) => ({ type: 'hit', aim: tilt.x, power: 0.65, spin: 0 }) },
+      touch: ['SWIPE UP: HIT - SWIPE DOWN: CUT', 'FASTER SWIPE: FASTER BALL', 'THE SWIPE ANGLE PLACES IT'],
+      keys: ['SPACE: FAST  UP: SOFT  DOWN: CUT', 'HOLD LEFT OR RIGHT TO PLACE IT'],
+      press: {
+        Space: (s, t) => ({ type: 'hit', aim: t.x * 0.9, power: 0.85 }),
+        ArrowUp: (s, t) => ({ type: 'hit', aim: t.x * 0.9, power: 0.45 }),
+        ArrowDown: (s, t) => ({ type: 'hit', aim: t.x * 0.9, power: 0.45, cut: true }),
+      },
     },
     penalty: {
       touch: ['SHOOT: TAP A SPOT - THEN THE GREEN', 'SAVE: TAP WHERE TO DIVE'],
@@ -106,9 +108,9 @@
       },
     },
     fencing: {
-      touch: ['MATCH THE ATTACK: HIGH OR LOW', 'TILT THE PHONE OR TAP', 'THEN FLICK UP: LUNGE'],
-      keys: ['UP AND DOWN: GUARD', 'SPACE: LUNGE'],
-      press: { ArrowUp: { type: 'parry', line: 'high' }, ArrowDown: { type: 'parry', line: 'low' }, Space: { type: 'lunge' } },
+      touch: ['SWIPE ACROSS HIS SWORD: BLOCK', 'THEN CUT THE GREEN LINE', 'FIRST TO 5'],
+      keys: ['DRAG THE MOUSE ACROSS HIS SWORD', 'THEN ACROSS THE GREEN LINE', 'FIRST TO 5'],
+      press: {},
     },
   };
 
@@ -122,7 +124,7 @@
     const scenes = Scenes.create({ view, avatar });
     const touch = Touch.create((a) => act(a), () => view.W);
     const keys = new Map();    // code -> time it went down
-    let match = null, record = null, pointer = null, usedKeys = false;
+    let match = null, record = null, pointer = null, usedKeys = false, trail = null;
 
     try { record = Number(localStorage.getItem(`event.${id}.best`)) || null; } catch (_) {}
 
@@ -181,30 +183,64 @@
         return;
       }
       if (match.phase !== 'play') return;
-      if (a.type === 'swipe' && spec.id === 'tableTennis') {
-        const t = motion.tilt();
-        a.spin = t ? t.x / 25 : a.curve;
+      if (spec.id === 'fencing' && a.type === 'swipe') {
+        a = { type: 'slash', a: onBox(a.x - a.dx, a.y - a.dy), b: onBox(a.x, a.y) };
       }
+      if (spec.id === 'climbing' && a.type === 'press' && a.x !== undefined) a.hit = scenes.holdAt(a.x, a.y, match.state);
       if (spec.id === 'penalty' && a.type === 'press') a.spot = scenes.spotAt(a.x, a.y);
       if (spec.aims && a.type === 'tap' && !motion.tilt()) match.state.aim = onField(a.x, a.y);
       Events.act(match, a);
+    }
+
+    // A point of the screen in the square where the lines are traced or crossed.
+    function onBox(x, y) {
+      const f = scenes.drawBox();
+      return [(x - f.x) / f.size, (y - f.y) / f.size];
+    }
+
+    // Pole vault: the path a finger (or the held mouse) draws.
+    function trace(p, end) {
+      const s = match && match.state;
+      if (!s || spec.id !== 'poleVault' || s.phase !== 'draw' || match.phase !== 'play') return;
+      if (!trail || trail.id !== p.id) return;
+      s.trail.push(onBox(p.x, p.y));
+      if (end) {
+        const points = s.trail;
+        trail = null;
+        // A touch that barely moves is not a try.
+        const length = points.reduce((sum, q, i) => (i ? sum + Math.hypot(q[0] - points[i - 1][0], q[1] - points[i - 1][1]) : 0), 0);
+        if (length > 0.35) Events.act(match, { type: 'trace', points });
+        else s.trail = null;
+      }
     }
 
     function down(p) {
       if (resultsShown() || (!p.mouse && shell.over(shell.quitBox(), p.x, p.y))) return;
       motion.ask();
       pointer = { x: p.x, y: p.y };
+      // Only a finger that lands on the start of the arc draws it: a running swipe
+      // still going when the arc shows up is not a try.
+      if (match && spec.id === 'poleVault' && match.state.phase === 'draw') {
+        const at = onBox(p.x, p.y), from = match.state.guide[0];
+        if (Math.hypot(at[0] - from[0], at[1] - from[1]) < 0.2) {
+          trail = { id: p.id };
+          match.state.trail = [at];
+        }
+      }
       touch.down(p);
     }
     function pointerMove(p) {
       if (!resultsShown()) {
         pointer = { x: p.x, y: p.y };
+        trace(p);
         touch.move(p);
       }
     }
     function up(p) {
-      if (!resultsShown()) touch.up(p);
-      else touch.reset();
+      if (!resultsShown()) {
+        trace(p, true);
+        touch.up(p);
+      } else touch.reset();
     }
 
     // Upward flicks of the trackpad; fingers on the screen have their own.
@@ -295,7 +331,7 @@
       if (spec.aims) {
         if (usedKeys && (keys.has('ArrowLeft') || keys.has('ArrowRight') || keys.has('ArrowUp') || keys.has('ArrowDown'))) {
           const k = keyTilt(), at = match.state.aim;
-          aim = { x: at.x + k.x * dt * 0.9, y: at.y + k.y * dt * 0.9 };
+          aim = { x: at.x + k.x * dt * 0.9, y: at.y - k.y * dt * 0.9 }; // down aims up
           pointer = null;
         } else if (pointer) aim = onField(pointer.x, pointer.y);
         tilt = motion.tilt(); // keys and mouse aim by position instead
