@@ -664,39 +664,48 @@ test('golf: water costs a stroke and the ball is dropped on dry ground', () => {
   assert.notStrictEqual(m.spec.ground(s, s.ball), 'water');
 });
 
-test('golf: near the pin the ball is putted, aiming with the tilt', () => {
-  const m = golf();
-  const s = m.state;
+// Drives short of the pin, leaving a putt on a flat green.
+function toGreen(short = 5) {
+  const m = golf(), s = m.state;
   s.wind = 0;
   s.slope = { x: 0, z: 0 };
-  drive(m, 0, (80 * (s.pin.z - 5)) / (s.pin.z * 1.25));
+  drive(m, 0, (80 * (s.pin.z - short)) / (s.pin.z * 1.25));
   run(m, 4);
-  assert.strictEqual(s.phase, 'aim');
-  assert.ok(s.calibrate);
-  run(m, 0.5, { tiltX: 15 });
-  assert.ok(Math.abs(s.angle - 0.3) < 0.02);
-  run(m, 1, { tiltX: 0 });
-  const metres = s.line.far * 1.1, length = (metres * m.spec.scale(s.line.far)) / 1.5;
-  Events.act(m, { type: 'swipe', dx: 0, dy: -length, length, speed: 0.8 });
+  assert.strictEqual(s.phase, 'putt');
+  return m;
+}
+
+test('golf: on the green the ball is putted like a drive, and a straight firm one drops', () => {
+  const m = toGreen();
+  const metres = m.state.line.far * 1.1;
+  drive(m, 0, (80 * metres) / (m.state.line.far * 1.5));
   run(m, 6);
-  assert.ok(m.state.done, 'a straight firm putt on a flat green drops');
+  assert.ok(m.state.done);
   assert.strictEqual(Events.format(m.spec, m.state.mark), '2');
 });
 
-test('golf: without a sensor the swipe aims, unless the arrows already did', () => {
-  const rolled = (steer) => {
-    const m = golf(), s = m.state;
-    s.wind = 0;
-    drive(m, 0, (80 * (s.pin.z - 6)) / (s.pin.z * 1.25));
-    run(m, 4);
-    if (steer) { run(m, 0.2, { steer: 1 }); }
-    const aim = s.angle;
-    Events.act(m, { type: 'swipe', dx: 30, dy: -60, length: 67, speed: 0.8 });
-    return { aim, angle: Math.atan2(s.roll.vx * s.line.r.x + s.roll.vz * s.line.r.z, s.roll.vx * s.line.f.x + s.roll.vz * s.line.f.z) };
+test('golf: dragging sideways aims the putt and a longer drag rolls further', () => {
+  const rolled = (dx, dy) => {
+    const m = toGreen(6), s = m.state, from = { ...s.ball };
+    drive(m, dx, dy);
+    const { r, f } = s.line;
+    run(m, 1);
+    const x = s.ball.x - from.x, z = s.ball.z - from.z;
+    return { side: x * r.x + z * r.z, ahead: x * f.x + z * f.z };
   };
-  assert.ok(rolled(false).angle > 0.4);
-  const keys = rolled(true);
-  assert.ok(Math.abs(keys.angle - keys.aim) < 1e-6);
+  assert.ok(rolled(50, 30).side > 0.3);
+  assert.ok(rolled(-50, 30).side < -0.3);
+  assert.ok(rolled(0, 40).ahead > rolled(0, 20).ahead + 0.5);
+});
+
+test('golf: releasing a putt out of the green pulls it off line', () => {
+  const m = toGreen(6), s = m.state;
+  const input = { drag: { dx: 0, dy: 40 } };
+  run(m, 0.2, input);
+  for (let i = 0; i < 600 && m.spec.arrow(s) > -0.97; i++) Events.step(m, DT, { ...IDLE, ...input });
+  Events.act(m, { type: 'release' });
+  const { r, f } = s.line;
+  assert.ok(Math.atan2(s.roll.vx * r.x + s.roll.vz * r.z, s.roll.vx * f.x + s.roll.vz * f.z) < -0.15);
 });
 
 test('golf: fewer strokes win and a tie goes to the closer tee shot', () => {
@@ -740,4 +749,15 @@ test('diving: he spins faster and faster on the way down', () => {
   }
   turned.slice(1).forEach((a, i) => assert.ok(a > turned[i] + 1, `second ${i + 2}: ${turned}`));
   assert.ok(turned[7] > turned[0] * 3.5);
+});
+
+test('trap: each cartridge fired is heard once', () => {
+  const m = Events.createMatch('trap', { rng: () => 0.5, difficulty: 'normal' });
+  for (let i = 0; i < 600 && !m.state.clay; i++) Events.step(m, 1 / 60, { tiltX: null });
+  assert.ok(m.state.clay);
+  Events.act(m, { type: 'tap' });
+  assert.strictEqual(m.state.noise, 'shot');
+  m.state.noise = null;
+  Events.act(m, { type: 'tap' }); // one cartridge per clay
+  assert.strictEqual(m.state.noise, null);
 });

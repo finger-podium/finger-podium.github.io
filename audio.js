@@ -14,6 +14,7 @@
   const VOICE_DELAY = 1;      // s of music before the announcer
   const AFTER_VOICE = 2.75;   // s from the start of the announcer to the end of the name
   const MUSIC_LEAD = 1.5;     // s from the end of the name to the crowd
+  const EFFECT = 0.55;        // the short noises of the game, like a gunshot
   const FADE = 0.35;          // s to silence a sound
 
   function createAudio({ Synth = root.Synth, target = root } = {}) {
@@ -145,6 +146,13 @@
       calling = name ? play(name, VOICE) : null;
     }
 
+    // A short noise, over whatever else is playing. Never held back for later: while the
+    // browser keeps the sound blocked it is simply lost.
+    function effect(name) {
+      if (!started || context.state !== 'running') return;
+      play(name, EFFECT);
+    }
+
     // Silence while the page is in the background.
     function hide(hidden) {
       if (!context) return;
@@ -170,7 +178,7 @@
     // True while the browser holds the sound back until the first tap or key.
     const blocked = () => !!context && context.state !== 'running';
 
-    return { unlock, menu, react, call, hide, blocked, enableMusic };
+    return { unlock, menu, react, call, effect, hide, blocked, enableMusic };
   }
 
   const api = { createAudio, VOICE_DELAY, AFTER_VOICE, MUSIC_LEAD };

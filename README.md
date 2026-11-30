@@ -6,10 +6,10 @@ no build step.
 
 | Group | Events |
 |---|---|
-| Classics | 400 m hurdles, long jump, shot put, archery, boxing, weightlifting |
-| Track and field | 100 m dash, javelin, high jump, pole vault, track cycling, speed climbing |
-| On the water | 100 m freestyle, diving, rowing, canoe slalom, surfing, sailing |
-| Skill and duels | Balance beam, trap shooting, table tennis, penalty kicks, golf, fencing |
+| Speed | 100 m dash, 400 m hurdles, 100 m freestyle, rowing, track cycling, speed climbing |
+| Jumps and strength | Long jump, high jump, pole vault, javelin, shot put, weightlifting |
+| Aim and duels | Archery, trap shooting, golf, penalty kicks, table tennis, boxing, fencing |
+| Water and balance | Diving, canoe slalom, surfing, sailing, balance beam |
 
 The goal of the career is a gold medal in every playable event, which opens the final.
 
@@ -187,7 +187,7 @@ All of them are one attempt at a time; javelin throws have three and heights end
 | Balance beam | Swipe where the arrow points before its timer runs out: the sooner, the better the mark. Each hit is performed: leaps, flips, handstands, pirouettes, cartwheels and arabesques | Arrow keys |
 | Trap shooting | Move the phone to aim; tap to shoot | Mouse or arrows aim; click or Space |
 | Table tennis | Swipe up to drive, down to cut; the faster the swipe the faster the ball, its angle places it. High balls: swipe fast to smash. Too much power with poor timing goes out | Space fast, Up soft, Down cut; Left / Right place it |
-| Golf | One par 3 hole against 5 rivals. Drag the ball back for power (sideways against the wind) and let go with the arrow in the green. Drive and chip that way until the ball is on the green; there, tilt to aim reading the slope and swipe up to putt; longer is harder. Fewest strokes win; a tie goes to the closer tee shot | Drag the ball back with the mouse. Arrows aim the putt; drag up to hit |
+| Golf | One par 3 hole against 5 rivals. Drag the ball back for power (sideways against the wind) and let go with the arrow in the green. Putts are played the same way: aim sideways reading the slope. Fewest strokes win; a tie goes to the closer tee shot | Drag the ball back with the mouse |
 | Penalty kicks | Tap one of 8 spots, then tap while the power is in the green; in goal, tap where to dive | Arrows choose; Space confirms and kicks |
 | Fencing | Over the shoulder. The rival's sword keeps moving and stops dead as he attacks: swipe across it to block, then tap the spot of his body to hit (not the one his sword covers). The thrust plays in slow motion and he may dodge it, more so if you take long or repeat the spot; first to 5 | Drag the mouse to block and click the spot |
 
@@ -261,7 +261,7 @@ medals or records are saved. A `DEBUG` tag shows at the bottom left. **Remove it
 
 1. **Title**: single player, my athlete, training and the final (multiplayer is not available
    yet). Keys: Enter, A, T and F.
-2. **Events**: four groups of six; arrows at the bottom or Page Up / Page Down change group.
+2. **Events**: four groups of five to seven; arrows at the bottom or Page Up / Page Down change group.
 3. **Runner setup**: country, name and level, next to an athlete performing the event.
 4. **Competition** and results.
 
@@ -440,6 +440,7 @@ Planned features are listed in [ROADMAP.md](ROADMAP.md).
 | `rules-race.js`, `rules-field.js`, `rules-skill.js`, `rules-golf.js` | Rules and a test bot for 18 events |
 | `event-ui.js` | Touch, tilt and keyboard input, HUD and results of those events |
 | `scenes.js`, `golf-art.js` | Their drawings |
+| `showcase.js`, `showcase-art.js` | Setup-screen previews with scenery: choreography and drawing |
 | `touch.js` / `motion.js` | Gestures and tilt (testable) |
 | `poses.js` | Athlete poses of those events |
 | `art-more.js` | Their event cards |

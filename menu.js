@@ -6,7 +6,7 @@
   // Height, in model units, that the demonstration of each event reaches.
   const HEADROOM = {
     hurdles400: 82, longJump: 84, shotPut: 88, archery: 70, boxing: 70, weightlifting: 84,
-    javelin: 88, highJump: 90, poleVault: 84, diving: 92,
+    javelin: 88,
   };
   const inside = (b, x, y) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
   const box = (x, y, w, h) => ({ x, y, w, h });
@@ -48,8 +48,9 @@
   }
 
   function createMenu(view, avatar, Countries, Font) {
-    const { Layout, Career } = root;
+    const { Layout, Career, Showcase } = root;
     const { ctx, rect, text } = view;
+    const showcase = root.ShowcaseArt.create({ view, avatar });
     const list = Countries.COUNTRIES;
     const boxes = () => {
       const l = view.layout;
@@ -131,7 +132,8 @@
       text(touch ? event.hint : 'ARROWS: COUNTRY - TAB: LEVEL - ESC: BACK',
         b.hint.x, b.hint.y, '#667', 1, b.hint.align);
 
-      // Preview: the movements of the event, while turning around.
+      // Preview: the movements of the event. Some come with their scenery, seen from a
+      // fixed side; the rest turn around.
       const p = b.preview, cx = p.x + p.w / 2;
       rect(p.x, p.y, p.w, p.h, '#0d0d1f');
       // The athlete shrinks on short screens; below the name there is room for the highest move.
@@ -143,15 +145,20 @@
       ctx.beginPath();
       ctx.rect(p.x, p.y, p.w, p.h);
       ctx.clip();
-      for (let i = 0; i < 4; i++) rect(cx - 40 + i * 4, feet - 4 + i * 2, 80 - i * 8, 2, '#bd4d33');
       const country = Countries.byId(model.country);
       const look = {
         skin: '#e0a070', hair: '#3a2418', kit: country.kit, name: model.name,
         number: '10', country: country.id, headband: true,
       };
       const t = now / 1000;
-      avatar.draw(ctx, cx, feet, scale, look, { move: Moves.pose(event.id, t) }, t * 1.1);
+      let cue = null; // a sound the preview calls for
+      if (Showcase.has(event.id)) cue = showcase.draw(event.id, t, p, look, below);
+      else {
+        for (let i = 0; i < 4; i++) rect(cx - 40 + i * 4, feet - 4 + i * 2, 80 - i * 8, 2, '#bd4d33');
+        avatar.draw(ctx, cx, feet, scale, look, { move: Moves.pose(event.id, t) }, t * 1.1);
+      }
       ctx.restore();
+      if (below) rect(p.x, p.y + p.h - below - 2, p.w, below + 2, '#0d0d1f'); // behind the bars
       text(country.name, cx, p.y + 4, '#fff', 1, 'center');
       if (event.medal) root.CareerUi.medal(rect, event.medal, p.x + p.w - 10, p.y + 3);
       (event.needs || []).forEach((need, i) => {
@@ -167,6 +174,7 @@
       rect(s.x, s.y, s.w, s.h, event.locked ? '#9ab' : '#5be37d');
       const label = event.locked ? 'TRAIN TO UNLOCK' : 'START';
       text(touch ? label : `${label} - ENTER`, s.x + s.w / 2, s.y + Math.floor((s.h - 5) / 2), '#10300f', 1, 'center');
+      return cue;
     }
 
     return { draw, key, click, hovering };

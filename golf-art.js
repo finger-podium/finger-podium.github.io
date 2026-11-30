@@ -129,6 +129,41 @@
       text(small, x + 33, y + 18, '#fff', 1, 'center');
     }
 
+    // The ball at its spot, or pulled back from it with the power circle and the
+    // accuracy arrow: the same for every stroke.
+    function sling(m, stage, spot, radius) {
+      const s = m.state, spec = m.spec, { w, h, portrait } = stage;
+      const size = portrait ? 1 : 0.7, reach = 54 * size, pull = s.pull;
+      if (!pull) {
+        const bounce = Math.floor(s.time * 3) % 3;
+        for (let i = 0; i < 3; i++) {
+          const y = spot[1] + 11 + i * 8 + bounce;
+          ctx.globalAlpha = 1 - i * 0.28;
+          line(spot[0] - 5, y, spot[0], y + 4, 2, '#fff');
+          line(spot[0], y + 4, spot[0] + 5, y, 2, '#fff');
+        }
+        ctx.globalAlpha = 1;
+        ball(spot[0], spot[1], radius);
+        return;
+      }
+      const at = [spot[0] + clamp(pull.dx, -60, 60) * 0.35, spot[1] + pull.power * reach];
+      ring(spot[0], spot[1] + reach, 15 * size, 15 * size, '#4fc3f7');
+      ring(spot[0], spot[1] + reach, 9 * size, 9 * size, '#4fc3f7', 6);
+      for (let t = 0.12; t < 0.85; t += 0.1) rect(lerp(spot[0], at[0], t) - 1, lerp(spot[1], at[1], t), 2, 3, '#fff');
+      ring(spot[0], spot[1], 4, 4, '#fff', 4);
+      ball(at[0], at[1], radius);
+      // The accuracy arrow swinging over its bar.
+      const x = Math.round(w / 2) - 45, y = h - 12, zone = spec.zone(s);
+      rect(x - 1, y - 1, 92, 7, '#14101c');
+      rect(x, y, 90, 5, '#8c2f35');
+      rect(x + 45 - 45 * Math.min(1, zone * 2.2), y, 90 * Math.min(1, zone * 2.2), 5, '#c9a227');
+      rect(x + 45 - 45 * zone, y, 90 * zone, 5, '#3fb858');
+      const a = x + 45 + 45 * spec.arrow(s);
+      poly([[a, y - 2], [a - 4, y - 10], [a + 4, y - 10]], '#fff');
+      text(`POWER ${Math.round(pull.power * 100)}%`, w - 4, y - 20, '#f9d56e', 1, 'right');
+    }
+    const dragHint = (say) => [say('DRAG THE BALL BACK', 'DRAG THE BALL BACK WITH THE MOUSE'), 'LET GO WITH THE ARROW IN THE GREEN'];
+
     function tee(m, look, stage, say) {
       const s = m.state, spec = m.spec, { w, h, hud, portrait } = stage;
       const { place } = course(s);
@@ -152,37 +187,8 @@
       }
       oval(w / 2 - (portrait ? 18 : 36), feet, 24 * (portrait ? 1 : 0.75), 5 * size, '#2f7f37');
       golfer(look, w / 2 - (portrait ? 18 : 36), feet, portrait ? 1.4 : 1, pull ? 0.1 + 0.8 * pull.power : 0.05);
-      // The ball, pulled back from its spot inside the power circle.
-      const reach = 54 * size;
-      const at = pull ? [spot[0] + clamp(pull.dx, -60, 60) * 0.35, spot[1] + pull.power * reach] : spot;
-      if (pull) {
-        ring(spot[0], spot[1] + reach, 15 * size, 15 * size, '#4fc3f7');
-        ring(spot[0], spot[1] + reach, 9 * size, 9 * size, '#4fc3f7', 6);
-        for (let t = 0.12; t < 0.85; t += 0.1) rect(lerp(spot[0], at[0], t) - 1, lerp(spot[1], at[1], t), 2, 3, '#fff');
-        ring(spot[0], spot[1], 4, 4, '#fff', 4);
-      } else {
-        const bounce = Math.floor(s.time * 3) % 3;
-        for (let i = 0; i < 3; i++) {
-          const y = spot[1] + 11 + i * 8 + bounce;
-          ctx.globalAlpha = 1 - i * 0.28;
-          line(spot[0] - 5, y, spot[0], y + 4, 2, '#fff');
-          line(spot[0], y + 4, spot[0] + 5, y, 2, '#fff');
-        }
-        ctx.globalAlpha = 1;
-      }
       oval(spot[0], spot[1] + 4, 4, 1.5, '#1f5a34');
-      ball(at[0], at[1], 4);
-      if (pull) {
-        // The accuracy arrow swinging over its bar.
-        const x = Math.round(w / 2) - 45, y = h - 12, zone = spec.zone(s);
-        rect(x - 1, y - 1, 92, 7, '#14101c');
-        rect(x, y, 90, 5, '#8c2f35');
-        rect(x + 45 - 45 * Math.min(1, zone * 2.2), y, 90 * Math.min(1, zone * 2.2), 5, '#c9a227');
-        rect(x + 45 - 45 * zone, y, 90 * zone, 5, '#3fb858');
-        const a = x + 45 + 45 * spec.arrow(s);
-        poly([[a, y - 2], [a - 4, y - 10], [a + 4, y - 10]], '#fff');
-        text(`POWER ${Math.round(pull.power * 100)}%`, w - 4, y - 20, '#f9d56e', 1, 'right');
-      }
+      sling(m, stage, spot, 4);
       const top = hud + (portrait ? 16 : 2);
       box(portrait ? 46 : 52, top, `PAR ${spec.PAR}`, `${Math.round(s.line.far)} M TO PIN`);
       // The wind and where it blows.
@@ -195,7 +201,7 @@
       poly([[tip, top + 17], [tip - dir * 8, top + 12], [tip - dir * 8, top + 22]], '#f9d56e');
       text(`${Math.abs(s.wind).toFixed(1)} M/S`, x + 31, top + 26, '#fff', 1, 'center');
       if (!pull && m.phase === 'play') {
-        hint([say('DRAG THE BALL BACK', 'DRAG THE BALL BACK WITH THE MOUSE'), 'LET GO WITH THE ARROW IN THE GREEN'],
+        hint(dragHint(say),
           portrait ? Math.round(h * 0.45) : h - 24);
       }
     }
@@ -248,11 +254,11 @@
       text(`${gone} M`, x, y, '#fff', 3, 'center');
     }
 
-    function green(m, look, stage, say, finger) {
+    function green(m, look, stage, say) {
       const s = m.state, spec = m.spec, { w, h, hud, portrait } = stage;
       const { from, f, r, far } = s.line;
-      const sc = spec.scale(far) * (portrait ? 1 : 0.5);
-      const bx = w / 2, by = Math.round(h * 0.68);
+      const sc = spec.scale(far) * (portrait ? 1 : 0.4);
+      const bx = w / 2, by = Math.round(h * (portrait ? 0.68 : 0.58)); // room to pull back
       const place = (p) => {
         const x = p.x - from.x, z = p.z - from.z;
         return [bx + (x * r.x + z * r.z) * sc, by - (x * f.x + z * f.z) * sc];
@@ -289,15 +295,15 @@
       poly(pond(s.pond, 0).map(place), '#1182b4');
       oval(px, py, 6, 4.5, '#14101c');
       flag(px, py, 1.5);
-      const angle = s.angle + s.lean;
-      const aiming = s.phase === 'aim';
-      if (aiming) {
-        // The line chosen, and the start of the way the slope will bend it.
-        const long = Math.min(far * sc, by - hud - 46);
-        const end = [bx + Math.sin(angle) * long, by - Math.cos(angle) * long];
+      const putting = s.phase === 'putt', pull = putting ? s.pull : null;
+      if (pull) {
+        // Where it would stop on a flat green, and how the slope starts to bend it.
+        const long = spec.rollOf(s, pull.power);
+        const reach = Math.min(long * sc, by - hud - 4);
+        const end = [bx + Math.sin(pull.angle) * reach, by - Math.cos(pull.angle) * reach];
         for (let i = 1; i < 15; i++) rect(lerp(bx, end[0], i / 15) - 1, lerp(by, end[1], i / 15) - 1, 2, 2, i % 2 ? '#fff' : '#bfeec4');
         ring(end[0], end[1], 5, 4, '#fff');
-        const path = spec.preview(s, angle);
+        const path = spec.preview(s, pull.angle, long);
         path.forEach((p, i) => {
           if (i % 2) return;
           ctx.globalAlpha = 0.95 - (i / path.length) * 0.75;
@@ -306,36 +312,16 @@
         });
         ctx.globalAlpha = 1;
       }
-      golfer(look, bx - (portrait ? 23 : 17), by + 3, portrait ? 0.85 : 0.62, aiming ? 0.08 + (finger ? clamp((finger.y - finger.y0) / 80, -0.05, 0.2) : 0) : -0.04);
-      if (s.phase !== 'holed') ball(...place(s.ball), 3);
+      golfer(look, bx - (portrait ? 23 : 17), by + 3, portrait ? 0.85 : 0.62, pull ? 0.05 + 0.25 * pull.power : putting ? 0.05 : -0.04);
+      if (!putting && s.phase !== 'holed') ball(...place(s.ball), 3);
       const top = hud + (portrait ? 16 : 2);
       const left = Math.hypot(s.ball.x - s.pin.x, s.ball.z - s.pin.z);
       const along = s.slope.x * f.x + s.slope.z * f.z; // positive: helps the ball to the hole
       const percent = Math.round(Math.abs(along) * 10);
       if (s.phase !== 'holed') box(portrait ? 46 : 52, top, `${left.toFixed(1)} M`, percent ? `${along > 0 ? 'DOWNHILL' : 'UPHILL'} ${percent}%` : 'FLAT');
-      if (!aiming || m.phase !== 'play') return;
-      // Swipe hint beside the ball.
-      for (let i = 0; i < 3; i++) {
-        const y = by + 22 - i * 10;
-        ctx.globalAlpha = Math.floor(s.time * 4) % 3 === i ? 1 : 0.4;
-        line(bx + 36, y, bx + 42, y - 6, 2.5, '#fff');
-        line(bx + 42, y - 6, bx + 48, y, 2.5, '#fff');
-      }
-      ctx.globalAlpha = 1;
-      // The phone, tilted as much as the aim (or the arrows of a computer).
-      const x = w - 60, way = Math.abs(angle) < 0.015 ? null : angle < 0 ? 'LEFT' : 'RIGHT';
-      shade(x, top, 56, 46);
-      ctx.save();
-      ctx.translate(x + 28, top + 18);
-      ctx.rotate(angle);
-      rect(-9, -15, 18, 30, '#14101c');
-      rect(-8, -14, 16, 28, '#e8e8f0');
-      rect(-6, -11, 12, 21, '#2b4a78');
-      ctx.restore();
-      if (way) text(way, x + 28, top + 37, '#f9d56e', 1, 'center');
-      const lines = s.sensor ? ['TILT THE PHONE: AIM', 'SWIPE UP: HIT']
-        : say(['SWIPE UP WHERE YOU AIM', 'LONGER SWIPE: HARDER PUTT'], ['ARROWS: AIM', 'DRAG UP WITH THE MOUSE: HIT']);
-      hint(lines, h - (portrait ? 28 : 24));
+      if (!putting || m.phase !== 'play') return;
+      sling(m, stage, [bx, by], 3);
+      if (!pull) hint(dragHint(say), h - (portrait ? 28 : 24));
     }
 
     // The hole is over: the golfer by the green.
@@ -361,11 +347,11 @@
     }
 
     // say(finger, key): the words for the device in use.
-    return function golf(m, look, finger, stage, say) {
+    return function golf(m, look, stage, say) {
       const s = m.state;
       s.spec = m.spec;
       if (m.phase === 'done') finish(m, look, stage);
-      else if (s.roll || s.phase === 'aim') green(m, look, stage, say, finger);
+      else if (s.roll || s.phase === 'putt') green(m, look, stage, say);
       else if (s.flight) flight(m, stage);
       else tee(m, look, stage, say);
     };

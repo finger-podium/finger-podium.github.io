@@ -1,6 +1,6 @@
-// Golf: one par 3 hole. Off the green, swings are dragged back and released with the
-// accuracy arrow in the green; on the green the ball is putted, aiming with the tilt of
-// the phone and hitting with a swipe up. No DOM access.
+// Golf: one par 3 hole. Every stroke is played the same way: the ball is dragged back
+// (further is stronger, sideways aims) and released with the accuracy arrow in the
+// green. Off the green it flies; on the green it rolls with the slope. No DOM access.
 //
 // The world is flat and in metres: x to the right, z from the tee towards the pin.
 (function (root) {
@@ -29,9 +29,10 @@
   const CUP = 0.32;         // radius that takes a slow ball
   const LIP = 2.4;          // a faster ball runs over the hole
   const GIMME = 0.55;       // stopping this close is tapped in
-  const TILT = 30, TURN = 0.6; // degrees of tilt that turn the aim these radians
-  const KEY_TURN = 0.35;    // radians per second with an arrow held
-  const SWIPE_GAIN = 1.5;   // the ball rolls this many times the length of the swipe
+  const PUTT_REACH = 1.5;   // full power rolls this many times the distance, on a flat green
+  const TURN = 0.6;         // radians a putt can be aimed to each side
+  const PUTT_AIM = 0.006;   // radians of aim per px dragged sideways
+  const PUTT_SPRAY = 0.22;  // radians off line for the worst release of a putt
   const LIMIT = 25;         // seconds to play a stroke
   const REST = 1.2;         // seconds to look at where the ball ended
 
@@ -60,17 +61,10 @@
   function address(s) {
     s.t = 0;
     s.pull = null;
-    s.lean = 0;
     s.flight = null;
     s.roll = null;
     s.line = frame(s.ball, s.pin);
-    if (s.lie !== 'green') {
-      s.phase = 'swing';
-    } else {
-      s.phase = 'aim';
-      s.angle = 0;
-      s.calibrate = true; // the way the phone is held now aims at the hole
-    }
+    s.phase = s.lie === 'green' ? 'putt' : 'swing';
   }
 
   // Where the ball lands: `power` and sideways aim, before wind and mistakes.
@@ -84,10 +78,15 @@
   const arrow = (s) => Math.sin((s.pull ? s.pull.t : 0) * SWAY / s.ease);
   const zone = (s) => ZONE * s.ease * (s.lie === 'sand' ? 0.6 : 1);
 
+  // How badly the ball was released: 0 inside the green, up to 1 to either side.
+  function missed(s) {
+    const mark = arrow(s);
+    return Math.sign(mark) * clamp((Math.abs(mark) - zone(s)) / (1 - zone(s)));
+  }
+
   function swing(s) {
     const { power, aim } = s.pull;
-    const mark = arrow(s);
-    const miss = Math.sign(mark) * clamp((Math.abs(mark) - zone(s)) / (1 - zone(s)));
+    const miss = missed(s);
     const at = target(s, power, aim);
     const share = at.carry / s.pin.z; // short shots feel less wind
     const side = s.wind * DRIFT * clamp(share, 0, 1.2) + miss * SPRAY * clamp(share, 0.2, 1);
@@ -147,14 +146,25 @@
   // The rolling speed that stops `metres` ahead on the green.
   const speedFor = (metres) => Math.sqrt(2 * FRICTION.green * metres);
 
-  function putt(s, angle, metres) {
+  // The velocity of a ball sent `angle` off the line to roll `metres` on a flat green.
+  function velocity(s, angle, metres) {
     const { f, r } = s.line;
     const v = speedFor(metres);
-    s.strokes++;
-    s.roll = {
+    return {
       vx: (f.x * Math.cos(angle) + r.x * Math.sin(angle)) * v,
       vz: (f.z * Math.cos(angle) + r.z * Math.sin(angle)) * v,
     };
+  }
+
+  // How far a putt of this power rolls on a flat green.
+  const rollOf = (s, power) => power * s.line.far * PUTT_REACH;
+
+  function putt(s) {
+    const { power, angle } = s.pull;
+    const miss = missed(s);
+    s.strokes++;
+    s.roll = velocity(s, angle + miss * PUTT_SPRAY, rollOf(s, power) * (1 - Math.abs(miss) * 0.2));
+    s.pull = null;
     s.phase = 'roll';
     s.t = 0;
     s.buzz = 30;
@@ -176,18 +186,16 @@
     return speed < 0.12 ? 'stop' : null;
   }
 
-  // The first part of the way a putt at the pace of the hole would follow on this line.
-  function preview(s, angle) {
-    const { f, r, far } = s.line;
-    const v = speedFor(far * 1.1);
+  // The first part of the way the slope would bend this putt.
+  function preview(s, angle, metres) {
     const ball = { ...s.ball };
-    const roll = { vx: (f.x * Math.cos(angle) + r.x * Math.sin(angle)) * v, vz: (f.z * Math.cos(angle) + r.z * Math.sin(angle)) * v };
+    const roll = velocity(s, angle, metres);
     const points = [];
     let gone = 0, last = { ...ball };
-    for (let n = 0; n < 600 && gone < far * 0.55; n++) {
+    for (let n = 0; n < 600 && gone < metres * 0.55; n++) {
       const end = advance(s, ball, roll, 1 / 60);
       gone += distance(ball, last);
-      if (gone - (points.length * far) / 26 >= 0) points.push({ ...ball });
+      if (gone - (points.length * metres) / 26 >= 0) points.push({ ...ball });
       last = { ...ball };
       if (end) break;
     }
@@ -228,15 +236,12 @@
   function solve(s) {
     let best = null;
     for (let a = -0.6; a <= 0.601; a += 0.02) {
-      for (let k = 0.5; k <= 2.4; k += 0.05) {
+      for (let k = 0.5; k <= PUTT_REACH; k += 0.05) {
         const metres = s.line.far * k;
-        const trial = { ...s, strokes: 0 };
-        const { f, r } = s.line;
-        const v = speedFor(metres);
         const ball = { ...s.ball };
-        const roll = { vx: (f.x * Math.cos(a) + r.x * Math.sin(a)) * v, vz: (f.z * Math.cos(a) + r.z * Math.sin(a)) * v };
+        const roll = velocity(s, a, metres);
         let end = null, n = 0;
-        while (!end && n++ < 600) end = advance(trial, ball, roll, 1 / 60);
+        while (!end && n++ < 600) end = advance(s, ball, roll, 1 / 60);
         const score = end === 'in' ? -1 + Math.abs(k - 1.1) * 0.01 : distance(ball, s.pin);
         if (!best || score < best.score) best = { score, angle: a, metres };
       }
@@ -245,8 +250,8 @@
   }
 
   define({
-    id: 'golf', name: 'GOLF', kind: 'strokes', PAR, PULL, GREEN, MIN_POWER, MAX_STROKES, SWIPE_GAIN, REST,
-    ground, target, arrow, zone, distance, scale, preview, strokeName: name, mark,
+    id: 'golf', name: 'GOLF', kind: 'strokes', PAR, PULL, GREEN, MIN_POWER, MAX_STROKES, REST,
+    ground, target, rollOf, arrow, zone, distance, scale, preview, strokeName: name, mark,
     rival(rng, level) {
       const skill = level.rivals - 0.98;
       const two = clamp(0.04 + skill * 1.2, 0.02, 0.4), bad = clamp(0.5 - skill * 2.4, 0.1, 0.8);
@@ -267,39 +272,26 @@
         slope: { x: Math.cos(tilt) * steep, z: Math.sin(tilt) * steep },
         pond: { side, near: 10, far: 34, from: length * 0.55, to: length - 14 },
         bunkers: [{ x: -side * 11, z: length - 7, r: 3.6 }, { x: side * 8, z: length + 12, r: 3.2 }],
-        flight: null, roll: null, pull: null, line: null, angle: 0, lean: 0, calibrate: false, sensor: false, keyed: false, phase: 'swing', t: 0,
+        flight: null, roll: null, pull: null, line: null, phase: 'swing', t: 0,
       };
       address(s);
       return s;
     },
     // input.drag {dx, dy}: the finger that is pulling, from where it landed.
-    // input.tiltX aims a putt; input.steer does it with the arrows.
     step(s, dt, input) {
       s.time += dt;
       s.t += dt;
       if (s.flash && (s.flash.left -= dt) <= 0) s.flash = null;
-      if (s.phase === 'swing') {
+      if (s.phase === 'swing' || s.phase === 'putt') {
         const d = input.drag;
         if (d && d.dy > PULL * MIN_POWER) {
           s.pull = {
-            t: s.pull ? s.pull.t + dt : 0,
-            power: clamp(d.dy / PULL), aim: clamp(d.dx * AIM, -AIM_LIMIT, AIM_LIMIT), dx: d.dx, dy: d.dy,
+            t: s.pull ? s.pull.t + dt : 0, power: clamp(d.dy / PULL), dx: d.dx, dy: d.dy,
+            aim: clamp(d.dx * AIM, -AIM_LIMIT, AIM_LIMIT), // metres, in the air
+            angle: clamp(d.dx * PUTT_AIM, -TURN, TURN),    // radians, on the green
           };
           s.t = 0;
-        } else if (d) s.pull = null; // slid back up: the swing is called off
-      } else if (s.phase === 'aim') {
-        if (input.steer) s.keyed = true;
-        if (input.tiltX !== null && input.tiltX !== undefined) {
-          const want = clamp(input.tiltX / TILT, -1, 1) * TURN;
-          s.angle += (want - s.angle) * Math.min(1, dt * 10);
-          s.sensor = true;
-        } else {
-          s.angle = clamp(s.angle + (input.steer || 0) * KEY_TURN * dt, -TURN, TURN);
-          s.sensor = false;
-        }
-        // Without a sensor or arrows, the direction of the swipe aims: show it on the way.
-        const d = input.drag;
-        s.lean = d && d.dy < -8 && !s.sensor && !s.keyed ? Math.atan2(d.dx, -d.dy) : 0;
+        } else if (d) s.pull = null; // slid back up: the stroke is called off
       } else if (s.phase === 'flight') {
         if ((s.flight.t += dt) >= s.flight.time) landed(s);
       } else if (s.phase === 'roll') rolled(s, dt);
@@ -312,7 +304,7 @@
         Object.assign(s, { done: true, mark: mark(s.strokes, s.tee), note: name(s.strokes) });
       }
       // Whoever does not play loses strokes.
-      if ((s.phase === 'swing' || s.phase === 'aim') && s.t > LIMIT) {
+      if ((s.phase === 'swing' || s.phase === 'putt') && s.t > LIMIT) {
         s.strokes++;
         s.t = 0;
         say(s, 'TOO SLOW: +1', false);
@@ -320,33 +312,23 @@
       }
     },
     act(s, a) {
-      if (s.phase === 'swing' && a.type === 'release') {
-        if (s.pull) swing(s);
-      } else if (s.phase === 'aim' && a.type === 'swipe' && a.dy < -8) {
-        const lean = s.sensor || s.keyed ? 0 : Math.atan2(a.dx, -a.dy);
-        const quick = 0.9 + 0.2 * clamp((a.speed - 0.2) / 1.2);
-        const metres = (a.length * SWIPE_GAIN * quick) / scale(s.line.far);
-        putt(s, clamp(s.angle + lean, -TURN * 1.5, TURN * 1.5), metres);
-      }
+      if (a.type !== 'release' || !s.pull) return;
+      if (s.phase === 'swing') swing(s);
+      else if (s.phase === 'putt') putt(s);
     },
     bot(s) {
-      const idle = { input: {}, actions: [] };
+      if (s.phase !== 'swing' && s.phase !== 'putt') return { input: {}, actions: [] };
+      const far = s.line.far;
+      let drag;
       if (s.phase === 'swing') {
-        const far = s.line.far;
-        const share = clamp(far / s.pin.z, 0, 1.2);
-        const aim = -s.wind * DRIFT * share;
-        const drag = { dx: aim / AIM, dy: (PULL * far) / (far * REACH) };
-        const good = s.pull && s.pull.t > 0.5 && Math.abs(arrow(s)) < zone(s) * 0.6;
-        return { input: { drag }, actions: good ? [{ type: 'release' }] : [] };
+        const aim = -s.wind * DRIFT * clamp(far / s.pin.z, 0, 1.2);
+        drag = { dx: aim / AIM, dy: PULL / REACH };
+      } else {
+        if (!s.plan || s.plan.stroke !== s.strokes) s.plan = { stroke: s.strokes, ...solve(s) };
+        drag = { dx: s.plan.angle / PUTT_AIM, dy: (PULL * s.plan.metres) / (far * PUTT_REACH) };
       }
-      if (s.phase !== 'aim' || s.t < 0.6) return idle;
-      const plan = solve(s);
-      const length = (plan.metres * scale(s.line.far)) / SWIPE_GAIN;
-      const speed = 0.8; // a middle pace: neither longer nor shorter than the swipe
-      return {
-        input: {},
-        actions: [{ type: 'swipe', dx: Math.tan(plan.angle) * length, dy: -length, length, speed }],
-      };
+      const good = s.pull && s.pull.t > 0.5 && Math.abs(arrow(s)) < zone(s) * 0.6;
+      return { input: { drag }, actions: good ? [{ type: 'release' }] : [] };
     },
   });
 })(this);

@@ -2103,7 +2103,7 @@
     const scenes = {
       sprint100, swimming, rowing, cycling, climbing, canoe, sailing, javelin, highJump, poleVault, diving,
       surfing, beam, trap, tableTennis, penalty, fencing,
-      golf: (m, look, finger) => golfArt(m, look, finger, stage(), say),
+      golf: (m, look) => golfArt(m, look, stage(), say),
     };
     const golfArt = GolfArt.create({ view, avatar, helpers: { line, disc, poly, shade } });
 
@@ -2119,7 +2119,7 @@
           const { hud } = stage();
           const y = m.spec.id === 'highJump' ? (portrait ? horizon + 90 : 156)
             // On wide screens the golfer fills the bottom of the green: words go on top.
-            : m.spec.id === 'golf' ? (portrait ? view.layout.h - 62 : m.state.roll || m.state.phase === 'aim' ? 8 : 140)
+            : m.spec.id === 'golf' ? (portrait ? view.layout.h - 62 : m.state.roll || m.state.phase === 'putt' ? 8 : 140)
               : ['beam', 'fencing'].includes(m.spec.id) ? hud + (portrait ? 34 : 26)
               : portrait ? horizon + 12 : 66;
           text(flash.text, w / 2, y, flash.good ? '#5be37d' : '#e8505b', 2, 'center');

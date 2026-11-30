@@ -100,7 +100,7 @@
   // pause (forget held inputs). outcome says whether the final table shows a win or a loss.
   const shell = {
     power: drawPower, panel, button: drawButton, resultsBoxes, quitBox, over,
-    startBanner: drawStart, call: (name) => sound.call(name),
+    startBanner: drawStart, call: (name) => sound.call(name), effect: (name) => sound.effect(name),
     save: (key, value) => { if (!freePlay) save(key, value); }, // personal records
     exit: openMenu,
     restart: start,
@@ -850,12 +850,14 @@
     } else if (state === 'events') {
       home.events.draw(mobile.isTouch());
     } else if (state === 'menu') {
-      menu.draw(profile, now, mobile.isTouch(), {
+      const cue = menu.draw(profile, now, mobile.isTouch(), {
         ...Home.EVENTS.find((ev) => ev.id === eventId),
         needs: freePlay ? null : Career.needs(store.career, eventId, profile.difficulty),
         medal: store.career.medals[eventId],
         locked: !freePlay && Career.missing(store.career, eventId).length > 0,
       });
+      // The preview's noises, unless a window covers it.
+      if (cue && splash.hidden && !paused && !document.hidden) sound.effect(cue);
     } else if (careerScreen()) {
       careerUi.draw(state, now, mobile.isTouch(), art);
     } else if (optionScreen()) {

@@ -142,9 +142,23 @@
     return { rate: RATE, samples: crush(out, 0.8, 1) };
   }
 
-  // 'music', 'foul', or a recording ('voice', 'cheer', 'boo', 'marks', 'set', 'go')
+  // A shot: a dry crack, the hiss of the powder cut short.
+  function shot() {
+    let seed = 11, low = 0, peak = 0;
+    const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    const out = new Float32Array(Math.round(0.35 * RATE));
+    for (let i = 0; i < out.length; i++) {
+      const t = i / RATE, n = noise();
+      low += 0.5 * (n - low);
+      out[i] = Math.tanh(2.2 * ((n - low) * Math.exp(-t / 0.012) + low * Math.exp(-t / 0.06)));
+      peak = Math.max(peak, Math.abs(out[i]));
+    }
+    return { rate: RATE, samples: out.map((v) => Math.round((v / peak) * 0.95 * 127) / 127) };
+  }
+
+  // 'music', 'foul', 'shot', or a recording ('voice', 'cheer', 'boo', 'marks', 'set', 'go')
   // -> { rate, samples }
-  const MADE = { music, foul };
+  const MADE = { music, foul, shot };
   const render = (name) => (MADE[name] ? MADE[name]() : recording(name));
 
   const api = { RATE, BPM, MELODY, CHORDS, render, frequency };

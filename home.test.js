@@ -28,35 +28,42 @@ test('only the finished events can be chosen', () => {
   const { view, home } = make();
   const { card } = Home.eventBoxes(view.layout);
   const { next } = Home.eventBoxes(view.layout);
-  Home.EVENTS.forEach((event, i) => {
-    if (i && i % Home.PAGE === 0) home.events.click(...centre(next));
-    assert.deepStrictEqual(home.events.click(...centre(card(i))),
-      event.available ? { type: 'event', id: event.id } : null);
+  let i = 0;
+  Home.GROUPS.forEach((group, page) => {
+    if (page) home.events.click(...centre(next));
+    for (const id of group.ids) {
+      assert.deepStrictEqual(home.events.click(...centre(card(i++))), { type: 'event', id });
+    }
   });
 });
 
 test('keyboard moves over the events and wraps around', () => {
   const { home } = make();
   home.events.key({ key: 'ArrowLeft' }); // wraps to the last one
-  assert.deepStrictEqual(home.events.key({ key: 'Enter' }), { type: 'event', id: 'fencing' });
+  assert.deepStrictEqual(home.events.key({ key: 'Enter' }), { type: 'event', id: 'beam' });
+  home.events.key({ key: 'ArrowRight' });
+  assert.deepStrictEqual(home.events.key({ key: 'Enter' }), { type: 'event', id: 'sprint100' });
   home.events.key({ key: 'ArrowRight' });
   assert.deepStrictEqual(home.events.key({ key: 'Enter' }), { type: 'event', id: 'hurdles400' });
-  home.events.key({ key: 'ArrowRight' });
-  assert.deepStrictEqual(home.events.key({ key: 'Enter' }), { type: 'event', id: 'longJump' });
   assert.deepStrictEqual(home.events.key({ key: 'Escape' }), { type: 'back' });
 });
 
-test('there are four full groups of events', () => {
-  assert.strictEqual(Home.EVENTS.length, Home.PAGES.length * Home.PAGE);
+test('every event is in one group, by the kind of challenge', () => {
+  const ids = Home.GROUPS.flatMap((g) => g.ids);
+  assert.strictEqual(new Set(ids).size, 24);
+  assert.deepStrictEqual(Home.EVENTS.map((e) => e.id), ids);
+  assert.deepStrictEqual(Home.PAGES, ['SPEED', 'JUMPS AND STRENGTH', 'AIM AND DUELS', 'WATER AND BALANCE']);
+  assert.deepStrictEqual(Home.GROUPS.map((g) => g.ids.length), [6, 6, 7, 5]);
 });
 
 test('the pages turn both ways', () => {
   const { view, home } = make();
   const { previous, card } = Home.eventBoxes(view.layout);
   home.events.click(...centre(previous));
-  assert.deepStrictEqual(home.events.click(...centre(card(0))), { type: 'event', id: 'beam' });
+  const last = Home.EVENTS.findIndex((e) => e.id === 'diving');
+  assert.deepStrictEqual(home.events.click(...centre(card(last))), { type: 'event', id: 'diving' });
   home.events.key({ key: 'PageDown' });
-  assert.deepStrictEqual(home.events.key({ key: 'Enter' }), { type: 'event', id: 'hurdles400' });
+  assert.deepStrictEqual(home.events.key({ key: 'Enter' }), { type: 'event', id: 'sprint100' });
 });
 
 test('the back button returns to the title', () => {
@@ -76,8 +83,11 @@ test('every box fits on screen and event cards hold their picture', () => {
       assert.ok(b.x >= 0 && b.x + b.w <= w, `${name}: horizontal overflow`);
       assert.ok(b.y >= 0 && b.y + b.h <= h - bottom, `${name}: vertical overflow`);
     }
-    const card = events.card(0);
-    assert.ok(card.w >= 90 && card.h >= 61, `${name}: card too small (${card.w}x${card.h})`);
+    // Pictures are 88x48, with the name under them: never below three quarters.
+    Home.EVENTS.forEach((event, i) => {
+      const { w, h } = events.card(i);
+      assert.ok(w - 2 >= 66 && h - 12 >= 36, `${name} ${event.id}: card too small (${w}x${h})`);
+    });
   }
 });
 
@@ -102,18 +112,18 @@ test('pointing at the arrows does not turn the page', () => {
   const { view, home } = make();
   const { next, card } = Home.eventBoxes(view.layout);
   assert.ok(home.events.hovering(...centre(next)));
-  assert.deepStrictEqual(home.events.click(...centre(card(0))), { type: 'event', id: 'hurdles400' });
+  assert.deepStrictEqual(home.events.click(...centre(card(0))), { type: 'event', id: 'sprint100' });
 });
 
 test('a locked event explains itself and leads to training', () => {
   const { view } = make();
   const home = Home.createHome(view, null, undefined,
-    (id) => (id === 'hurdles400' ? [{ name: 'JUMP', value: 40, min: 50 }] : []));
+    (id) => (id === 'sprint100' ? [{ name: 'JUMP', value: 40, min: 50 }] : []));
   const boxes = Home.eventBoxes(view.layout);
   assert.deepStrictEqual(home.events.click(...centre(boxes.card(0))), { type: 'changed' });
   assert.strictEqual(home.events.click(...centre(boxes.card(1))), null); // the window is on top
   assert.deepStrictEqual(home.events.click(...centre(boxes.locked.close)), { type: 'changed' });
-  assert.deepStrictEqual(home.events.click(...centre(boxes.card(1))), { type: 'event', id: 'longJump' });
+  assert.deepStrictEqual(home.events.click(...centre(boxes.card(1))), { type: 'event', id: 'hurdles400' });
   home.events.click(...centre(boxes.card(0)));
   assert.deepStrictEqual(home.events.click(...centre(boxes.locked.train)), { type: 'screen', id: 'training' });
   home.events.key({ key: 'ArrowLeft' });

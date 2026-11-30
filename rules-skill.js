@@ -236,7 +236,7 @@
     id: 'trap', name: 'TRAP SHOOTING', kind: 'score', attempts: 1, CLAYS, aims: true,
     rival: (rng, level) => clamp(Math.round((11.2 + (rng() - 0.5) * 4) * level.rivals), 0, CLAYS),
     create: (env) => base(env, {
-      aim: { x: 0.5, y: 0.45 }, clay: null, thrown: 0, hits: 0, wait: 1.2, shot: null, results: [],
+      aim: { x: 0.5, y: 0.45 }, clay: null, thrown: 0, hits: 0, wait: 1.2, shot: null, results: [], noise: null,
     }),
     launch(s) {
       const dir = s.rng() < 0.5 ? 1 : -1;
@@ -280,6 +280,7 @@
       c.shot = true; // one cartridge per clay
       s.shot = { t: 0 };
       s.buzz = 60;
+      s.noise = 'shot'; // played and cleared by the screen
       if (Math.hypot((c.x - s.aim.x) * 1.1, c.y - s.aim.y) < 0.07 * s.ease) {
         c.broken = 0.001;
         s.hits++;

@@ -351,10 +351,9 @@
         steer = (held('right') ? 1 : 0) - (held('left') ? 1 : 0);
       }
       let drag = null;
-      if (spec.id === 'golf') {
+      if (spec.id === 'golf') { // the finger (or the held mouse) pulling the ball back
         const finger = touch.fingers()[0];
         if (finger) drag = { dx: finger.x - finger.x0, dy: finger.y - finger.y0 };
-        steer = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
       }
       return {
         steer, drag,
@@ -379,13 +378,13 @@
         newAttempt(); // no head start
         if (id === 'sprint100') mobile.buzz(35); // the first side is up
       }
-      if (match.state.calibrate) { // golf: the phone as held now aims at the hole
-        motion.calibrate();
-        match.state.calibrate = false;
-      }
       if (match.state.buzz) {
         mobile.buzz(match.state.buzz);
         match.state.buzz = 0;
+      }
+      if (match.state.noise) {
+        shell.effect(match.state.noise);
+        match.state.noise = null;
       }
       if (before !== 'done' && match.phase === 'done') {
         const mark = spec.kind === 'duel' ? null : Events.result(match, match.player);
@@ -415,7 +414,7 @@
           : many ? `TRY ${match.attempt + 1}/${match.attempts}` : spec.kind !== 'duel' ? 'ONE GO' : spec.KICKS ? `${spec.KICKS} KICKS EACH` : `FIRST TO ${spec.TOUCHES || spec.POINTS}`;
       field.topLeft(spec.id === 'golf' ? 'HOLE 1' : first, spec.kind === 'duel' ? '' : `BEST ${fmt(record)}`);
       if (spec.id === 'golf') {
-        const next = s.phase === 'swing' || s.phase === 'aim';
+        const next = s.phase === 'swing' || s.phase === 'putt';
         field.topRight(`STROKE ${s.strokes + (next ? 1 : 0)}`, '');
       }
       if (spec.kind === 'time') {

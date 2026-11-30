@@ -335,69 +335,12 @@
   const cycleOf = (t, T) => (t % T) / T;
   const demos = {
     sprint100: (t) => run(t * 3.4),
-    swimming: (t) => swim(t * 0.8),
-    rowing: (t) => row(smooth(Math.abs(cycleOf(t, 1.8) * 2 - 1))),
-    cycling: (t) => cycle(t * 1.3),
     climbing: (t) => climb(t * 1.6),
-    canoe: (t) => {
-      const a = wave(t * 0.6);
-      const p = row(0.5);
-      p.props = [];
-      p.arms = sides((s) => arm([s * 14, 40 + s * a * 6, 7], [s * 9, 43 + s * a * 9, 13]));
-      p.props.push(stick([-24, 43 - a * 25, 13], [24, 43 + a * 25, 13], '#222222', 1.6));
-      return p;
-    },
     javelin: (t) => {
       const u = t % 3, rest = 1 - smooth((u - 2.4) / 0.6);
       return javelin(t * 2.6, smooth((u - 0.8) / 0.7) * rest, smooth((u - 1.7) / 0.45) * rest, 25);
     },
-    highJump: (t) => {
-      const k = Math.sin(Math.PI * cycleOf(t, 2.4)) ** 2;
-      const p = flop(k, -k * 1.3);
-      p.lift = k * 8;
-      return p;
-    },
-    poleVault: (t) => plant(smooth(Math.abs(cycleOf(t, 2.4) * 2 - 1))),
-    diving: (t) => dive(Math.sin(Math.PI * cycleOf(t, 2.6)) ** 2, smooth(cycleOf(t, 2.6)) * Math.PI * 2),
-    surfing: (t) => surf(0.5 + wave(t * 0.7) * 0.4, wave(t * 0.45) * 3),
-    sailing: (t) => surf(0.7, wave(t * 0.35) * 3),
-    beam: (t) => {
-      const u = t % 4;
-      return balance(wave(t * 0.7) * 0.25, 'right', smooth((u - 1) / 0.6) * (1 - smooth((u - 2.6) / 0.6)));
-    },
-    trap: (t) => shoot(wave(t * 0.4) * 0.8, Math.max(0, Math.sin(t * 3)) ** 8),
-    tableTennis: (t) => paddle(smooth(Math.abs(cycleOf(t, 1.4) * 2 - 1)), wave(t * 0.3)),
-    penalty: (t) => {
-      const u = t % 2.4;
-      return kick(smooth((u - 0.8) / 0.35) * (1 - smooth((u - 1.6) / 0.6)));
-    },
-    fencing: (t) => {
-      const u = t % 2.4;
-      return fence(smooth((u - 0.8) / 0.35) * (1 - smooth((u - 1.5) / 0.5)));
-    },
-    // A slow backswing, the swing through the ball and the finish held.
-    golf: (t) => {
-      const u = t % 3.2;
-      const back = smooth((u - 0.3) / 0.9) * (1 - smooth((u - 1.35) / 0.2));
-      const through = smooth((u - 1.55) / 0.3) * (1 - smooth((u - 2.5) / 0.6));
-      return golfSwing(back, through);
-    },
   };
-
-  // Golfer with both hands on the club; `back` and `through` 0..1 from the address.
-  function golfSwing(back, through) {
-    const at = (a, b, c) => a.map((v, i) => v + (b[i] - v) * back + (c[i] - v) * through);
-    const hands = at([0, 30, 13], [6, 54, -13], [-5, 56, 6]);
-    return {
-      lift: -3, sway: 0, lean: 6 - 4 * Math.max(back, through), spin: 0, gloves: false,
-      legs: [-1, 1].map((s) => ({ knee: [s * 7, 11, 3], foot: [s * 9, 2, 0] })),
-      arms: [
-        { elbow: at([-10, 39, 8], [0, 48, 6], [-17, 46, -2]), hand: [hands[0] - 1, hands[1], hands[2]] },
-        { elbow: at([10, 39, 8], [17, 45, -4], [-1, 50, 9]), hand: [hands[0] + 1, hands[1], hands[2]] },
-      ],
-      props: [{ type: 'stick', from: hands, to: at([-1, 3, 27], [0, 78, -31], [4, 74, -22]), color: '#e8e8f0', width: 1.2 }],
-    };
-  }
 
   const api = { kinds, demos, make };
   if (typeof module !== 'undefined') module.exports = api;

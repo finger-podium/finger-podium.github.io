@@ -9,7 +9,7 @@
 
   // To add an event: set `available`, give it a scene in art.js and register its
   // screen in game.js. `hint` is shown on the runner setup of touch devices.
-  const EVENTS = [
+  const LIST = [
     { id: 'hurdles400', name: '400M HURDLES', available: true, hint: 'SWIPE DOWN: RUN - FLICK UP: JUMP' },
     { id: 'longJump', name: 'LONG JUMP', available: true, hint: 'SWIPE DOWN: RUN - FLICK UP: JUMP' },
     { id: 'shotPut', name: 'SHOT PUT', available: true, hint: 'CIRCLES: SPIN - SWIPE UP: THROW' },
@@ -33,13 +33,27 @@
       ['trap', 'TRAP SHOOTING', 'MOVE THE PHONE - TAP: SHOOT'],
       ['tableTennis', 'TABLE TENNIS', 'FAST SWIPE: FAST BALL'],
       ['penalty', 'PENALTY KICKS', 'TAP A SPOT - TAP THE POWER'],
-      ['golf', 'GOLF', 'PULL BACK - TILT - SWIPE UP'],
+      ['golf', 'GOLF', 'PULL BACK AND LET GO'],
       ['fencing', 'FENCING', 'BLOCK - THEN CUT'],
     ].map(([id, name, hint, available = true]) => ({ id, name, available, hint })),
   ];
-  // The event grid shows one group at a time, six events each.
-  const PAGE = 6;
-  const PAGES = ['CLASSICS', 'TRACK AND FIELD', 'ON THE WATER', 'SKILL AND DUELS'];
+  // The event grid shows one group at a time, by the kind of challenge.
+  const GROUPS = [
+    { name: 'SPEED', ids: ['sprint100', 'hurdles400', 'swimming', 'rowing', 'cycling', 'climbing'] },
+    { name: 'JUMPS AND STRENGTH', ids: ['longJump', 'highJump', 'poleVault', 'javelin', 'shotPut', 'weightlifting'] },
+    { name: 'AIM AND DUELS', ids: ['archery', 'trap', 'golf', 'penalty', 'tableTennis', 'boxing', 'fencing'] },
+    { name: 'WATER AND BALANCE', ids: ['diving', 'canoe', 'surfing', 'sailing', 'beam'] },
+  ];
+  const PAGES = GROUPS.map((g) => g.name);
+  // Every event, in the order of the grid.
+  const EVENTS = GROUPS.flatMap((g) => g.ids.map((id) => LIST.find((e) => e.id === id)));
+  // The group of the event i, where each group starts and how many it holds.
+  const pageOf = (i) => GROUPS.findIndex((_, p) => i < startOf(p + 1));
+  const startOf = (page) => GROUPS.slice(0, page).reduce((n, g) => n + g.ids.length, 0);
+  const sizeOf = (page) => GROUPS[page].ids.length;
+  // Cards across the grid: two on upright phones; wide screens take a fourth column
+  // for the biggest group.
+  const columns = (page, portrait) => (portrait ? 2 : sizeOf(page) > 6 ? 4 : 3);
   // Those that can be played: the ones that count for medals and the final.
   const playable = () => EVENTS.filter((e) => e.available).length;
 
@@ -94,23 +108,30 @@
   }
 
   function eventBoxes({ w: W, h: H, portrait, top, bottom }) {
-    const cols = portrait ? 2 : 3;
-    const rows = Math.ceil(PAGE / cols);
-    const gap = portrait ? 4 : 6;
     const first = portrait ? top + 26 : 26;
     const back = Back.backBox({ portrait, top });
     const end = portrait ? H - bottom - 36 : 154;
     const pager = portrait ? H - bottom - 31 : 158;
-    const side = portrait ? 4 : 10;
-    const w = Math.floor((W - side * 2 - gap * (cols - 1)) / cols);
-    const h = Math.floor((end - first - gap * (rows - 1)) / rows);
+    const side = portrait ? 4 : 10; // of the buttons that turn the page
+    // Card of the event i, on its own page; a card left alone or in a short last row
+    // is centred.
+    const card = (i) => {
+      const page = pageOf(i), n = sizeOf(page), at = i - startOf(page);
+      const cols = columns(page, portrait);
+      const rows = Math.max(portrait ? 3 : 2, Math.ceil(n / cols));
+      const tight = cols > 3;
+      const gap = portrait || tight ? 4 : 6, edge = portrait || tight ? 4 : 10;
+      const w = Math.floor((W - edge * 2 - gap * (cols - 1)) / cols);
+      const h = Math.floor((end - first - gap * (rows - 1)) / rows);
+      const row = Math.floor(at / cols), inRow = Math.min(cols, n - row * cols);
+      const shift = Math.floor(((cols - inRow) * (w + gap)) / 2);
+      return box(edge + shift + (at % cols) * (w + gap), first + row * (h + gap), w, h);
+    };
     return {
-      cols,
       back,
       title: { x: portrait ? (W + back.x + back.w) / 2 : W / 2, y: portrait ? top + 9 : 9, size: portrait ? 1 : 2 },
       locked: popupBoxes(W, H),
-      // Card of the event i, on its own page.
-      card: (i) => box(side + ((i % PAGE) % cols) * (w + gap), first + Math.floor((i % PAGE) / cols) * (h + gap), w, h),
+      card,
       previous: box(side, pager, 40, portrait ? 20 : 12),
       next: box(W - side - 40, pager, 40, portrait ? 20 : 12),
       group: { x: W / 2, y: pager + (portrait ? 4 : 0) },
@@ -146,7 +167,7 @@
     function explain(id) {
       const i = EVENTS.findIndex((e) => e.id === id);
       focus = i;
-      page = Math.floor(i / PAGE);
+      page = pageOf(i);
       asked = EVENTS[i];
     }
     function answer(train) {
@@ -156,8 +177,9 @@
 
     // Shows another group; the focus keeps its place in the grid.
     function turn(step) {
+      const place = focus - startOf(page);
       page = (page + step + PAGES.length) % PAGES.length;
-      focus = page * PAGE + (focus % PAGE);
+      focus = startOf(page) + Math.min(place, sizeOf(page) - 1);
       return { type: 'changed' };
     }
 
@@ -193,11 +215,11 @@
       if (e.key === 'PageUp') return turn(-1);
       if (e.key === 'Escape' || e.key === 'Backspace') return { type: 'back' };
       if (e.key === 'Enter') return choose(focus);
-      const { cols } = eventBoxes(view.layout);
+      const cols = columns(page, view.layout.portrait);
       const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key];
       if (!step) return null;
       focus = (focus + step + EVENTS.length) % EVENTS.length;
-      page = Math.floor(focus / PAGE);
+      page = pageOf(focus);
       return { type: 'changed' };
     }
 
@@ -216,7 +238,7 @@
     // Event whose card on this page holds the point, or -1.
     function cardAt(x, y) {
       const { card } = eventBoxes(view.layout);
-      return EVENTS.findIndex((_, n) => Math.floor(n / PAGE) === page && inside(card(n), x, y));
+      return EVENTS.findIndex((_, n) => pageOf(n) === page && inside(card(n), x, y));
     }
 
     const titleHovering = (x, y) => titleClick(x, y) !== null;
@@ -286,7 +308,7 @@
       PAGES.forEach((_, i) => rect(boxes.group.x - 17 + i * 9, boxes.group.y + 8, 5, 3, i === page ? '#f9d56e' : '#556'));
 
       EVENTS.forEach((event, i) => {
-        if (Math.floor(i / PAGE) !== page) return;
+        if (pageOf(i) !== page) return;
         const c = boxes.card(i);
         const focused = !touch && i === focus;
         const border = focused ? '#ffffff' : event.available ? '#f9d56e' : '#2b2b4a';
@@ -294,10 +316,17 @@
         rect(c.x + 1, c.y + 1, c.w - 2, c.h - 2, event.available ? '#2b4a78' : '#1f1f3a');
 
         // Picture and name, centred together in the card.
-        const { w, h } = root.Art.EVENT_ART;
+        // Smaller on the pages that need smaller cards.
+        const full = root.Art.EVENT_ART;
+        const k = Math.min(1, (c.w - 2) / full.w, (c.h - 12) / full.h);
+        const w = Math.round(full.w * k), h = Math.round(full.h * k);
         const ax = c.x + Math.floor((c.w - w) / 2);
         const ay = c.y + Math.max(2, Math.floor((c.h - h - 11) / 2));
-        art.event(event.id, ax, ay);
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.scale(w / full.w, h / full.h);
+        art.event(event.id, 0, 0);
+        ctx.restore();
         if (!event.available) {
           ctx.globalAlpha = 0.45;
           rect(ax, ay, w, h, '#14142a');
@@ -365,7 +394,7 @@
     };
   }
 
-  const api = { MODES, EXTRAS, EVENTS, PAGE, PAGES, createHome, titleBoxes, eventBoxes };
+  const api = { MODES, EXTRAS, EVENTS, GROUPS, PAGES, createHome, titleBoxes, eventBoxes };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Home = api;
 })(this);
