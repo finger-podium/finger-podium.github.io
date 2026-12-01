@@ -28,12 +28,21 @@
       name: profile.name, number: '10', country: profile.country, headband: true,
     }),
   });
+  // Small screens for the pictures of "how to play".
+  const camera = () => {
+    const small = document.createElement('canvas');
+    return { canvas: small, view: Renderer.createRenderer(small, Track, Race, Countries, Font, Avatar, Layout) };
+  };
   const howto = HowTo.create({
-    view,
-    camera: () => {
-      const small = document.createElement('canvas');
-      return { canvas: small, view: Renderer.createRenderer(small, Track, Race, Countries, Font, Avatar, Layout) };
-    },
+    view, camera,
+    play: Demos.create({
+      camera,
+      avatar: () => Avatar.createAvatar(Countries, Font, 4),
+      screens: {
+        longJump: LongJumpUi, shotPut: ShotPutUi, archery: ArcheryUi, boxing: BoxingUi,
+        weightlifting: WeightliftingUi,
+      },
+    }),
   });
   let awarded = null; // medal of the final table on screen: {medal, fresh}
 
@@ -152,14 +161,13 @@
   let active = null; // screen of the event being played, null for the hurdles
 
   // ---------- Pause ----------
-  // Computers pause every competition. Phones have a pause button where there is a guide.
+  // Computers pause with Escape; phones and tablets with a button beside MENU.
 
   const HURDLE_BUZZ = 180; // ms the phone vibrates when a hurdle is knocked down
   const ESC_GUARD = 300; // ms; one Escape may arrive both as a key and as a lost pointer
   let paused = false, pausedAt = 0;
   let helping = false; // reading "how to play" from the pause
-  // The event being played, and whether it can explain itself.
-  const playing = () => (active ? eventId : 'hurdles400');
+  const playing = () => (active ? eventId : 'hurdles400'); // the event on screen
   const hasGuide = () => !!HowTo.GUIDES[playing()];
 
   // A competition is on and its results are not up yet.
@@ -186,6 +194,7 @@
   function help() {
     if (!hasGuide()) return;
     helping = true;
+    howto.forget();
     howtoTime = HOWTO_GUARD;
   }
 
@@ -291,9 +300,18 @@
     else if (action.type === 'back') show('title');
   }
 
+  // The competition costs the athlete form; too tired, the next one is refused.
+  function spend() {
+    // Spent after the form of this competition has been taken.
+    if (freePlay) return;
+    Career.wear(store.career, eventId, profile.difficulty);
+    store.save();
+  }
+
   // Must run inside a click or key press so the pointer can be locked.
   function start() {
-    const again = state === 'finished';
+    // A retry goes straight to the start; coming from the setup, "how to play" first.
+    const again = state === 'finished' || state === 'event';
     paused = false;
     // Competing wears the athlete out: too tired, the event explains what to train.
     if (!freePlay && Career.missing(store.career, eventId).length) {
@@ -306,21 +324,18 @@
     if (active) {
       profile.edge = edgeFor(eventId);
       active.start(profile);
-      state = 'event';
+      state = again ? 'event' : 'howto';
+      howtoTime = 0;
+      howto.forget();
     } else {
-      // A retry goes straight to the start line.
       state = again ? 'start' : 'intro';
       introTime = 0;
     }
-    // Spent after the form of this competition has been taken.
-    if (!freePlay) {
-      Career.wear(store.career, eventId, profile.difficulty);
-      store.save();
-    }
+    if (again) spend(); // otherwise, once ready
     canvas.style.cursor = '';
     mobile.closeName();
     if (mobile.isTouch()) mobile.enterFullscreen();
-    else if (state !== 'intro' && (!active || active.lock)) lockPointer();
+    else if (again && (!active || active.lock)) lockPointer();
   }
 
   function saveProfile() {
@@ -345,6 +360,7 @@
   function skipIntro() {
     state = 'howto';
     howtoTime = 0;
+    howto.forget();
     canvas.style.cursor = '';
   }
 
@@ -352,9 +368,13 @@
   function howtoAction(action) {
     if (action === 'back') openMenu();
     if (action !== 'ready' || howtoTime < HOWTO_GUARD) return;
-    state = 'start';
+    spend();
+    if (active) {
+      active.start(profile); // afresh: the phone may be held differently by now
+      state = 'event';
+    } else state = 'start';
     detector.reset();
-    if (!mobile.isTouch()) lockPointer();
+    if (!mobile.isTouch() && (!active || active.lock)) lockPointer();
   }
 
   function jump() {
@@ -523,6 +543,8 @@
       else lastSeen.set(e.pointerId, [e.clientX, e.clientY]);
       if (paused || state !== 'event' || !active[handler] || mobile.needsRotation()) return;
       const [x, y] = point(e);
+      // The pause button is not part of the game.
+      if (handler === 'down' && e.pointerType !== 'mouse' && inPlay() && over(pauseButton(), x, y)) return;
       active[handler]({
         id: e.pointerId, mouse, x, y, cx: e.clientX, cy: e.clientY,
         dx: handler === 'down' ? 0 : dx, dy: handler === 'down' ? 0 : dy, t: performance.now(),
@@ -559,9 +581,14 @@
   function quitBox() {
     return { x: 4, y: 21 + view.layout.top, w: 40, h: 16 };
   }
-  // Touch only, next to it.
+  // Touch only. The middle of the screen carries scores, so upright it goes across from
+  // MENU (a little lower in boxing, under its second bar). On wide screens, and where the
+  // track map has that corner, it goes below MENU.
   function pauseButton() {
-    return { ...quitBox(), x: 48, w: 22 };
+    const quit = quitBox();
+    if (!view.layout.portrait || playing() === 'hurdles400') return { ...quit, y: quit.y + quit.h + 3, w: 22 };
+    const low = playing() === 'boxing' ? 8 : 0;
+    return { ...quit, x: view.layout.w - 26, y: quit.y + low, w: 22 };
   }
   function over(b, x, y) {
     return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
@@ -580,7 +607,7 @@
         : over(boxes.resume, ...at) || over(boxes.menu, ...at) || (boxes.help && over(boxes.help, ...at));
       canvas.style.cursor = press ? 'pointer' : 'default';
     } else if (state === 'intro') canvas.style.cursor = view.advertAt(...point(e)) ? 'pointer' : 'default';
-    else if (state === 'howto') canvas.style.cursor = howto.click('hurdles400', ...point(e)) ? 'pointer' : 'default';
+    else if (state === 'howto') canvas.style.cursor = howto.click(playing(), ...point(e)) ? 'pointer' : 'default';
     else if (screen) canvas.style.cursor = screen.hovering(...point(e)) ? 'pointer' : 'default';
     else if (careerScreen()) canvas.style.cursor = careerUi.hovering(state, ...point(e)) ? 'pointer' : 'default';
     else if (optionScreen()) canvas.style.cursor = options.hovering(state, ...point(e)) ? 'pointer' : 'default';
@@ -614,13 +641,16 @@
     else if (careerScreen()) homeAction(careerUi.click(state, x, y, performance.now()));
     else if (optionScreen()) optionsAction(options.click(state, x, y));
     else if (state === 'menu') menuAction(menu.click(profile, x, y));
-    else if (state === 'event') active.click(x, y, e.pointerType);
+    else if (state === 'event') {
+      if (e.pointerType !== 'mouse' && inPlay() && over(pauseButton(), x, y)) pause();
+      else active.click(x, y, e.pointerType);
+    }
     else if (state === 'intro') {
       const slot = view.advertAt(x, y);
       if (slot) { openPicker(slot); return; } // the shots wait meanwhile
       skipIntro();
     }
-    else if (state === 'howto') howtoAction(howto.click('hurdles400', x, y));
+    else if (state === 'howto') howtoAction(howto.click(playing(), x, y));
     else if (state === 'finished') {
       if (!resultsReady()) return;
       const boxes = resultsBoxes();
@@ -717,6 +747,7 @@
   function drawHowto(now, back) {
     howto.draw(playing(), howtoTime, {
       touch: mobile.isTouch(), race, now, back, skin: Avatar.lookFor(race.player, Countries).skin,
+      setup: { touch: () => mobile.isTouch(), country: profile.country },
     });
   }
 
@@ -851,16 +882,20 @@
       H - bottom - (portrait ? 17 : 12), '#9ab', 1, 'center');
   }
 
+  function drawPauseButton() {
+    const hold = pauseButton();
+    rect(hold.x, hold.y, hold.w, hold.h, '#fff');
+    rect(hold.x + 1, hold.y + 1, hold.w - 2, hold.h - 2, '#3a3a68');
+    for (const dx of [-5, 2]) rect(hold.x + hold.w / 2 + dx, hold.y + 4, 3, hold.h - 8, '#fff');
+  }
+
   function drawOverlay() {
     const { w: W, h: H, horizon } = view.layout;
     const live = state === 'running' || state === 'start';
     if (live && mobile.isTouch()) {
       const quit = quitBox();
       Layout.drawBack(view, quit, 'MENU');
-      const hold = pauseButton();
-      rect(hold.x, hold.y, hold.w, hold.h, '#fff');
-      rect(hold.x + 1, hold.y + 1, hold.w - 2, hold.h - 2, '#3a3a68');
-      for (const dx of [-5, 2]) rect(hold.x + hold.w / 2 + dx, hold.y + 4, 3, hold.h - 8, '#fff');
+      drawPauseButton();
       if (state === 'start') {
         rect(W / 2 - 78, horizon - 3, 156, 11, '#10101c');
         text('SWIPE DOWN TO RUN - FLICK UP TO JUMP', W / 2, horizon, '#fff', 1, 'center');
@@ -946,11 +981,13 @@
       options.draw(state, mobile.isTouch());
     } else if (state === 'event') {
       active.draw(shown);
+      if (mobile.isTouch() && inPlay()) drawPauseButton();
     } else if (state === 'intro') {
       view.scene(race, shown, introTime);
       drawIntro();
     } else if (state === 'howto') {
-      view.scene(race, shown);
+      if (active) active.draw(shown);
+      else view.scene(race, shown);
       drawHowto(shown, 'MENU');
     } else {
       view.scene(race, shown);

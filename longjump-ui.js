@@ -316,7 +316,9 @@
       draw();
     }
 
-    return { lock: true, start, update, draw: render, flick, down, key, keyUp, click, resultsShown, outcome, medal };
+    const peek = () => ({ contest });
+
+    return { peek, lock: true, start, update, draw: render, flick, down, key, keyUp, click, resultsShown, outcome, medal };
   }
 
   root.LongJumpUi = { create };

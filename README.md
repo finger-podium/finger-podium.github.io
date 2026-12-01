@@ -29,10 +29,7 @@ hurdles and, in the long jump, makes that attempt a foul.
   Normal and Hard place them anew in every race (27-43 m and 22-48 m apart).
 - Before the race, 7.6 s of drone shots (`flyover.js`): the stadium from above, a low pass by
   the advertising boards and a descent to the runner's back. A tap, click or key skips them.
-- Then **How to play** (`howto.js`): three numbered cards (wait, run, jump), each pairing the
-  gesture or keys with what it does, shown by the game's camera in a loop. The start waits for
-  **I'm ready** (`Enter` or `Space`). Retries go straight to the start; the cards can be read
-  again from the pause.
+- Then [How to play](#how-to-play): wait, run, jump.
 - Advertising boards beside the track and banners over it offer their space (`ads.js`). Tapping
   one (during the drone shots, on the start line of a touch screen or around the results), or the
   banner under the results, opens the picker (`adpicker.js`): the drone flies from space to space
@@ -358,8 +355,21 @@ and **Menu** (`M`). Losing the captured pointer, for instance by switching windo
 Pausing lets go of held inputs, so a drawn bow relaxes without shooting. Browsers may need a
 second click to capture the pointer again right after `Esc`.
 
-Events with a "how to play" guide (so far the 400 m hurdles) add **How to play** (`H`) to this
-menu, and show a pause button beside **Menu** on phones and tablets.
+The menu also offers **How to play** (`H`). Phones and tablets pause with the button across
+from **Menu** (below it on wide screens and in the 400 m hurdles).
+
+## How to play
+
+Before the start of every event (after the drone shots in the hurdles), two or three numbered
+cards say how to play it: one short word, the gesture or keys, and the game itself in a loop.
+The event waits for **I'm ready** (`Enter` or `Space`), and only then does it cost the athlete
+form. Retries go straight to the start; the cards can be read again from the pause.
+
+- `guides.js`: the goal of each event and, per card, its word and the gesture to draw.
+- `demos.js`: the pictures. A robot plays the event on a screen of its own (the bots of the
+  rules, or one written for the events with screens of their own), fast-forwarded to the moment
+  of the card. `FOCUS` frames each picture.
+- `howto.js`: layout and drawing of the cards.
 
 ## Hurdles controls
 
@@ -418,6 +428,7 @@ Planned features are listed in [ROADMAP.md](ROADMAP.md).
 | `art.js` | Pixel illustrations: podium and events |
 | `menu.js` | Runner selection screen |
 | `howto.js` | "How to play" cards (layout testable) |
+| `guides.js` / `demos.js` | Their words and gestures, and the robot that plays their pictures |
 | `mobile.js` | Touch gestures, system keyboard and screen changes |
 | `layout.js` | Logical size and camera framing per device (testable) |
 | `countries.js` | Outfits and pixel flags |

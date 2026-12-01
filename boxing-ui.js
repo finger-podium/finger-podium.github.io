@@ -35,7 +35,8 @@
       return e.gamma;
     }
 
-    window.addEventListener('deviceorientation', (e) => {
+    // The demos of "how to play" ignore the phone.
+    if (!shell.demo) window.addEventListener('deviceorientation', (e) => {
       if (e.gamma === null || e.gamma === undefined) return;
       tilt.value = sideways(e);
       if (!bout || bout.phase !== 'fight') return;
@@ -63,7 +64,7 @@
       popups = []; shake = 0; lean = 0; slip = null;
       presses.clear();
       tilt.zero = null; tilt.armed = true;
-      if (mobile.isTouch()) askForTilt();
+      if (mobile.isTouch() && !shell.demo) askForTilt();
     }
 
     const resultsShown = () => bout.phase === 'over' && bout.time > BOARD_DELAY;
@@ -487,7 +488,9 @@
       ui.footer(false);
     }
 
-    return { lock: false, start, update, draw, key, click, down, move, up, pause, resultsShown, outcome, medal };
+    const peek = () => ({ bout });
+
+    return { peek, lock: false, start, update, draw, key, click, down, move, up, pause, resultsShown, outcome, medal };
   }
 
   root.BoxingUi = { create };

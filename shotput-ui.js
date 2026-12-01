@@ -453,7 +453,9 @@
       ui.footer(true);
     }
 
-    return { lock: true, start, update, draw, key, click, down, move, up, wheel, pause, resultsShown, outcome, medal };
+    const peek = () => ({ contest, spin });
+
+    return { peek, lock: true, start, update, draw, key, click, down, move, up, wheel, pause, resultsShown, outcome, medal };
   }
 
   root.ShotPutUi = { create };

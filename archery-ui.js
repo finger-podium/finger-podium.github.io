@@ -379,7 +379,9 @@
       ui.footer(contest.phase === 'aim');
     }
 
-    return { lock: true, start, update, draw, key, keyUp, click, down, move, up, pause, resultsShown, outcome, medal };
+    const peek = () => ({ contest });
+
+    return { peek, lock: true, start, update, draw, key, keyUp, click, down, move, up, pause, resultsShown, outcome, medal };
   }
 
   root.ArcheryUi = { create };

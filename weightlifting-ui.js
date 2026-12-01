@@ -469,7 +469,9 @@
       ui.footer(false);
     }
 
-    return { lock: false, start, update, draw, key, keyUp, click, down, pause, resultsShown, outcome, medal };
+    const peek = () => ({ contest });
+
+    return { peek, lock: false, start, update, draw, key, keyUp, click, down, pause, resultsShown, outcome, medal };
   }
 
   root.WeightliftingUi = { create };
