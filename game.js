@@ -28,10 +28,19 @@
       name: profile.name, number: '10', country: profile.country, headband: true,
     }),
   });
+  const howto = HowTo.create({
+    view,
+    camera: () => {
+      const small = document.createElement('canvas');
+      return { canvas: small, view: Renderer.createRenderer(small, Track, Race, Countries, Font, Avatar, Layout) };
+    },
+  });
   let awarded = null; // medal of the final table on screen: {medal, fresh}
 
   let state, race, starter, resultsAt, jumps, lastSource;
   let introTime = 0; // seconds into the drone shots before a race
+  let howtoTime = 0; // seconds the "how to play" cards have been up
+  const HOWTO_GUARD = 0.4; // a double tap that skips the intro does not press "ready"
   let eventId = 'hurdles400';
   let debug = false;
   let best = null;
@@ -142,19 +151,25 @@
   }
   let active = null; // screen of the event being played, null for the hurdles
 
-  // ---------- Pause (computers) ----------
+  // ---------- Pause ----------
+  // Computers pause every competition. Phones have a pause button where there is a guide.
 
   const HURDLE_BUZZ = 180; // ms the phone vibrates when a hurdle is knocked down
   const ESC_GUARD = 300; // ms; one Escape may arrive both as a key and as a lost pointer
   let paused = false, pausedAt = 0;
+  let helping = false; // reading "how to play" from the pause
+  // The event being played, and whether it can explain itself.
+  const playing = () => (active ? eventId : 'hurdles400');
+  const hasGuide = () => !!HowTo.GUIDES[playing()];
 
   // A competition is on and its results are not up yet.
   const inPlay = () => state === 'start' || state === 'running' ||
     (state === 'event' && !active.resultsShown());
 
   function pause() {
-    if (paused || mobile.isTouch() || !inPlay() || picker.isOpen()) return;
+    if (paused || (mobile.isTouch() && !hasGuide()) || !inPlay() || picker.isOpen()) return;
     paused = true;
+    helping = false;
     pausedAt = performance.now();
     if (active && active.pause) active.pause();
     if (document.pointerLockElement) document.exitPointerLock();
@@ -163,7 +178,20 @@
   // Must run inside a click or key press so the pointer can be locked.
   function resume() {
     paused = false;
-    if (!active || active.lock) lockPointer();
+    helping = false;
+    detector.reset(); // nothing done meanwhile counts
+    if (!mobile.isTouch() && (!active || active.lock)) lockPointer();
+  }
+
+  function help() {
+    if (!hasGuide()) return;
+    helping = true;
+    howtoTime = HOWTO_GUARD;
+  }
+
+  function helpAction(action) {
+    if (action === 'back') helping = false;
+    else if (action === 'ready') resume();
   }
 
   // Browsers use Escape to free the pointer without telling the page about the key.
@@ -174,26 +202,32 @@
   function pauseBoxes() {
     const { w, h } = view.layout;
     const results = resultsBoxes();
-    const height = results.retry.h + 46;
+    const more = hasGuide();
+    const height = results.retry.h + 46 + (more ? results.retry.h + 4 : 0);
     const box = { x: results.panel.x, y: Math.round((h - height) / 2), w: results.panel.w, h: height };
-    const by = box.y + box.h - results.retry.h - 6;
+    const last = box.y + box.h - results.retry.h - 6;
+    const by = more ? last - results.retry.h - 4 : last;
     return {
       panel: box,
       resume: { ...results.retry, y: by },
       menu: { ...results.menu, y: by },
+      // Under both, across the two of them.
+      help: more ? { ...results.retry, y: last, w: results.menu.x + results.menu.w - results.retry.x } : null,
     };
   }
 
   function drawPause() {
-    const { panel: box, resume: back, menu: toMenu } = pauseBoxes();
+    const { panel: box, resume: back, menu: toMenu, help: more } = pauseBoxes();
     const { w: W, h: H } = view.layout;
     ctx.globalAlpha = 0.45;
     rect(0, 0, W, H, '#10101c');
     ctx.globalAlpha = 1;
     panel(box.x, box.y, box.w, box.h);
     text('PAUSED', W / 2, box.y + 12, '#f9d56e', 3, 'center');
-    drawButton(back, 'RESUME - ENTER', '#5be37d');
-    drawButton(toMenu, 'MENU - M', '#9ab');
+    const touch = mobile.isTouch();
+    drawButton(back, touch ? 'RESUME' : 'RESUME - ENTER', '#5be37d');
+    drawButton(toMenu, touch ? 'MENU' : 'MENU - M', '#9ab');
+    if (more) drawButton(more, touch ? 'HOW TO PLAY' : 'HOW TO PLAY - H', '#f9d56e');
   }
 
   function newRace() {
@@ -235,6 +269,7 @@
   function show(screen) {
     state = screen;
     paused = false;
+    helping = false;
     canvas.style.cursor = '';
     mobile.closeName();
     if (document.pointerLockElement) document.exitPointerLock();
@@ -306,13 +341,24 @@
     }
   }
 
+  // After the intro, how to play; "ready" takes the athlete to the start line.
   function skipIntro() {
+    state = 'howto';
+    howtoTime = 0;
+    canvas.style.cursor = '';
+  }
+
+  // Must run inside a click or key press so the pointer can be locked.
+  function howtoAction(action) {
+    if (action === 'back') openMenu();
+    if (action !== 'ready' || howtoTime < HOWTO_GUARD) return;
     state = 'start';
     detector.reset();
+    if (!mobile.isTouch()) lockPointer();
   }
 
   function jump() {
-    if (state === 'intro') return; // nothing to jump yet
+    if (paused || state === 'intro' || state === 'howto') return; // nothing to jump now
     if (state === 'start') jumpTheGun();
     else if (state === 'running' && Race.jump(race.player)) jumps++;
   }
@@ -409,6 +455,13 @@
     if (paused) {
       e.preventDefault();
       if (e.repeat) return;
+      if (helping) {
+        if (e.code === 'Escape') helpAction('back');
+        else if (e.code === 'Enter' || e.code === 'Space') helpAction('ready');
+        else if (e.code === 'KeyM') openMenu();
+        return;
+      }
+      if (e.code === 'KeyH') { help(); return; }
       const again = e.code === 'Escape' && performance.now() - pausedAt > ESC_GUARD;
       if (again || e.code === 'Enter') resume();
       else if (e.code === 'KeyM') openMenu();
@@ -423,10 +476,13 @@
     if (state === 'intro') {
       e.preventDefault();
       if (e.code === 'Escape' || e.code === 'KeyM') openMenu();
-      else {
-        skipIntro();
-        if (!mobile.isTouch()) lockPointer();
-      }
+      else skipIntro();
+      return;
+    }
+    if (state === 'howto') {
+      e.preventDefault();
+      if (e.code === 'Escape' || e.code === 'KeyM') howtoAction('back');
+      else if (e.code === 'Enter' || e.code === 'Space') howtoAction('ready');
       return;
     }
     if (e.code === 'Escape' && inPlay()) {
@@ -503,6 +559,10 @@
   function quitBox() {
     return { x: 4, y: 21 + view.layout.top, w: 40, h: 16 };
   }
+  // Touch only, next to it.
+  function pauseButton() {
+    return { ...quitBox(), x: 48, w: 22 };
+  }
   function over(b, x, y) {
     return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
   }
@@ -516,8 +576,11 @@
     if (!paused && state === 'event' && active.hover) active.hover(...point(e));
     if (paused) {
       const boxes = pauseBoxes(), at = point(e);
-      canvas.style.cursor = over(boxes.resume, ...at) || over(boxes.menu, ...at) ? 'pointer' : 'default';
+      const press = helping ? howto.click(playing(), ...at)
+        : over(boxes.resume, ...at) || over(boxes.menu, ...at) || (boxes.help && over(boxes.help, ...at));
+      canvas.style.cursor = press ? 'pointer' : 'default';
     } else if (state === 'intro') canvas.style.cursor = view.advertAt(...point(e)) ? 'pointer' : 'default';
+    else if (state === 'howto') canvas.style.cursor = howto.click('hurdles400', ...point(e)) ? 'pointer' : 'default';
     else if (screen) canvas.style.cursor = screen.hovering(...point(e)) ? 'pointer' : 'default';
     else if (careerScreen()) canvas.style.cursor = careerUi.hovering(state, ...point(e)) ? 'pointer' : 'default';
     else if (optionScreen()) canvas.style.cursor = options.hovering(state, ...point(e)) ? 'pointer' : 'default';
@@ -540,9 +603,11 @@
     const [x, y] = point(e);
     if (picker.isOpen()) { picker.click(x, y); return; }
     if (paused) {
+      if (helping) { helpAction(howto.click(playing(), x, y)); return; }
       const boxes = pauseBoxes();
       if (over(boxes.resume, x, y)) resume();
       else if (over(boxes.menu, x, y)) openMenu();
+      else if (boxes.help && over(boxes.help, x, y)) help();
       return;
     }
     if (homeScreen()) homeAction(homeScreen().click(x, y));
@@ -554,8 +619,8 @@
       const slot = view.advertAt(x, y);
       if (slot) { openPicker(slot); return; } // the shots wait meanwhile
       skipIntro();
-      if (e.pointerType === 'mouse' && !locked()) lockPointer();
     }
+    else if (state === 'howto') howtoAction(howto.click('hurdles400', x, y));
     else if (state === 'finished') {
       if (!resultsReady()) return;
       const boxes = resultsBoxes();
@@ -568,6 +633,7 @@
       // On the start line the adverts in sight can be tapped too.
       const slot = state === 'start' ? view.advertAt(x, y) : null;
       if (over(quitBox(), x, y)) openMenu();
+      else if (over(pauseButton(), x, y)) pause();
       else if (slot) openPicker(slot);
     } else if (!locked()) lockPointer();
   });
@@ -576,6 +642,7 @@
 
   function update(dt, now) {
     if (paused || mobile.needsRotation() || contact.isOpen() || picker.isOpen()) {
+      if (helping && !mobile.needsRotation()) howtoTime += dt;
       if (picker.isOpen() && !mobile.needsRotation()) picker.update(dt);
       detector.update(now, true);
       return;
@@ -588,6 +655,11 @@
       detector.reset();
       introTime += dt;
       if (introTime >= Flyover.DURATION) skipIntro();
+      return;
+    }
+    if (state === 'howto') {
+      detector.reset(); // trying the gestures out counts for nothing
+      howtoTime += dt;
       return;
     }
     if (state === 'start') {
@@ -640,6 +712,12 @@
       const on = i < Math.round(power * 16);
       rect(left + i * step, meterY, step - 1, tall, on ? (i < 8 ? '#5be37d' : i < 12 ? '#f9d56e' : '#e8505b') : '#222');
     }
+  }
+
+  function drawHowto(now, back) {
+    howto.draw(playing(), howtoTime, {
+      touch: mobile.isTouch(), race, now, back, skin: Avatar.lookFor(race.player, Countries).skin,
+    });
   }
 
   function drawHud() {
@@ -779,6 +857,10 @@
     if (live && mobile.isTouch()) {
       const quit = quitBox();
       Layout.drawBack(view, quit, 'MENU');
+      const hold = pauseButton();
+      rect(hold.x, hold.y, hold.w, hold.h, '#fff');
+      rect(hold.x + 1, hold.y + 1, hold.w - 2, hold.h - 2, '#3a3a68');
+      for (const dx of [-5, 2]) rect(hold.x + hold.w / 2 + dx, hold.y + 4, 3, hold.h - 8, '#fff');
       if (state === 'start') {
         rect(W / 2 - 78, horizon - 3, 156, 11, '#10101c');
         text('SWIPE DOWN TO RUN - FLICK UP TO JUMP', W / 2, horizon, '#fff', 1, 'center');
@@ -867,13 +949,17 @@
     } else if (state === 'intro') {
       view.scene(race, shown, introTime);
       drawIntro();
+    } else if (state === 'howto') {
+      view.scene(race, shown);
+      drawHowto(shown, 'MENU');
     } else {
       view.scene(race, shown);
       if (state !== 'finished') drawHud();
       drawOverlay();
     }
     if (awarded && !picker.isOpen()) drawMedal();
-    if (paused) drawPause();
+    if (paused && helping) drawHowto(now, 'BACK');
+    else if (paused) drawPause();
     if (freePlay) text('DEBUG', 2, view.layout.h - view.layout.bottom - 6, '#ff5de4');
     // The sound may start by itself a moment after loading.
     if (!splash.hidden && !splashPressed && !sound.blocked()) closeSplash();
