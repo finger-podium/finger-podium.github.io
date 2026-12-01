@@ -267,12 +267,12 @@ medals or records are saved. A `DEBUG` tag shows at the bottom left. **Remove it
 
 To add a discipline in the shared engine: define its rules in a `rules-*.js` file (see
 `events.js`), draw it in `scenes.js`, describe its controls in `GUIDES` (`event-ui.js`), add it
-to `EVENTS` (`home.js`) and `career.js`, draw its card (`art-more.js`) and its setup movements
+to `EVENTS` (`home.js`) and `career.js`, draw its card (`card-art.js`) and its setup movements
 (`poses.js`).
 
 To add a discipline with its own screen: write its rules (`<name>.js`, DOM-free) and its screen (`<name>-ui.js`),
 register the screen in `screens` (`game.js`), add both scripts to `index.html`, enable the event
-in `EVENTS` (`home.js`), draw its card in `art.js` and give it movements for the setup screen in
+in `EVENTS` (`home.js`), draw its card in `card-art.js` and give it movements for the setup screen in
 `moves.js` (plus its height in `HEADROOM`, `menu.js`).
 
 An event screen returns `{ lock, start, update, draw, key, click }` and optionally
@@ -436,7 +436,7 @@ Planned features are listed in [ROADMAP.md](ROADMAP.md).
 | `index.html` | Page and canvas |
 | `input.js` | Gesture detector (DOM-free, testable) |
 | `home.js` | Title and event selection screens |
-| `art.js` | Pixel illustrations: podium and events |
+| `art.js` | Menu pictures: the podium and the cached event cards |
 | `menu.js` | Runner selection screen |
 | `venues.js` | Venues and cameras of the intros (data and cameras testable) |
 | `howto.js` | "How to play" cards (layout testable) |
@@ -475,6 +475,6 @@ Planned features are listed in [ROADMAP.md](ROADMAP.md).
 | `showcase.js`, `showcase-art.js` | Setup-screen previews with scenery: choreography and drawing |
 | `touch.js` / `motion.js` | Gestures and tilt (testable) |
 | `poses.js` | Athlete poses of those events |
-| `art-more.js` | Their event cards |
+| `card-art.js`, `card-paint.js` | The picture of every event card and the pixel painter that fits it to any card size |
 | `game.js` | Input wiring, state machine, HUD and main loop |
 | `*.test.js` | Unit tests |

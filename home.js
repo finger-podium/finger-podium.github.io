@@ -47,6 +47,7 @@
     { name: 'WATER AND BALANCE', ids: ['diving', 'canoe', 'surfing', 'sailing', 'beam', 'skate'] },
   ];
   const PAGES = GROUPS.map((g) => g.name);
+  const NAME_STRIP = 11; // px at the foot of a card, under its picture
   // Every event, in the order of the grid.
   const EVENTS = GROUPS.flatMap((g) => g.ids.map((id) => LIST.find((e) => e.id === id)));
   // The group of the event i, where each group starts and how many it holds.
@@ -317,27 +318,24 @@
         rect(c.x, c.y, c.w, c.h, border);
         rect(c.x + 1, c.y + 1, c.w - 2, c.h - 2, event.available ? '#2b4a78' : '#1f1f3a');
 
-        // Picture and name, centred together in the card.
-        // Smaller on the pages that need smaller cards.
-        const full = root.Art.EVENT_ART;
-        const k = Math.min(1, (c.w - 2) / full.w, (c.h - 12) / full.h);
-        const w = Math.round(full.w * k), h = Math.round(full.h * k);
-        const ax = c.x + Math.floor((c.w - w) / 2);
-        const ay = c.y + Math.max(2, Math.floor((c.h - h - 11) / 2));
-        ctx.save();
-        ctx.translate(ax, ay);
-        ctx.scale(w / full.w, h / full.h);
-        art.event(event.id, 0, 0);
-        ctx.restore();
+        // The picture fills the card down to the strip with the name.
+        const w = c.w - 2, high = c.h - 2 - NAME_STRIP;
+        art.event(event.id, c.x + 1, c.y + 1, w, high);
+        rect(c.x + 1, c.y + 1 + high, w, NAME_STRIP, '#14142a');
         if (!event.available) {
           ctx.globalAlpha = 0.45;
-          rect(ax, ay, w, h, '#14142a');
+          rect(c.x + 1, c.y + 1, w, high, '#14142a');
           ctx.globalAlpha = 1;
-          rect(ax + w - 23, ay + 2, 21, 9, '#10101c'); // badge in the corner
-          text('SOON', ax + w - 12, ay + 4, '#f9d56e', 1, 'center');
+          rect(c.x + w - 23, c.y + 3, 21, 9, '#10101c'); // badge in the corner
+          text('SOON', c.x + w - 12, c.y + 5, '#f9d56e', 1, 'center');
         }
-        text(event.name, c.x + c.w / 2, ay + h + 3, event.available ? '#fff' : '#8890b0', 1, 'center');
-        if (locked(event.id)) drawLock(c, event.id, ay + h + 1 - c.y);
+        text(event.name, c.x + c.w / 2, c.y + high + 4, event.available ? '#f9d56e' : '#8890b0', 1, 'center');
+        if (locked(event.id)) drawLock(c, event.id, high + 1);
+        if (focused) { // a second white line, to stand out over any picture
+          for (const [x, y, wide, tall] of [[1, 1, w, 1], [1, c.h - 2, w, 1], [1, 1, 1, c.h - 2], [c.w - 2, 1, 1, c.h - 2]]) {
+            rect(c.x + x, c.y + y, wide, tall, '#ffffff');
+          }
+        }
         const won = medals()[event.id];
         if (won) root.CareerUi.medal(rect, won, c.x + c.w - 9, c.y + 2);
       });
