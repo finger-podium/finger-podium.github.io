@@ -39,6 +39,7 @@
     doped: 0,          // competitions entered with an inflated bar helping
     dopedMedals: 0,
     firstMedalAttempt: null, firstGoldAttempt: null, firstGoldAt: null, dopedGold: null,
+    goldLevel: null,   // difficulty of the first gold
   });
 
   const read = (storage, key) => {
@@ -104,6 +105,7 @@
       if (data.input) summary.inputs[data.input] = (summary.inputs[data.input] || 0) + 1;
       summary.open = {
         event: data.event, at: now(), attempt: t.attempts, doped: !!data.doped, falseStarts: 0,
+        difficulty: data.difficulty || 'normal',
       };
       append('attempt', { ...data, attempt: t.attempts });
     }
@@ -130,7 +132,9 @@
         if (open.doped) t.dopedMedals++;
       }
       if (medal === 'gold' && t.firstGoldAttempt === null) {
-        Object.assign(t, { firstGoldAttempt: open.attempt, firstGoldAt: now(), dopedGold: open.doped });
+        Object.assign(t, {
+          firstGoldAttempt: open.attempt, firstGoldAt: now(), dopedGold: open.doped, goldLevel: open.difficulty,
+        });
       }
       append('result', {
         event: open.event, attempt: open.attempt, place, mark, medal, fresh, falls,

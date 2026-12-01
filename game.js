@@ -23,6 +23,11 @@
   store.journal = storage && !freePlay ? Journal.create({
     storage, random: () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32,
   }) : null;
+  const heroLook = () => ({
+    skin: '#e0a070', hair: '#3a2418', kit: Countries.byId(profile.country).kit,
+    name: profile.name, number: '10', country: profile.country, headband: true,
+  });
+  const endingUi = EndingsUi.create({ view, avatar: Avatar.createAvatar(Countries, Font, 4), look: heroLook });
   const home = Home.createHome(view, art, () => store.career.medals,
     (id) => (!freePlay && Career.EVENTS[id] ? Career.needs(store.career, id) : []).map((n) => ({ ...n, min: Career.MIN })));
   // The form of the athlete; in debug mode always that of a new one.
@@ -268,6 +273,7 @@
   // Screens: title -> events -> menu (runner setup) -> start -> running -> finished.
   const racing = () => state === 'running' || state === 'finished';
   const homeScreen = () => (state === 'title' ? home.title : state === 'events' ? home.events : null);
+  const endingScreen = () => state === 'ending';
   const careerScreen = () => state === 'athlete' || state === 'training' || state === 'champion';
   const optionScreen = () => Options.SCREENS.includes(state);
   const options = Options.create({ view, settings: () => settings });
@@ -301,6 +307,16 @@
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
+  // The ending of this player, or a given one with made-up numbers (?ending=, temporary).
+  function startEnding(forced) {
+    const summary = store.journal && store.journal.summary();
+    const real = summary ? Endings.facts(summary) : Endings.sample('legend');
+    const id = forced || Endings.pick(real);
+    const facts = { ...(forced ? Endings.sample(forced) : real), name: profile.name.trim() || 'YOU', country: profile.country };
+    endingUi.start(id, facts, performance.now());
+    show('ending');
+  }
+
   function openMenu() {
     if (store.journal) store.journal.abandon(); // nothing to do after the final table
     newRace();
@@ -314,6 +330,7 @@
       eventId = action.id;
       openMenu();
     }
+    else if (action.type === 'screen' && action.id === 'ending') startEnding(null);
     else if (action.type === 'screen') show(action.id);
     else if (action.type === 'back') show('title');
   }
@@ -501,6 +518,12 @@
       }
       return;
     }
+    if (endingScreen()) {
+      const action = e.repeat ? null : endingUi.key(e, performance.now());
+      if (action === 'back') show('title');
+      if (e.key === 'Enter' || e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault();
+      return;
+    }
     if (careerScreen()) {
       const action = e.repeat ? null : careerUi.key(state, e, performance.now());
       if (action) {
@@ -681,6 +704,7 @@
       return;
     }
     if (homeScreen()) homeAction(homeScreen().click(x, y));
+    else if (endingScreen()) { if (endingUi.click(x, y, performance.now()) === 'back') show('title'); }
     else if (careerScreen()) homeAction(careerUi.click(state, x, y, performance.now()));
     else if (optionScreen()) optionsAction(options.click(state, x, y));
     else if (state === 'menu') menuAction(menu.click(profile, x, y));
@@ -962,7 +986,7 @@
   // Music in the menus. In a competition, the crowd cheers or boos when the final table
   // comes up, and hushes when it goes away.
   function soundtrack() {
-    sound.menu(state === 'title' || state === 'events' || state === 'menu' || careerScreen() || optionScreen());
+    sound.menu(state === 'title' || state === 'events' || state === 'menu' || careerScreen() || optionScreen() || endingScreen());
     let outcome = null;
     if (state === 'finished') outcome = race.winner && race.winner.isPlayer ? 'win' : 'loss';
     else if (state === 'event') outcome = active.outcome();
@@ -1050,6 +1074,8 @@
       });
       // The preview's noises, unless a window covers it.
       if (cue && splash.hidden && !paused && !document.hidden) sound.effect(cue);
+    } else if (endingScreen()) {
+      endingUi.draw(now);
     } else if (careerScreen()) {
       careerUi.draw(state, now, mobile.isTouch(), art);
     } else if (optionScreen()) {
@@ -1091,5 +1117,9 @@
     window.addEventListener('pagehide', away);
   }
   show('title');
+  // TEMPORARY, remove with ?debug: "?ending=robot" (or scandal, redemption, immortal, persistent,
+  // prodigy, veteran, master, legend) shows that ending with made-up numbers.
+  const forcedEnding = new URLSearchParams(location.search).get('ending');
+  if (forcedEnding && Endings.IDS.includes(forcedEnding)) startEnding(forcedEnding);
   requestAnimationFrame(frame);
 })();

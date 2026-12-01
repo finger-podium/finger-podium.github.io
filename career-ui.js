@@ -293,6 +293,7 @@
         portrait ? { step: 60, height: 48, scale: 1.2 } : { step: 50, height: 32, scale: 0.8 }, look().country, now);
       for (let i = 0; i < 5; i++) medal(rect, 'gold', W / 2 - 40 + i * 20, portrait ? Math.round(H * 0.76) : 154);
       text(`${Career.total} GOLD MEDALS`, W / 2, portrait ? Math.round(H * 0.76) + 24 : 172, '#fff', 1, 'center');
+      if (Math.floor(now / 500) % 2) text('TAP OR ENTER: YOUR STORY', W / 2, portrait ? Math.round(H * 0.76) + 40 : 164, '#f9d56e', 1, 'center');
     }
 
     // ---------- Input ----------
@@ -302,6 +303,7 @@
     function click(screen, x, y, now) {
       const b = layout();
       if (inside(b.back, x, y)) return { type: 'back' };
+      if (screen === 'champion') return { type: 'screen', id: 'ending' };
       if (screen === 'athlete') {
         return inside(b.link, x, y) ? { type: 'screen', id: 'training' } : null;
       }
@@ -313,6 +315,7 @@
 
     function key(screen, e, now) {
       if (e.key === 'Escape' || e.key === 'Backspace') return { type: 'back' };
+      if (screen === 'champion') return e.key === 'Enter' || e.key === ' ' ? { type: 'screen', id: 'ending' } : null;
       if (screen === 'athlete') return e.key === 'Enter' ? { type: 'screen', id: 'training' } : null;
       if (screen !== 'training') return null;
       if (e.key === 'Enter' || e.key === ' ') return train(ACTIONS[focus].id, now);
