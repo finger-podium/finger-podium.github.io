@@ -22,141 +22,113 @@
 
   // ---------- Surfing ----------
 
-  // Seen from the side: the board rides the swell on its own and takes off from every
-  // crest. In the air, tilting turns it; it has to come down along the slope of the water.
-  const WAVE = 35;
-  const GRAVITY = 10;
-  const CRUISE = 13;         // m/s on the water, before PACE
-  const PACE = 1.65;         // the whole sea runs this much faster, for the rush of speed
-  const TURNING = 3.9;       // radians per second with the phone at full tilt
-  const DEAD = 3, LEAN = 38; // degrees of tilt that do nothing, and that turn at full speed
-  const SMOOTH = 9;          // how fast the board follows the phone, per second
-  const FORGIVE = 0.75;      // radians off the slope a landing can be
-  const TAU = Math.PI * 2;
-  const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  // Seen from behind, inside the tube. Tilting carves up and down the wall: shells keep
+  // the way out open, rocks throw the rider off, and the wave shuts if it runs out.
+  const WAVE = 40;                     // seconds of the ride
+  const SLOW = 14, FAST = 24;          // m/s, at the start and at the end
+  const TURN = 2.1;                    // wall widths per second at full lean (the wall is -1..1)
+  const DEAD = 2, LEAN = 24;           // degrees of tilt that do nothing, and that turn at full speed
+  const GRIP = 11;                     // how fast the board answers, per second
+  const AHEAD = 70;                    // metres of tube laid out in front
+  const FIRST = 24, ROW = 9;           // metres to the first row of things, and between rows
+  const DRIFT = 0.32;                  // how far the good line moves from a row to the next
+  const REACH = 0.24;                  // how near a shell is taken
+  const HIT = 0.2;                     // and a rock hits, before the level
+  const CLEAR = 0.45;                  // rocks keep this far from the good line
+  const DRAIN = 0.045, TIGHTEN = 0.03; // share of the way out lost per second, and how much more by the end
+  const SHELL = 0.055;                 // what a shell opens again
+  const BUMP = 0.22;                   // what hitting a rock closes
+  const REOPEN = 0.7;                  // how open the next tube is after one shuts
+  const WORTH = 20, CHAIN = 3, LONGEST = 10; // points per shell, more for each in a row, up to a limit
 
-  // The next crest of the swell: where, how high, and how hard it throws the board.
-  // Either tall waves that break and send the board flying, or barely a ripple.
-  const SWELL = [[0.25, 0.35, 10, 4], [4.4, 2.4, 29, 8]]; // [height, +, length, +]
-  function crest(s) {
-    const [last, before] = [s.crests[s.crests.length - 1], s.crests[s.crests.length - 2]];
-    // Never three of a kind in a row.
-    const size = before && before.size === last.size ? 1 - last.size : s.rng() < 0.55 ? 1 : 0;
-    const [h, more, length, longer] = SWELL[size];
-    s.crests.push({ x: last.x + length + s.rng() * longer, h: h + s.rng() * more, size });
-  }
-  const BREAK = 6; // metres of the steep front of a breaking wave, under its lip
-  // Height and slope of the water at x: from each crest down to a trough and up again.
-  // A tall crest breaks: it drops away steeply ahead and the water stays flat after it.
-  function water(crests, x) {
-    let i = 0;
-    while (i < crests.length - 2 && x >= crests[i + 1].x) i++;
-    const a = crests[i], b = crests[i + 1] || a;
-    const trough = a.x + (b.x - a.x) * 0.55;
-    const down = x < trough;
-    const from = down ? a.x : trough, span = Math.max(1, (down ? trough : b.x) - from);
-    const h = down ? a.h : b.h, u = clamp((x - from) / span);
-    if (down && a.size) {
-      const front = Math.min(BREAK, span), v = clamp((x - a.x) / front);
-      return { y: a.h * (1 - v) ** 2, slope: Math.atan((-2 * a.h * (1 - v)) / front) };
-    }
-    const swing = Math.cos(Math.PI * u);
-    return {
-      y: (h * (down ? 1 + swing : 1 - swing)) / 2,
-      slope: Math.atan(((down ? -1 : 1) * h * Math.PI * Math.sin(Math.PI * u)) / (2 * span)),
-    };
+  // One more row: a shell on the good line, which wanders, and often a rock well away
+  // from the stretch between this shell and the next.
+  function row(s) {
+    const d = s.next, here = s.line;
+    s.next += ROW;
+    s.rows++;
+    // A row without a shell now and then; the line waits there for it.
+    const empty = (n) => n % 5 === 0;
+    if (!empty(s.rows)) s.things.push({ d, p: here, rock: false, gone: false });
+    if (!empty(s.rows + 1) && !empty(s.rows)) s.line = clamp(here + (s.rng() * 2 - 1) * DRIFT * 1.6, -0.9, 0.9);
+    if (s.rows <= 2 || s.rng() >= 0.5 + 0.35 * (d / (WAVE * FAST))) return;
+    const low = Math.min(here, s.line) - CLEAR, high = Math.max(here, s.line) + CLEAR;
+    const sides = [[-1, low], [high, 1]].filter(([a, b]) => a <= b);
+    if (!sides.length) return;
+    const [a, b] = sides[Math.floor(s.rng() * sides.length)];
+    s.things.push({ d: d + ROW * 0.5, p: a === -1 ? b - s.rng() * (b - a) * 0.6 : a + s.rng() * (b - a) * 0.6, rock: true, gone: false });
   }
 
   define({
-    id: 'surfing', name: 'SURFING', kind: 'score', attempts: 1, WAVE, PACE, BREAK, water,
-    rival: scores(860, 260),
+    id: 'surfing', name: 'SURFING', kind: 'score', attempts: 1, WAVE, AHEAD, SLOW, FAST, REACH, HIT, CLEAR,
+    rival: scores(2000, 900),
     create(env) {
       const s = base(env, {
-        x: 0, y: 0, vx: CRUISE, vy: 0, angle: 0, tilt: 0, air: null, down: 0, points: 0, falls: 0,
-        crests: [{ x: -34, h: 5, size: 1 }, { x: 14, h: 4.6, size: 1 }],
+        x: 0, v: SLOW, p: 0, side: 0, tilt: 0, gap: 1, down: 0, points: 0, falls: 0, shells: 0, chain: 0,
+        things: [], next: FIRST, line: 0, rows: 0,
       });
-      for (let i = 0; i < 4; i++) crest(s);
-      s.y = water(s.crests, 0).y;
+      while (s.next < AHEAD) row(s);
       return s;
     },
-    // How far the board is from the slope of the water below it, in radians.
-    off: (s) => wrapAngle(s.angle - water(s.crests, s.x).slope),
     step(s, dt, input) {
       tick(s, dt);
-      s.tilt += ((input.tiltX || 0) - s.tilt) * Math.min(1, dt * SMOOTH);
-      while (s.crests[s.crests.length - 1].x < s.x + 60) crest(s);
-      if (s.crests[1].x < s.x - 30) s.crests.shift();
-      const before = s.x, run = dt * PACE; // seconds of sea in this frame
-      if (s.air) {
-        s.air.t += run;
-        s.vy -= GRAVITY * run;
-        s.x += s.vx * run;
-        s.y += s.vy * run;
-        const tilt = s.tilt;
-        const lean = clamp((Math.abs(tilt) - DEAD) / (LEAN - DEAD)) ** 1.3 * Math.sign(tilt);
-        const turn = -lean * TURNING * dt; // right: nose down
-        s.angle += turn;
-        s.air.turned += turn;
-        if (s.air.t > 0.25 && s.vy < 0 && s.y <= water(s.crests, s.x).y) this.land(s);
+      s.tilt = input.tiltX || 0;
+      s.v = SLOW + (FAST - SLOW) * clamp(s.time / WAVE);
+      const before = s.x;
+      const riding = s.down <= 0;
+      if (riding) {
+        const lean = clamp((Math.abs(s.tilt) - DEAD) / (LEAN - DEAD)) * Math.sign(s.tilt);
+        s.side += (lean * TURN - s.side) * Math.min(1, dt * GRIP);
+        s.p = clamp(s.p + s.side * dt, -1, 1);
+        if (Math.abs(s.p) === 1) s.side = 0;
+        s.x += s.v * dt;
+        s.points += s.v * dt;
+        s.gap -= (DRAIN + TIGHTEN * clamp(s.time / WAVE)) * dt;
       } else {
-        const cruise = s.down > 0 ? 7 : CRUISE;
-        s.vx += (cruise - s.vx) * Math.min(1, run * 0.8);
-        s.x += s.vx * run;
-        const here = water(s.crests, s.x);
-        s.y = here.y;
-        s.angle = here.slope;
-        if (s.down > 0) s.down -= dt;
-        else {
-          // Over a crest: up into the air, nose still up the way it climbed.
-          const top = s.crests.find((c) => c.x > before && c.x <= s.x);
-          if (top) {
-            s.vy = 2.2 + Math.min(top.h, 5.4) * 1.9;
-            s.angle = Math.atan(s.vy / s.vx);
-            s.air = { t: 0, turned: 0 };
-          }
-        }
-        s.points += s.down > 0 ? 0 : s.vx * run;
+        s.down -= dt;
+        s.x += s.v * 0.35 * dt;
+        s.side = 0;
       }
+      for (const t of s.things) {
+        if (t.gone || t.d > s.x || t.d <= before) continue;
+        if (!riding) continue;
+        const off = Math.abs(t.p - s.p);
+        if (t.rock) {
+          if (off < HIT / s.ease) this.wipeout(s, 'WIPEOUT!', 1.4, Math.max(0.25, s.gap - BUMP));
+        } else if (off < REACH * s.ease) this.take(s, t);
+        else s.chain = 0;
+      }
+      if (s.gap <= 0) this.wipeout(s, 'THE TUBE SHUT!', 2, REOPEN);
+      while (s.next < s.x + AHEAD) row(s);
+      s.things = s.things.filter((t) => t.d > s.x - 6);
       if (s.time >= WAVE) end(s, round(s.points));
     },
-    land(s) {
-      const { air } = s;
-      const here = water(s.crests, s.x);
-      const off = Math.abs(this.off(s));
-      s.air = null;
-      s.y = here.y;
-      s.vy = 0;
-      s.angle = here.slope;
-      if (off > FORGIVE * s.ease) { this.wipeout(s); return; }
-      const spins = Math.floor((Math.abs(air.turned) + 1.2) / TAU);
-      const clean = near(off, 0, FORGIVE * s.ease);
-      const points = Math.round(20 + 10 * air.t + 80 * spins + 30 * clean);
+    take(s, t) {
+      t.gone = true;
+      s.shells++;
+      s.chain++;
+      const points = WORTH + CHAIN * Math.min(LONGEST, s.chain - 1);
       s.points += points;
-      s.vx = Math.min(CRUISE + 4, s.vx + 1 + 2 * clean);
-      s.buzz = 40;
-      say(s, `${spins ? `${spins * 360} ` : clean > 0.6 ? 'CLEAN ' : ''}AIR +${points}`);
+      s.gap = Math.min(1, s.gap + SHELL);
+      s.buzz = 15;
+      if (s.chain % 5 === 0) say(s, `${s.chain} IN A ROW`);
     },
-    wipeout(s) {
-      s.down = 1.8;
+    wipeout(s, text, down, gap) {
+      s.down = down;
+      s.gap = gap;
       s.falls++;
-      s.vx = 6;
+      s.chain = 0;
       s.buzz = 400;
-      say(s, 'WIPEOUT!', false);
+      say(s, text, false);
     },
     act() {}, // the sensor does it all
-    // Turns the board to the slope it is going to land on.
+    // Steers for the next shell: the rocks are never on the way to it.
     bot(s) {
-      if (!s.air) return { input: { tiltX: 0 }, actions: [] };
-      // Where it comes down.
-      let x = s.x, y = s.y, vy = s.vy;
-      for (let i = 0; i < 200 && (vy > 0 || y > water(s.crests, x).y); i++) {
-        x += s.vx / 60;
-        vy -= GRAVITY / 60;
-        y += vy / 60;
-      }
-      const off = wrapAngle(s.angle - water(s.crests, x).slope);
-      const want = clamp(Math.abs(off) * 2.2, 0, 1) ** (1 / 1.3);
-      return { input: { tiltX: Math.abs(off) < 0.04 ? 0 : Math.sign(off) * (DEAD + want * (LEAN - DEAD)) }, actions: [] };
+      const next = s.things.find((t) => !t.rock && !t.gone && t.d > s.x);
+      const want = next ? next.p : 0;
+      const off = clamp(want - s.p, -1, 1);
+      const lean = clamp(Math.abs(off) * 6);
+      return { input: { tiltX: Math.abs(off) < 0.03 ? 0 : Math.sign(off) * (DEAD + lean * (LEAN - DEAD)) }, actions: [] };
     },
   });
 

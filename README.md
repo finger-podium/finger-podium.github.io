@@ -174,7 +174,7 @@ All of them are one attempt at a time; javelin throws have three and heights end
 | Rowing | The game lights the left, both or right button: tap it (two fingers also count as both). The sooner, the faster the boat; the wrong one drags it; the phone vibrates on every press | A / L / Space for left, right, both |
 | Canoe slalom | Two buttons: each tap is a stroke that moves the canoe to that side (rushed ones push less; the phone vibrates), holding one keeps turning; a missed gate adds 2 s. The rivals share the river: running into one costs speed, and one that hits you from behind shoves you ahead | A or Left / L or Right |
 | Sailing | Tilt to steer around buoys that zigzag across the course; red ones on their right, yellow on their left; good ones fill the power arrows | Left / Right arrows |
-| Surfing | Side view: tall breaking waves or barely a ripple; every crest throws the board up; tilt to turn it and land it along the slope; full spins score | Arrows turn the board |
+| Surfing | From behind, inside the tube: tilt to carve along the wall, take shells to keep the way out open (more for each in a row) and dodge the rocks; if the tube shuts or you hit one, you fall. 40 s, faster and faster | Arrows move along the wall |
 | Track cycling | Tap the pedals in turn; keep the cadence in the green, too fast burns the legs | A / L (or Left / Right) in turn |
 
 ## Skill and duels
@@ -186,8 +186,8 @@ All of them are one attempt at a time; javelin throws have three and heights end
 | Trap shooting | Move the phone to aim; tap to shoot | Mouse or arrows aim; click or Space |
 | Table tennis | Swipe up to drive, down to cut; the faster the swipe the faster the ball, its angle places it. High balls: swipe fast to smash. Too much power with poor timing goes out | Space fast, Up soft, Down cut; Left / Right place it |
 | Golf | One par 3 hole against 5 rivals. Drag the ball back for power (sideways against the wind) and let go with the arrow in the green. Putts are played the same way: aim sideways reading the slope. Fewest strokes win; a tie goes to the closer tee shot | Drag the ball back with the mouse |
-| Basketball | Three-point contest: 5 racks of 3 balls in 45 s, the last of each rack worth 2. Hold to jump, slide towards the basket while hanging in the air and let go; only the aim counts | Hold Space or the mouse; arrows or drag point at the basket |
-| Skateboarding | 8 airs on a half-pipe, which the skater rides alone. Swipe in the air for a grab, kickflip, 360 or backflip, finished before landing. Landed tricks build up height; repeats score less | Arrows (or drag) for tricks |
+| Basketball | 5 shots at a hoop that never stops, quicker with each. Hold to jump, point the dotted line where the hoop will be while hanging in the air and let go. Clean basket 3, off the iron 2 | Hold Space or the mouse; arrows or drag aim |
+| Skateboarding | 45 s on a half-pipe, which the skater rides alone. Swipe in the air to choose a grab, kickflip, 360 or backflip; time slows down and three arrows have to be repeated before landing (less time for the harder tricks). A miss drops the skater to the knees while the clock runs. Landed tricks build up height; repeats score less | Arrows (or drag) |
 | Penalty kicks | Tap one of 8 spots, then tap while the power is in the green; in goal, tap where to dive | Arrows choose; Space confirms and kicks |
 | Fencing | Over the shoulder. The rival's sword keeps moving and stops dead as he attacks: swipe across it to block, then tap the spot of his body to hit (not the one his sword covers). The thrust plays in slow motion and he may dodge it, more so if you take long or repeat the spot; first to 5 | Drag the mouse to block and click the spot |
 
@@ -471,7 +471,7 @@ Planned features are listed in [ROADMAP.md](ROADMAP.md).
 | `events.js` | Matches, attempts and standings of the shared engine (testable) |
 | `rules-race.js`, `rules-field.js`, `rules-skill.js`, `rules-golf.js`, `rules-hoops.js`, `rules-skate.js` | Rules and a test bot for 20 events |
 | `event-ui.js` | Touch, tilt and keyboard input, HUD and results of those events |
-| `scenes.js`, `golf-art.js`, `hoops-art.js`, `skate-art.js` | Their drawings |
+| `scenes.js`, `golf-art.js`, `hoops-art.js`, `skate-art.js`, `surf-art.js` | Their drawings |
 | `showcase.js`, `showcase-art.js` | Setup-screen previews with scenery: choreography and drawing |
 | `touch.js` / `motion.js` | Gestures and tilt (testable) |
 | `poses.js` | Athlete poses of those events |

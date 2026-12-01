@@ -1,5 +1,5 @@
-// What the three-point contest looks like: the shooter from behind, the basket he has
-// to point at, the balls in the air and the time left to aim. Rules in rules-hoops.js.
+// What basketball looks like: the shooter from behind, the moving basket, the line he
+// aims with, the ball in the air and the time left to aim. Rules in rules-hoops.js.
 (function (root) {
   'use strict';
 
@@ -11,20 +11,20 @@
     const { line, disc, poly, shade, indoors } = helpers;
     const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
     const lerp = (a, b, t) => a + (b - a) * t;
-    let shown = 0, seen = null; // the basket as drawn, which slides to its place
 
-    // Where everything stands on this screen. The basket sits where a push at its
-    // angle, from the top of the jump, points.
+    // Where everything stands on this screen. The basket sits where a line at its
+    // angle, from the top of the jump, ends.
     function court(stage) {
       const { w, h, portrait, hud, bottom } = stage;
       const scale = portrait ? 1.35 : 0.72;
       const feet = portrait ? h - bottom - 54 : h - 7;
       const x = Math.round(w / 2);
       const release = { x, y: feet - 79 * scale - 20 * scale };
-      const hoopY = portrait ? Math.max(hud + 54, Math.round(release.y - 108)) : 48;
+      const hoopY = portrait ? Math.max(hud + 54, Math.round(release.y - 108)) : 44;
       const hoopX = (degrees) => x + Math.tan((degrees * Math.PI) / 180) * (release.y - hoopY);
       // `size` grows the basket on upright phones, where there is room for it.
-      return { scale, feet, x, release, hoopY, hoopX, floor: feet - 34 * scale, size: portrait ? 1.5 : 1.1 };
+      // `over` is how far above the rim the ball climbs.
+      return { scale, feet, x, release, hoopY, hoopX, floor: feet - 34 * scale, size: portrait ? 1.5 : 1.1, over: portrait ? 44 : 30 };
     }
 
     function ball(x, y, r) {
@@ -96,26 +96,40 @@
       }
     };
 
-    // A ball on its way: up to the basket and then in, off the iron or past it.
-    function flying(b, spec, c) {
+    // The path of a shot at `aim` degrees, v 0..1: a parabola that climbs over the rim and
+    // drops into it. It leaves the hands and ends at the height of the hoop.
+    function arc(c, aim, v) {
+      const rise = c.release.y - c.hoopY, total = rise + c.over;
+      const top = Math.sqrt(total) / (Math.sqrt(total) + Math.sqrt(c.over)); // when it peaks
+      return [
+        lerp(c.release.x, c.hoopX(aim), v),
+        c.release.y - total * (1 - ((v - top) / top) ** 2),
+      ];
+    }
+
+    // A ball on its way: along the line, and then in, off the iron or past it.
+    function flying(b, s, spec, c) {
       const u = b.t / (spec.FLIGHT * spec.SCORES_AT);
-      const hx = c.hoopX(b.from), hy = c.hoopY + 1;
-      const side = b.off >= 0 ? 1 : -1, far = c.size;
-      const end = b.made ? [hx, hy - 3]
-        : b.result === 'rim' ? [hx + side * 11 * far, hy - 3]
-          : [c.hoopX(b.aim) + side * 8 * far, hy - b.long * 22 * far + 6];
-      const arc = 34 + b.long * 14;
-      if (u <= 1) {
-        return {
-          x: lerp(c.release.x, end[0], u),
-          y: lerp(c.release.y, end[1], u) - Math.sin(u * Math.PI) * arc,
-          r: lerp(7.5, 4 * far, u), through: false,
-        };
+      const far = c.size, end = arc(c, b.aim, 1);
+      if (u <= 1 || !b.counted) {
+        const v = Math.min(1, u), [x, y] = arc(c, b.aim, v);
+        return { x, y, r: lerp(7.5, 4 * far, v), through: false };
       }
-      const k = (u - 1) * spec.FLIGHT * spec.SCORES_AT; // seconds since it got there
-      if (b.made) return { x: hx, y: hy - 3 + k * 70 * far + k * k * 120, r: 4 * far, through: true };
-      const out = b.result === 'rim' ? side * 70 : side * 20;
-      return { x: end[0] + out * k, y: end[1] - (b.result === 'rim' ? 70 * k : -30 * k) + k * k * 220, r: 4 * far, through: false };
+      const k = b.t - spec.FLIGHT * spec.SCORES_AT; // seconds since it got there
+      if (b.made) { // down through the net, which carries it along
+        const x = lerp(end[0], c.hoopX(s.basket), clamp(k / 0.12));
+        return { x, y: end[1] + k * 110 * far + k * k * 120, r: 4 * far, through: true };
+      }
+      const out = b.side * (b.result === 'rim' ? 70 : 24);
+      return { x: end[0] + out * k, y: end[1] - (b.result === 'rim' ? 70 * k : -180 * k) + k * k * 220, r: 4 * far, through: false };
+    }
+
+    // The rail the basket rides on.
+    function rail(s, spec, c) {
+      const from = c.hoopX(-spec.SWAY), to = c.hoopX(spec.SWAY), y = c.hoopY + 34 * c.size;
+      rect(from - 12, y, to - from + 24, 3, '#14101c');
+      rect(from - 11, y + 1, to - from + 22, 1, '#8890a0');
+      for (const x of [from - 13, to + 10]) rect(x, y - 2, 3, 7, '#c9d1dc');
     }
 
     // The shooter from behind: crouching with the ball, up and following through.
@@ -127,56 +141,55 @@
       const bend = s.jump ? 0 : 4;
       const hands = after ? [[-6, 66, 8], [5, 74, 13]]
         : [[lerp(-6, -6, reach), lerp(36, 69, reach), lerp(12, 4, reach)], [lerp(6, 5, reach), lerp(36, 70, reach), lerp(12, 3, reach)]];
-      const walk = s.phase === 'move' ? Math.sin(s.t * 18) : 0;
       const move = {
         lift: -bend, sway: 0, lean: bend * 0.6, spin: 0, roll: 0, gloves: false, props: [],
-        legs: [-1, 1].map((side) => {
-          const step = walk * side * 5;
-          return {
-            knee: [side * (6 + bend * 0.6), 12 - bend * 0.3 + Math.max(0, step), 2 + bend],
-            foot: [side * 7, 2 + up * 5 + Math.max(0, step), 0],
-          };
-        }),
+        legs: [-1, 1].map((side) => ({
+          knee: [side * (6 + bend * 0.6), 12 - bend * 0.3, 2 + bend],
+          foot: [side * 7, 2 + up * 5, 0],
+        })),
         arms: hands.map((hand, i) => ({ elbow: [(i ? 1 : -1) * 15, (hand[1] + 40) / 2 - 3, hand[2] / 2 + 3], hand })),
       };
       const high = up * 22 * c.scale;
-      const dx = s.phase === 'move' ? Math.sin(clamp(s.t / 0.9) * Math.PI) * 14 : 0;
       ctx.globalAlpha = 0.35;
-      for (let i = 0; i < 3; i++) rect(c.x + dx - (16 - up * 5) * c.scale + i * 2, c.feet - 1 + i, (32 - up * 10) * c.scale - i * 4, 1, '#000');
+      for (let i = 0; i < 3; i++) rect(c.x - (16 - up * 5) * c.scale + i * 2, c.feet - 1 + i, (32 - up * 10) * c.scale - i * 4, 1, '#000');
       ctx.globalAlpha = 1;
-      avatar.draw(ctx, c.x + dx, c.feet - high, c.scale, look, { move }, BACK);
-      if (loaded || (!s.jump && s.phase === 'ready' && s.shot < m.spec.SHOTS)) {
-        const last = s.shot % m.spec.BALLS === m.spec.BALLS - 1;
-        const y = c.feet - high - lerp(38, 79, reach) * c.scale;
-        ball(c.x, y, 6.5);
-        if (last) for (let i = 0; i < 8; i++) rect(c.x + Math.cos(i * 0.785 + s.time * 3) * 10, y + Math.sin(i * 0.785 + s.time * 3) * 10, 1.5, 1.5, '#f9d56e');
+      avatar.draw(ctx, c.x, c.feet - high, c.scale, look, { move }, BACK);
+      if (loaded || (!s.jump && !s.balls.length && s.shot < m.spec.SHOTS)) {
+        ball(c.x, c.feet - high - lerp(38, 79, reach) * c.scale, 6.5);
       }
     }
 
-    // The balls still in the rack, beside him.
+    // The balls still to be shot, beside him.
     function stand(m, c, portrait) {
-      const s = m.state, n = m.spec.BALLS;
-      const left = s.shot >= m.spec.SHOTS ? 0 : n - (s.shot % n) - (s.phase === 'move' ? 0 : 1);
-      const x = c.x - (portrait ? 70 : 58), y = c.feet - 24;
-      rect(x - 4, y + 6, 38, 3, '#c9d1dc');
-      for (const dx of [-2, 30]) rect(x + dx, y + 6, 3, 18, '#8890a0');
-      for (let i = 0; i < left; i++) {
-        const money = i === left - 1;
-        ball(x + 3 + i * 12, y, 5);
-        if (money) rect(x + i * 12, y - 9, 7, 2, '#f9d56e');
-      }
+      const s = m.state;
+      const left = Math.max(0, m.spec.SHOTS - s.shot - 1);
+      const x = c.x - (portrait ? 82 : 70), y = c.feet - 24;
+      rect(x - 4, y + 6, 50, 3, '#c9d1dc');
+      for (const dx of [-2, 42]) rect(x + dx, y + 6, 3, 18, '#8890a0');
+      for (let i = 0; i < left; i++) ball(x + 3 + i * 12, y, 5);
     }
 
-    // The arrow that says where the ball is being pushed.
+    // The curve the ball will fly along, all the way down to the hoop.
     function pointer(s, c) {
-      const a = (s.aim * Math.PI) / 180, dx = Math.sin(a), dy = -Math.cos(a);
-      // Short of the basket, however close it is: the player has to judge the line.
-      const long = Math.min(43, (c.release.y - c.hoopY) * 0.55);
-      for (let d = 9; d < long - 6; d += 6) rect(c.release.x + dx * d - 1, c.release.y + dy * d - 1, 3, 3, '#fff');
-      const tip = [c.release.x + dx * long, c.release.y + dy * long];
-      for (const turn of [-0.7, 0.7]) { // the two strokes of the head
-        const back = Math.atan2(-dy, -dx) + turn;
-        line(tip[0], tip[1], tip[0] + Math.cos(back) * 8, tip[1] + Math.sin(back) * 8, 2.5, '#fff');
+      const path = Array.from({ length: 49 }, (_, i) => arc(c, s.aim, i / 48));
+      const to = path[path.length - 1];
+      let next = 9 + ((s.time * 28) % 7), gone = 0; // distance of the next dot, and walked
+      for (let i = 1; i < path.length; i++) {
+        const [ax, ay] = path[i - 1], [bx, by] = path[i];
+        const step = Math.hypot(bx - ax, by - ay);
+        for (; next <= gone + step; next += 7) {
+          const k = (next - gone) / step, x = lerp(ax, bx, k), y = lerp(ay, by, k);
+          if (Math.hypot(to[0] - x, to[1] - y) < 7) continue; // the ring marks the end
+          rect(x - 2.5, y - 2.5, 5, 5, '#14101c'); // read against the white board too
+          rect(x - 1.5, y - 1.5, 3, 3, '#ffd23f');
+        }
+        gone += step;
+      }
+      for (const [wide, color] of [[4, '#14101c'], [2, '#ffd23f']]) { // where it ends
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2;
+          rect(to[0] + Math.cos(a) * 7 - wide / 2, to[1] + Math.sin(a) * 7 - wide / 2, wide, wide, color);
+        }
       }
     }
 
@@ -190,54 +203,45 @@
       rect(x, y, wide * left, 5, left < 0.3 ? '#e8505b' : '#4fc3f7');
     }
 
-    // One dot per ball of the contest, grouped by rack.
+    // One dot per shot.
     function tally(m, stage) {
       const s = m.state, spec = m.spec, { w, h, bottom, portrait } = stage;
-      const wide = spec.RACKS.length * (spec.BALLS * 6 + 5) - 5;
-      const x = portrait ? Math.round((w - wide) / 2) : 8, y = h - bottom - (portrait ? 12 : 9);
-      shade(x - 3, y - 3, wide + 6, 10);
+      const wide = spec.SHOTS * 10 - 4;
+      const x = portrait ? Math.round((w - wide) / 2) : 8, y = h - bottom - (portrait ? 13 : 10);
+      shade(x - 3, y - 3, wide + 6, 12);
       for (let i = 0; i < spec.SHOTS; i++) {
-        const at = x + i * 6 + spec.rackOf(i) * 5;
-        const money = spec.worth(i) > 1;
-        const color = i < s.results.length ? (s.results[i] ? '#5be37d' : '#e8505b') : money ? '#f9d56e' : '#8890b0';
-        rect(at, y, 4, 4, color);
-        if (i === s.shot) rect(at, y + 5, 4, 1, '#fff');
+        const color = i < s.results.length ? (s.results[i] ? '#5be37d' : '#e8505b') : '#8890b0';
+        rect(x + i * 10, y, 6, 6, color);
+        if (i === s.results.length) rect(x + i * 10, y + 7, 6, 1, '#fff');
       }
     }
 
     return function draw(m, look, stage, say) {
-      const s = m.state, spec = m.spec, { w, h, hud, portrait } = stage;
+      const s = m.state, spec = m.spec, { w, h, portrait } = stage;
       const c = court(stage);
-      const coming = s.balls.find((b) => !b.counted);
-      const goal = coming ? coming.from : s.basket;
-      if (seen !== s || s.time === 0) { shown = goal; seen = s; }
-      shown += (goal - shown) * 0.2;
-      const x = c.hoopX(Math.abs(goal - shown) < 0.3 ? goal : shown);
+      const x = c.hoopX(s.basket);
       scenery(c, stage);
-      const through = s.balls.find((b) => b.made && b.counted);
+      rail(s, spec, c);
+      const through = s.balls.find((b) => b.made);
       const swish = through ? clamp((through.t - spec.FLIGHT * spec.SCORES_AT) / 0.45) : null;
       sized(x, c.hoopY, c.size, () => { basket(x, c.hoopY, swish); rim(x, c.hoopY, false); });
-      const air = s.balls.map((b) => flying(b, spec, c));
+      const air = s.balls.map((b) => flying(b, s, spec, c));
       for (const p of air) if (p.through) ball(p.x, p.y, p.r);
       sized(x, c.hoopY, c.size, () => rim(x, c.hoopY, true));
       stand(m, c, portrait);
       shooter(m, look, c);
+      if (m.phase === 'play' && s.jump && !s.released) pointer(s, c);
       for (const p of air) if (!p.through) ball(p.x, p.y, p.r);
       if (m.phase !== 'play') return;
-      if ((s.jump && !s.released) || (s.phase === 'ready' && s.aim)) pointer(s, c);
       // How the last ball went: under the net, or clear of the basket on wide screens.
-      if (s.flash) text(s.flash.text, portrait ? w / 2 : w * 0.2, portrait ? c.hoopY + 52 : 96, s.flash.good ? '#5be37d' : '#e8505b', 2, 'center');
-      // The clock, red when it runs out.
-      const seconds = Math.ceil(s.clock), cy = portrait ? hud + 2 : 6;
-      shade(w / 2 - 20, cy - 3, 40, 17);
-      text(`0:${String(seconds).padStart(2, '0')}`, w / 2, cy, seconds <= 8 ? '#e8505b' : '#f9d56e', 2, 'center');
+      if (s.flash) text(s.flash.text, portrait ? w / 2 : w * 0.2, portrait ? c.hoopY + 72 : 96, s.flash.good ? '#5be37d' : '#e8505b', 2, 'center');
       airtime(m, stage);
       tally(m, stage);
       if (s.shot === 0) {
-        const words = say(['HOLD TO JUMP', 'SLIDE TOWARDS THE BASKET', 'LET GO TO SHOOT'],
-          ['HOLD SPACE OR THE MOUSE: JUMP', 'ARROWS OR DRAG: POINT AT IT', 'LET GO TO SHOOT']).map((l) => I18n.t(l));
+        const words = say(['HOLD TO JUMP', 'AIM WHERE THE HOOP WILL BE', 'LET GO TO SHOOT'],
+          ['HOLD SPACE OR THE MOUSE: JUMP', 'ARROWS OR DRAG: AIM AHEAD OF IT', 'LET GO TO SHOOT']).map((l) => I18n.t(l));
         const wide = Math.max(...words.map((l) => l.length)) * 4 + 12;
-        const at = portrait ? { x: w / 2, y: c.hoopY + 30 } : { x: w - wide / 2 - 5, y: 112 };
+        const at = portrait ? { x: w / 2, y: h - stage.bottom - 52 } : { x: w - wide / 2 - 5, y: 112 };
         shade(at.x - wide / 2, at.y - 4, wide, words.length * 9 + 4);
         words.forEach((l, i) => text(l, at.x, at.y + i * 9, '#fff', 1, 'center'));
       }

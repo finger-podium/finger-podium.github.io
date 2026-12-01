@@ -27,7 +27,7 @@
       ['diving', 'DIVING', 'TAP WHEN HIS HEAD IS GREEN'],
       ['rowing', 'ROWING', 'TAP THE LIT BUTTON'],
       ['canoe', 'CANOE SLALOM', 'LEFT AND RIGHT BUTTONS'],
-      ['surfing', 'SURFING', 'TILT: LAND THE BOARD'],
+      ['surfing', 'SURFING', 'TILT: RIDE THE TUBE'],
       ['sailing', 'SAILING', 'TILT: STEER'],
       ['beam', 'BALANCE BEAM', 'SWIPE THE ARROWS - FAST'],
       ['trap', 'TRAP SHOOTING', 'MOVE THE PHONE - TAP: SHOOT'],
@@ -36,7 +36,7 @@
       ['golf', 'GOLF', 'PULL BACK AND LET GO'],
       ['fencing', 'FENCING', 'BLOCK - THEN CUT'],
       ['basketball', 'BASKETBALL', 'HOLD, POINT AND LET GO'],
-      ['skate', 'SKATEBOARDING', 'SWIPE TRICKS IN THE AIR'],
+      ['skate', 'SKATEBOARDING', 'TRICKS IN SLOW MOTION'],
     ].map(([id, name, hint, available = true]) => ({ id, name, available, hint })),
   ];
   // The event grid shows one group at a time, by the kind of challenge.

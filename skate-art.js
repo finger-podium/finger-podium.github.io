@@ -105,6 +105,21 @@
       ctx.restore();
     }
 
+    // Down on both knees, hands to the ramp; `down` 0..1 on the way down or back up.
+    function kneel(down) {
+      return {
+        lift: -2 - down * 13, sway: 0, lean: 4 + down * 8, spin: 0, roll: 0, gloves: false, props: [],
+        legs: [-1, 1].map((side) => ({
+          knee: [side * lerp(10, 7, down), lerp(13, 2, down), lerp(5, 8, down)],
+          foot: [side * lerp(11, 7, down), 2, lerp(0, -9, down)],
+        })),
+        arms: [-1, 1].map((side) => ({
+          elbow: [side * lerp(17, 14, down), lerp(37, 25, down), lerp(3, 10, down)],
+          hand: [side * lerp(21, 10, down), lerp(40, 15, down), lerp(5, 17, down)],
+        })),
+      };
+    }
+
     function skater(m, look, c, stage) {
       const s = m.state, spec = m.spec;
       const lipAngle = c.slope(0.999);
@@ -113,64 +128,94 @@
         const q = c.at(p);
         rider(look, c, q.x, q.y, c.slope(p), { move: pose(0.35, 0.35) });
       } else if (s.phase === 'air') {
-        const k = clamp(s.t / s.airTime), side = s.side;
+        const k = clamp(s.k), side = s.side;
         const lip = c.at(side);
         const tall = Math.min(s.high * c.metre, lip.y - stage.hud - 62 * c.scale);
         const x = lip.x - side * Math.sin(k * Math.PI) * 24 * c.scale;
         const y = lip.y - 4 * k * (1 - k) * tall;
         // Leaves and meets the wall nose along it; level at the top.
         const tilt = -side * Math.abs(lipAngle) * Math.cos(k * Math.PI) ** 2;
-        const t = s.trick, q = t ? clamp(t.t / t.time) : 0, bell = Math.sin(q * Math.PI);
+        const t = s.combo, q = t ? clamp(t.turn) : 0, bell = Math.sin(q * Math.PI);
         let options = { move: pose(0.25, 0.8) };
         if (t && t.dir === 'up') options = { move: pose(0.25 + bell * 0.75, 0.9, bell, bell) };
         else if (t && t.dir === 'left') options = { move: pose(0.2 + bell * 0.5, 1, 0, bell), flip: Math.cos(q * TAU * 2), kick: bell * 9 * c.scale };
         else if (t && t.dir === 'right') options = { move: pose(0.4, 0.7), yaw: FRONT + q * TAU, long: Math.max(0.25, Math.abs(Math.cos(q * TAU))) };
         else if (t) options = { move: pose(bell, 0.5, 0, bell * 0.8), spin: -side * q * TAU };
+        if (t && t.result === null) { // the air standing still around him
+          for (let i = 1; i < 4; i++) {
+            ctx.globalAlpha = 0.5 - i * 0.12;
+            for (const dx of [-24, 18]) rect(x + dx * c.scale, y - (62 + i * 10) * c.scale, 2, 8 * c.scale, '#fff');
+          }
+          ctx.globalAlpha = 1;
+        }
         rider(look, c, x, y, tilt, options);
       } else if (s.phase === 'fall') {
-        const q = c.at(s.side * 0.15), k = clamp(s.t / 0.35);
-        // Down on the ramp, while the board rolls off on its own.
+        // He comes down on his knees by the wall he left, slides to the flat and gets up,
+        // while the board rolls off on its own.
+        const slid = clamp(s.t / 0.8), p = s.side * lerp(0.62, 0.2, 1 - (1 - slid) ** 2);
+        const q = c.at(p);
+        const away = c.at(-s.side * clamp(s.t * 0.6, 0, 0.75));
         ctx.save();
-        ctx.translate(Math.round(c.at(-s.side * clamp(s.t * 0.6, 0, 0.7)).x), Math.round(c.at(-s.side * clamp(s.t * 0.6, 0, 0.7)).y - 6 * c.scale));
+        ctx.translate(Math.round(away.x), Math.round(away.y - 6 * c.scale));
+        ctx.rotate(c.slope(-s.side * clamp(s.t * 0.6, 0, 0.75)));
         board(c.scale);
         ctx.restore();
+        const down = 1 - clamp((s.t - (spec.FALL - 0.45)) / 0.4);
         ctx.save();
-        ctx.translate(q.x, q.y - 9 * c.scale);
-        ctx.rotate(s.side * (Math.PI / 2) * k);
-        avatar.draw(ctx, 0, 24 * c.scale * k, c.scale, look, { move: pose(0.6, 0.9) }, FRONT);
+        ctx.translate(Math.round(q.x), Math.round(q.y));
+        ctx.rotate(c.slope(p) * 0.7);
+        avatar.draw(ctx, 0, 0, c.scale, look, { move: kneel(down) }, -s.side * (Math.PI / 2 + 0.5));
         ctx.restore();
-        for (let i = 0; i < 4; i++) rect(q.x + Math.cos(s.time * 7 + i * 1.57) * 14, q.y - 30 * c.scale + Math.sin(s.time * 7 + i * 1.57) * 4, 3, 3, '#f9d56e');
+        if (s.t < 0.7) {
+          for (let i = 0; i < 8; i++) rect(q.x + s.side * (8 + s.t * 40 + (i % 4) * 5) * c.scale, q.y - (i % 3) * 4 - s.t * 12, 3, 3, '#e8c58f');
+        }
       } else {
         const p = s.side * -Math.cos(Math.PI * clamp(s.t / 0.8) * 0.5), q = c.at(p);
         rider(look, c, q.x, q.y, c.slope(p), { move: pose(0.1, 1) });
       }
     }
 
-    // The four tricks, how long each takes against the air left, and the one under way.
+    const WAY = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+    function arrow(x, y, dir, size, color) {
+      const [dx, dy] = WAY[dir];
+      line(x - dx * 4 * size, y - dy * 4 * size, x + dx * 2 * size, y + dy * 2 * size, 2 * size, color);
+      poly([[x + dx * 6 * size, y + dy * 6 * size], [x + (dx + dy * 4) * size, y + (dy + dx * 4) * size], [x + (dx - dy * 4) * size, y + (dy - dx * 4) * size]], color);
+    }
+
+    // The four tricks to choose from.
     function trickPad(m, stage) {
       const s = m.state, spec = m.spec, { w, h, bottom, portrait } = stage;
       const wide = portrait ? 82 : 74, rows = portrait ? 2 : 1;
-      const left = Math.max(0, s.airTime - s.t);
       const cols = portrait ? 2 : 4, x0 = Math.round((w - cols * wide - (cols - 1) * 3) / 2);
-      const y0 = h - bottom - rows * 17 - 9;
+      const y0 = h - bottom - rows * 17 - 6;
+      const late = s.k > spec.LATEST;
       ['up', 'down', 'left', 'right'].forEach((dir, i) => {
-        const trick = spec.TRICKS[dir];
         const x = x0 + (i % cols) * (wide + 3), y = y0 + Math.floor(i / cols) * 17;
-        const doing = s.trick && s.trick.dir === dir;
-        const fits = trick.time <= left;
+        const color = late ? '#778' : '#fff';
         shade(x, y, wide, 15, 0.8);
-        if (doing) rect(x, y + 13, wide * clamp(s.trick.t / s.trick.time), 2, '#5be37d');
-        else rect(x, y + 13, wide * Math.min(1, trick.time / spec.airTime(spec.HIGH)), 2, fits ? '#f9d56e' : '#8c2f35');
-        const [dx, dy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
-        const ax = x + 8, ay = y + 6, color = doing ? '#5be37d' : fits ? '#fff' : '#778';
-        line(ax - dx * 4, ay - dy * 4, ax + dx * 3, ay + dy * 3, 2, color);
-        poly([[ax + dx * 6, ay + dy * 6], [ax + dx + dy * 4, ay + dy + dx * 4], [ax + dx - dy * 4, ay + dy - dx * 4]], color);
-        text(trick.name, x + 17, y + 4, color);
+        arrow(x + 8, y + 7, dir, 1, color);
+        text(spec.TRICKS[dir].name, x + 17, y + 5, color);
       });
-      // The air left before the board has to be under the feet again.
-      const bar = 110, bx = Math.round((w - bar) / 2);
-      rect(bx - 1, y0 - 8, bar + 2, 5, '#14101c');
-      rect(bx, y0 - 7, bar * clamp(left / spec.airTime(spec.HIGH)), 3, left < 0.45 ? '#e8505b' : '#4fc3f7');
+    }
+
+    // The three gestures to repeat: done ones green, the next one lit, a miss red.
+    function sequence(m, stage) {
+      const s = m.state, spec = m.spec, t = s.combo, { w, h, bottom, portrait } = stage;
+      const box = portrait ? 38 : 28, gap = 6;
+      const x0 = Math.round((w - spec.STEPS * box - (spec.STEPS - 1) * gap) / 2);
+      const y = h - bottom - box - (portrait ? 14 : 5);
+      const name = spec.TRICKS[t.dir].name;
+      const said = I18n.t(name);
+      shade(w / 2 - said.length * 2 - 5, y - 13, said.length * 4 + 10, 11);
+      text(name, w / 2, y - 10, '#f9d56e', 1, 'center');
+      t.arrows.forEach((dir, i) => {
+        const x = x0 + i * (box + gap);
+        const hit = i < t.done, next = i === t.done && t.result === null, lost = i === t.done && t.result === 'lost';
+        const grow = next ? 2 : 0;
+        rect(x - 2 - grow, y - 2 - grow, box + 4 + grow * 2, box + 4 + grow * 2, next ? '#fff' : '#14101c');
+        rect(x - grow, y - grow, box + grow * 2, box + grow * 2, hit ? '#2f9e5a' : lost ? '#c22f3f' : '#1c1c34');
+        arrow(x + box / 2, y + box / 2, dir, portrait ? 2.4 : 1.8, hit || lost || next ? '#fff' : '#8890b0');
+      });
     }
 
     return function draw(m, look, stage, say) {
@@ -183,17 +228,16 @@
       const y = portrait ? hud + 2 : 6;
       shade(w / 2 - 30, y - 3, 60, 17);
       text(String(s.score), w / 2, y, '#f9d56e', 2, 'center');
-      if (s.phase === 'air') {
-        const held = s.landed.reduce((sum, l) => sum + l.points, 0);
-        if (held) text(`+${held}`, w / 2, y + 18, '#5be37d', 2, 'center');
-        trickPad(m, stage);
-        if (s.airs === 0 && !s.landed.length && !s.trick) {
-          const words = say('SWIPE FOR A TRICK', 'ARROWS OR DRAG: TRICK');
-          const str = I18n.t(words);
-          const at = portrait ? hud + 38 : 28;
-          shade(w / 2 - str.length * 2 - 5, at - 3, str.length * 4 + 10, 11);
-          text(words, w / 2, at, '#fff', 1, 'center');
-        }
+      if (s.phase !== 'air') return;
+      if (s.combo) sequence(m, stage);
+      else trickPad(m, stage);
+      if (s.score === 0 && s.falls === 0) { // until the first one is in
+        const words = s.combo ? say('REPEAT THE THREE ARROWS', 'REPEAT THE THREE ARROWS')
+          : say('SWIPE TO CHOOSE A TRICK', 'ARROWS OR DRAG: CHOOSE A TRICK');
+        const str = I18n.t(words);
+        const at = portrait ? hud + 24 : 28;
+        shade(w / 2 - str.length * 2 - 5, at - 3, str.length * 4 + 10, 11);
+        text(words, w / 2, at, '#fff', 1, 'center');
       }
     };
   }

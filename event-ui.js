@@ -78,8 +78,8 @@
       press: { Space: { type: 'press' } },
     },
     surfing: {
-      touch: ['TILT: TURN THE BOARD IN THE AIR', 'LAND ALONG THE SLOPE OF THE WAVE', 'FULL SPINS SCORE MORE'],
-      keys: ['ARROWS: TURN THE BOARD IN THE AIR', 'LAND ALONG THE SLOPE OF THE WAVE', 'FULL SPINS SCORE MORE'],
+      touch: ['TILT: MOVE ALONG THE WALL', 'SHELLS KEEP THE TUBE OPEN', 'DODGE THE ROCKS'],
+      keys: ['ARROWS: MOVE ALONG THE WALL', 'SHELLS KEEP THE TUBE OPEN', 'DODGE THE ROCKS'],
       tilt: true, press: {},
     },
     beam: {
@@ -429,8 +429,10 @@
         : spec.kind === 'height' ? `TRY ${match.misses + 1}/3`
           : many ? `TRY ${match.attempt + 1}/${match.attempts}` : spec.kind !== 'duel' ? 'ONE GO' : spec.KICKS ? `${spec.KICKS} KICKS EACH` : `FIRST TO ${spec.TOUCHES || spec.POINTS}`;
       const ball = spec.id === 'basketball' && `BALL ${Math.min(spec.SHOTS, s.shot + 1)}/${spec.SHOTS}`;
-      const jumps = spec.id === 'skate' && `JUMP ${Math.min(spec.AIRS, s.airs + 1)}/${spec.AIRS}`;
-      field.topLeft(spec.id === 'golf' ? 'HOLE 1' : ball || jumps || first, spec.kind === 'duel' ? '' : `BEST ${fmt(record)}`);
+      const clock = spec.id === 'skate' && `TIME ${Math.ceil(s.clock)}S`;
+      // A best from before an event changed its scoring is no longer there to beat.
+      if (spec.MAX && record > spec.MAX) record = null;
+      field.topLeft(spec.id === 'golf' ? 'HOLE 1' : ball || clock || first, spec.kind === 'duel' ? '' : `BEST ${fmt(record)}`);
       if (ball) field.topRight(`${s.points} PTS`, '');
       if (spec.id === 'golf') {
         const next = s.phase === 'swing' || s.phase === 'putt';

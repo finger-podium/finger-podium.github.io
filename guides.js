@@ -220,10 +220,11 @@
       ],
     },
     surfing: {
-      goal: 'LAND ALONG THE SLOPE OF THE WAVE',
+      goal: 'KEEP THE TUBE OPEN',
       steps: [
-        { word: 'TILT!', color: GOLD, show: (cue) => steer(cue, cue.state.tilt / 25) },
-        { word: 'LAND!', color: GREEN, show: (cue) => steer(cue, cue.state.tilt / 25) },
+        { word: 'TILT!', color: GOLD, show: (cue) => steer(cue, cue.state.tilt / 20) },
+        { word: 'GRAB IT!', color: GREEN, show: (cue) => steer(cue, cue.state.tilt / 20) },
+        { word: 'DODGE!', color: WHITE, show: (cue) => steer(cue, cue.state.tilt / 20) },
       ],
     },
     beam: {
@@ -363,7 +364,7 @@
       ],
     },
     basketball: {
-      goal: '15 BALLS AGAINST THE CLOCK',
+      goal: '5 SHOTS AT A MOVING HOOP',
       steps: [
         {
           word: 'HOLD!', color: GOLD,
@@ -393,12 +394,12 @@
       ],
     },
     skate: {
-      goal: '8 JUMPS ON THE HALF-PIPE',
+      goal: '45 SECONDS ON THE HALF-PIPE',
       steps: [
         {
-          word: 'TRICK!', color: GREEN,
+          word: 'CHOOSE!', color: GOLD,
           show(cue) {
-            const done = just(cue, (a) => a.type === 'swipe', 0.45);
+            const done = just(cue, (a) => a.type === 'swipe', 0.5);
             const dir = done ? cue.last.dir : 'up';
             const [dx, dy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
             const points = [[0.5 - dx * 0.28, 0.46 - dy * 0.28], [0.5 + dx * 0.28, 0.46 + dy * 0.28]];
@@ -408,7 +409,20 @@
             };
           },
         },
-        { word: 'LAND IT!', color: GOLD, show: () => ({ touch: { still: true }, keys: ['LEFT', 'UP', 'DOWN', 'RIGHT'].map((c) => key(c)) }) },
+        {
+          word: 'REPEAT!', color: GREEN,
+          show(cue) {
+            const done = just(cue, (a) => a.type === 'swipe', 0.3);
+            const { combo } = cue.state;
+            const dir = done ? cue.last.dir : combo ? combo.arrows[Math.min(combo.done, combo.arrows.length - 1)] : 'left';
+            const [dx, dy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
+            const points = [[0.5 - dx * 0.28, 0.46 - dy * 0.28], [0.5 + dx * 0.28, 0.46 + dy * 0.28]];
+            return {
+              touch: { paths: [path(points, done ? cue.last.age / 0.25 : 0)] },
+              keys: ['LEFT', 'UP', 'DOWN', 'RIGHT'].map((c) => key(c, done && c.toLowerCase() === dir)),
+            };
+          },
+        },
       ],
     },
     longJump: {

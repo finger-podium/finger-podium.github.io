@@ -552,25 +552,63 @@ test('sailing: the phone steers and the boat never capsizes', () => {
   assert.ok(m.state.speed > 4);
 });
 
-// Surfing: brings the board down `off` radians away from the slope.
-function landing(off) {
+// Surfing: the ride with nothing in the tube but `things`, as {d, p, rock}.
+function tube(...things) {
   const m = underway('surfing');
   const s = m.state;
-  const under = m.spec.water(s.crests, s.x);
-  s.air = { t: 1, turned: 0 };
-  s.y = under.y + 0.01;
-  s.vy = -3;
-  s.angle = m.spec.water(s.crests, s.x + s.vx * DT * m.spec.PACE).slope + off;
-  Events.step(m, DT, IDLE);
-  return s;
+  Object.assign(s, { x: 0, next: 1e9, things: things.map((t) => ({ gone: false, rock: false, ...t })) });
+  return m;
 }
+const ride = (m, seconds, tiltX = 0) => {
+  for (let t = 0; t < seconds; t += DT) Events.step(m, DT, { ...IDLE, tiltX });
+  return m.state;
+};
 
-test('surfing: landing along the slope scores and landing crooked is a fall', () => {
-  const clean = landing(0), crooked = landing(1.4);
-  assert.strictEqual(clean.falls, 0);
-  assert.ok(clean.points > 20);
-  assert.strictEqual(crooked.falls, 1);
-  assert.strictEqual(crooked.flash.text, 'WIPEOUT!');
+test('surfing: tilting carves up the wall, and no further than its edge', () => {
+  const m = tube();
+  assert.ok(ride(m, 0.3, 30).p > 0.2);
+  assert.strictEqual(ride(m, 2, 30).p, 1);
+  assert.ok(ride(m, 0.5, -30).p < 0.5);
+});
+
+test('surfing: shells score and open the tube, more for each in a row', () => {
+  const m = tube({ d: 5, p: 0 }, { d: 10, p: 0 });
+  m.state.gap = 0.5;
+  const plain = ride(tube(), 1.2).points;
+  const s = ride(m, 1.2);
+  assert.strictEqual(s.shells, 2);
+  assert.strictEqual(s.chain, 2);
+  assert.ok(s.points > plain + 40);
+  assert.ok(s.gap > 0.5);
+});
+
+test('surfing: a rock throws the rider off and closes the tube', () => {
+  const s = ride(tube({ d: 5, p: 0, rock: true }), 0.6);
+  assert.strictEqual(s.falls, 1);
+  assert.strictEqual(s.flash.text, 'WIPEOUT!');
+  assert.ok(s.down > 0 && s.gap < 0.8);
+});
+
+test('surfing: taking nothing, the tube shuts, and opens again after the fall', () => {
+  const m = tube();
+  m.state.gap = 0.02;
+  const s = ride(m, 1);
+  assert.strictEqual(s.falls, 1);
+  assert.strictEqual(s.flash.text, 'THE TUBE SHUT!');
+  assert.ok(s.gap > 0.5);
+});
+
+test('surfing: no rock sits on the way the shells lead, and steering well never falls', () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const m = Events.createMatch('surfing', { rng: seeded(seed), difficulty: 'hard' });
+    const s = m.state;
+    for (let t = 0; t < 60 && !s.done; t += DT) {
+      const b = m.spec.bot(s);
+      Events.step(m, DT, { ...IDLE, ...b.input });
+    }
+    assert.ok(s.done);
+    assert.strictEqual(s.falls, 0, `seed ${seed}`);
+  }
 });
 
 test('high jump: running into the bar knocks it down and is a foul', () => {
@@ -581,19 +619,6 @@ test('high jump: running into the bar knocks it down and is a foul', () => {
   assert.ok(s.down && !s.done);
   while (!s.done) Events.step(m, DT, IDLE);
   assert.deepStrictEqual([s.mark, s.note], [null, 'FOUL']);
-});
-
-test('surfing: waves are either tall or barely there, never three alike', () => {
-  const m = underway('surfing');
-  const s = m.state;
-  const seen = [];
-  while (!s.done) {
-    Events.step(m, DT, IDLE);
-    for (const c of s.crests) if (!seen.includes(c)) seen.push(c);
-  }
-  assert.ok(seen.every((c) => (c.size ? c.h >= 4.4 : c.h <= 0.6)));
-  assert.ok(seen.some((c) => c.size === 1) && seen.some((c) => c.size === 0));
-  assert.ok(seen.slice(2).every((c, i) => !(c.size === seen[i].size && c.size === seen[i + 1].size)));
 });
 
 test('fencing: the attack lands where the sword was heading all along', () => {
@@ -767,85 +792,129 @@ test('trap: each cartridge fired is heard once', () => {
 // ---------- Basketball ----------
 
 const hoops = () => Events.createMatch('basketball', { rng: seeded(5), difficulty: 'normal' });
-// Jumps, pushes `off` degrees wide of the basket and lets go `hold` seconds into the jump.
-function jumpShot(m, { hold = 0.8, off = 0 } = {}) {
+// Jumps and lets go with the line `off` degrees from where the hoop is going to be.
+function jumpShot(m, { hold = 0.8, off = 0, chase = false } = {}) {
   const s = m.state;
-  while (s.phase !== 'ready') Events.step(m, DT, IDLE);
+  while (s.phase !== 'ready' || s.balls.length) Events.step(m, DT, IDLE);
   Events.act(m, { type: 'press' });
-  const a = ((s.basket + off) * Math.PI) / 180;
-  const drag = { dx: Math.sin(a) * 30, dy: -Math.cos(a) * 30 };
-  while (s.jump.t < hold) Events.step(m, DT, { ...IDLE, drag });
+  let drag = null;
+  while (s.jump.t < hold) {
+    const later = chase ? 0 : hold - s.jump.t + m.spec.FLIGHT * m.spec.SCORES_AT;
+    const a = ((m.spec.ahead(s, later) + off) * Math.PI) / 180;
+    drag = { dx: Math.sin(a) * 30, dy: -Math.cos(a) * 30 };
+    Events.step(m, DT, { ...IDLE, drag });
+  }
   Events.act(m, { type: 'release' });
   return s.balls[s.balls.length - 1];
 }
+// Lets the ball get there.
+const arrived = (m, ball) => { while (!ball.counted) Events.step(m, DT, IDLE); return ball; };
 
-test('basketball: pointing at the basket scores, whenever the ball is let go', () => {
-  for (const hold of [0.15, 0.8, 1.6]) assert.ok(jumpShot(hoops(), { hold }).made);
-  assert.ok(!jumpShot(hoops(), { off: 18 }).made);
+test('basketball: the hoop never stops', () => {
+  const m = hoops(), s = m.state;
+  const seen = [];
+  for (let i = 0; i < 40; i++) { run(m, 0.25); seen.push(s.basket); }
+  assert.ok(Math.max(...seen) > m.spec.SWAY * 0.9 && Math.min(...seen) < -m.spec.SWAY * 0.9);
 });
 
-test('basketball: held to the end of the jump, the ball goes by itself where the arrow points', () => {
+test('basketball: leading the hoop scores, whenever the ball is let go', () => {
+  for (const hold of [0.35, 0.8, 1.7]) {
+    const m = hoops();
+    assert.strictEqual(arrived(m, jumpShot(m, { hold })).result, 'swish');
+    assert.strictEqual(m.state.points, 3);
+  }
+  const wide = hoops();
+  assert.ok(!arrived(wide, jumpShot(wide, { off: 20 })).made);
+});
+
+test('basketball: pointing at where the hoop is now misses it while it moves fast', () => {
+  const m = hoops();
+  m.state.swing = -1.2; // near the middle when the ball leaves
+  assert.ok(!arrived(m, jumpShot(m, { chase: true })).made);
+});
+
+test('basketball: five shots, one at a time, for 15 at the most', () => {
+  const m = hoops();
+  for (let i = 0; i < 5; i++) jumpShot(m);
+  Events.act(m, { type: 'press' });
+  run(m, 2);
+  assert.strictEqual(m.state.shot, 5);
+  assert.strictEqual(m.state.mark, 15);
+});
+
+test('basketball: held to the end of the jump, the ball goes by itself along the line', () => {
   const m = hoops(), s = m.state;
   Events.act(m, { type: 'press' });
-  const a = (s.basket * Math.PI) / 180;
-  const drag = { dx: Math.sin(a) * 30, dy: -Math.cos(a) * 30 };
-  while (s.shot === 0) Events.step(m, DT, { ...IDLE, drag });
+  while (s.shot === 0) Events.step(m, DT, IDLE);
   assert.ok(Math.abs(s.jump.t - m.spec.RISE - m.spec.HANG) < 2 * DT);
-  assert.ok(s.balls[0].made);
-});
-
-test('basketball: the last ball of each rack counts double, for 20 at the most', () => {
-  const m = hoops();
-  for (let i = 0; i < 3; i++) jumpShot(m);
-  run(m, 2);
-  assert.strictEqual(m.state.points, 4);
-  for (let i = 3; i < 15; i++) jumpShot(m);
-  run(m, 2);
-  assert.strictEqual(m.state.mark, 20);
-});
-
-test('basketball: no ball leaves the hand after the buzzer', () => {
-  const m = hoops();
-  run(m, m.spec.LIMIT + 3);
-  assert.ok(m.state.done);
-  assert.strictEqual(m.state.shot, 0);
 });
 
 // ---------- Skateboarding ----------
 
 const skate = () => Events.createMatch('skate', { rng: seeded(5), difficulty: 'normal' });
 const rideTo = (m, phase) => { while (m.state.phase !== phase) Events.step(m, DT, IDLE); };
-const nextAir = (m) => { rideTo(m, 'ride'); rideTo(m, 'air'); };
-
-test('skate: the skater takes off alone, and landed tricks build up height', () => {
-  const m = skate(), s = m.state;
+// Picks a trick in the next air and repeats its arrows.
+function trick(m, dir = 'up') {
+  const s = m.state;
   rideTo(m, 'air');
-  assert.strictEqual(s.high, m.spec.LOW);
-  Events.act(m, { type: 'swipe', dir: 'up' });
-  nextAir(m);
-  assert.strictEqual(s.high, m.spec.LOW + m.spec.GAIN);
-  nextAir(m); // nothing done: no higher
-  assert.strictEqual(s.high, m.spec.LOW + m.spec.GAIN);
-});
+  Events.act(m, { type: 'swipe', dir });
+  for (const arrow of s.combo.arrows) Events.act(m, { type: 'swipe', dir: arrow });
+}
 
-test('skate: a finished trick scores on landing and repeating it is worth less', () => {
+test('skate: the sequence repeated, the trick scores on landing and builds up height', () => {
   const m = skate(), s = m.state;
-  const grab = () => { rideTo(m, 'air'); Events.act(m, { type: 'swipe', dir: 'up' }); rideTo(m, 'ride'); };
-  grab();
-  assert.ok(s.score > 0);
-  grab();
-  assert.ok(m.spec.value('up', 3, 1) < m.spec.value('up', 3, 0));
-  assert.strictEqual(s.uses.up, 2);
-});
-
-test('skate: landing in the middle of a trick is a fall and loses the air', () => {
-  const m = skate(), s = m.state;
-  rideTo(m, 'air');
-  Events.act(m, { type: 'swipe', dir: 'up' });
-  while (s.t < s.airTime - 0.2) Events.step(m, DT, IDLE);
-  Events.act(m, { type: 'swipe', dir: 'down' });
-  rideTo(m, 'fall');
+  trick(m);
+  assert.strictEqual(s.combo.result, 'done');
   assert.strictEqual(s.score, 0);
+  rideTo(m, 'ride');
+  assert.strictEqual(s.score, m.spec.value('up', m.spec.LOW, 0));
+  assert.strictEqual(s.high, m.spec.LOW + m.spec.GAIN);
+  assert.ok(m.spec.value('up', 3, 1) < m.spec.value('up', 3, 0));
+});
+
+test('skate: choosing a trick slows the fall down', () => {
+  const plain = skate(), slow = skate();
+  rideTo(plain, 'air');
+  rideTo(slow, 'air');
+  Events.act(slow, { type: 'swipe', dir: 'up' });
+  const usual = plain.spec.airTime(plain.state.high);
+  for (let t = 0; t < usual + DT; t += DT) {
+    Events.step(plain, DT, IDLE);
+    Events.step(slow, DT, IDLE);
+  }
+  assert.strictEqual(plain.state.phase, 'ride');
+  assert.strictEqual(slow.state.phase, 'air');
+});
+
+test('skate: a wrong arrow, or none in time, drops him to his knees and the clock runs on', () => {
+  for (const wrong of [true, false]) {
+    const m = skate(), s = m.state;
+    rideTo(m, 'air');
+    Events.act(m, { type: 'swipe', dir: 'down' });
+    if (wrong) Events.act(m, { type: 'swipe', dir: s.combo.arrows[0] === 'up' ? 'down' : 'up' });
+    rideTo(m, 'fall');
+    const left = s.clock;
+    rideTo(m, 'ride');
+    assert.deepStrictEqual([s.score, s.falls, s.high], [0, 1, m.spec.LOW]);
+    assert.ok(s.clock < left - 1);
+  }
+});
+
+test('skate: an air without a trick is no fall, and it is too late to start one near the ramp', () => {
+  const m = skate(), s = m.state;
+  rideTo(m, 'air');
+  while (s.k <= m.spec.LATEST) Events.step(m, DT, IDLE);
+  Events.act(m, { type: 'swipe', dir: 'up' });
+  assert.strictEqual(s.combo, null);
+  rideTo(m, 'ride');
+  assert.strictEqual(s.falls, 0);
+});
+
+test('skate: the run ends with the clock', () => {
+  const m = skate(), s = m.state;
+  while (!s.done && s.time < 70) Events.step(m, DT, IDLE);
+  assert.ok(s.done);
+  assert.ok(s.time >= m.spec.LIMIT && s.time < m.spec.LIMIT + 8);
 });
 
 // What an event asks to be heard over `seconds`, clearing it as the screen does.
@@ -870,7 +939,9 @@ test('basketball: the net or the iron, then the floor', () => {
 
 test('skate: wheels on every ride and the board on every landing, falls too', () => {
   const m = skate(), all = sounds(m, 60);
-  assert.strictEqual(all.filter((n) => n === 'board').length, m.spec.AIRS);
-  assert.strictEqual(all.filter((n) => n === 'wheels').length, m.spec.AIRS);
+  const board = all.filter((n) => n === 'board').length;
+  assert.strictEqual(board, m.state.airs);
+  assert.ok(board > 8);
+  assert.ok(Math.abs(all.filter((n) => n === 'wheels').length - board) <= 1);
 });
 
