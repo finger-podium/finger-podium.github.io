@@ -44,13 +44,9 @@
       press: { KeyA: tap('left'), KeyL: tap('right'), ArrowLeft: tap('left'), ArrowRight: tap('right'), Space: { type: 'both' } },
     },
     canoe: {
-      touch: ['TAP LEFT OR RIGHT: PADDLE THERE', 'HOLD TO KEEP TURNING', 'PASS THROUGH THE GATES'],
-      keys: ['A OR LEFT ARROW: GO LEFT', 'L OR RIGHT ARROW: GO RIGHT', 'HOLD TO KEEP TURNING'],
-      hold: { left: ['KeyA', 'ArrowLeft'], right: ['KeyL', 'ArrowRight'] },
-      press: {
-        KeyA: { ...stroke('left'), key: true }, ArrowLeft: { ...stroke('left'), key: true },
-        KeyL: { ...stroke('right'), key: true }, ArrowRight: { ...stroke('right'), key: true },
-      },
+      touch: ['TILT: STEER', 'TAP LEFT AND RIGHT IN TURN: PADDLE', 'PASS THROUGH THE GATES'],
+      keys: ['ARROWS: STEER', 'A AND L IN TURN: PADDLE', 'PASS THROUGH THE GATES'],
+      tilt: true, press: { KeyA: { ...stroke('left'), key: true }, KeyL: { ...stroke('right'), key: true } },
     },
     sailing: {
       touch: ['TILT: STEER', 'RED BUOY: PASS ON ITS RIGHT', 'YELLOW: PASS ON ITS LEFT'],
@@ -305,7 +301,7 @@
         if (!spec.free) jumpTheGun();
         return;
       }
-      if (guide.hold && e.repeat) return; // a held key steers, it does not paddle again
+      if (e.repeat && guide.tilt) return; // a held key does not act again
       if (e.repeat && guide.up && guide.up[e.code]) return; // still held, not pressed again
       let action = guide.press && guide.press[e.code];
       if (typeof action === 'function') action = action(match.state, keyTilt());
@@ -362,11 +358,6 @@
         } else if (pointer) aim = onField(pointer.x, pointer.y);
         tilt = motion.tilt(); // keys and mouse aim by position instead
       }
-      let steer = 0; // which of two held buttons is down
-      if (guide.hold) {
-        const held = (side) => touch.fingers().some((f) => f.side === side) || guide.hold[side].some((c) => keys.has(c));
-        steer = (held('right') ? 1 : 0) - (held('left') ? 1 : 0);
-      }
       let drag = null;
       // The finger (or the held mouse) pulling the golf ball back or pointing at the basket.
       if (spec.id === 'golf' || spec.id === 'basketball') {
@@ -374,7 +365,7 @@
         if (finger) drag = { dx: finger.x - finger.x0, dy: finger.y - finger.y0 };
       }
       return {
-        steer, drag,
+        drag,
         charge: detector.charge,
         tiltX: tilt ? tilt.x : null,
         tiltY: tilt ? tilt.y : null,

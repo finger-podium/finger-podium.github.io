@@ -470,8 +470,10 @@
       const frame = { id, t, dt, touch, race, now, skin, portrait, setup };
       guide.steps.forEach((step, i) => card(step, i, b.cards[i], frame));
       const r = b.ready, beat = Math.floor(t * 2) % 2;
-      slab(r.x, r.y, r.w, r.h, beat ? '#7df09b' : GREEN, INK);
-      text(touch ? "I'M READY!" : "I'M READY! - ENTER", r.x + r.w / 2, r.y + Math.floor((r.h - 10) / 2), INK, 2, 'center');
+      // The key lights up and down, to call for the tap.
+      const ink = Layout.drawKey(view, r, 'green');
+      if (beat) rect(r.x + 3, r.y + 3, r.w - 6, 2, '#e8ffee');
+      text(touch ? "I'M READY!" : "I'M READY! - ENTER", r.x + r.w / 2, r.y + Math.floor((r.h - 10) / 2) - 1, ink, 2, 'center');
     }
 
     // Drops the demos, so that the next reading starts them over.

@@ -120,7 +120,7 @@
         ripples(surface - 7, scroll * 1.4 + 9, '#7fc4ee', 30);
         ripples(surface - 16, scroll * 1.8 + 3, '#4a9bd6', 34, 10);
       };
-      const athlete = (dx = f.x, dy = f.y) => avatar.draw(ctx, X(dx), Y(dy), S, look, { move: f.pose }, f.yaw);
+      const athlete = (dx = f.x, dy = f.y, who = look) => avatar.draw(ctx, X(dx), Y(dy), S, who, { move: f.pose }, f.yaw);
       // Where a hand is, in the scene.
       const hand = (i) => {
         const [hx, hy, hz] = Showcase.handAt(f.pose, i);
@@ -600,7 +600,11 @@
           rope(surface + 19, 2.4, scroll * 0.7);
           band(surface, '#2b8fd0');
           ripples(surface + 6, scroll * 0.8, '#7fc4ee', 25);
-          athlete(f.x, f.y);
+          // Bare back and feet, and a cap in the team color.
+          athlete(f.x, f.y, {
+            ...look, headband: false, hair: look.kit.shirt, number: '', country: '',
+            kit: { ...look.kit, shirt: look.skin, stripe: look.skin, shoe: look.skin },
+          });
           band(surface - 1, '#1f78bc', null, 0.48); // what is under the surface
           band(surface - 18, '#1d5f96', null, 0.55);
           const swell = Array.from({ length: 34 }, (_, i) => { const x = left + (i * (right - left)) / 33; return [x, surface + Math.sin((x - scroll) / 5) * 1.1]; });

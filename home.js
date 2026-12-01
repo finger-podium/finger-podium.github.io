@@ -26,7 +26,7 @@
       ['swimming', '100M FREESTYLE', 'TAP IN TURN'],
       ['diving', 'DIVING', 'TAP WHEN HIS HEAD IS GREEN'],
       ['rowing', 'ROWING', 'TAP THE LIT BUTTON'],
-      ['canoe', 'CANOE SLALOM', 'LEFT AND RIGHT BUTTONS'],
+      ['canoe', 'CANOE SLALOM', 'TILT AND PADDLE'],
       ['surfing', 'SURFING', 'TILT: RIDE THE TUBE'],
       ['sailing', 'SAILING', 'TILT: STEER'],
       ['beam', 'BALANCE BEAM', 'SWIPE THE ARROWS - FAST'],
@@ -323,8 +323,7 @@
       else text(tally, view.W - 6, 8, '#fff', 1, 'right');
 
       for (const [b, label] of [[boxes.previous, '<'], [boxes.next, '>']]) {
-        rect(b.x, b.y, b.w, b.h, '#f9d56e');
-        text(label, b.x + b.w / 2, middle(b, 2), '#14142a', 2, 'center');
+        Back.drawButton(view, b, label, 'gold', { large: true });
       }
       text(PAGES[page], boxes.group.x, boxes.group.y, '#fff', 1, 'center');
       PAGES.forEach((_, i) => rect(boxes.group.x - 17 + i * 9, boxes.group.y + 8, 5, 3, i === page ? '#f9d56e' : '#556'));
@@ -391,8 +390,7 @@
       ctx.globalAlpha = 0.7;
       rect(0, 0, W, H, '#05050f');
       ctx.globalAlpha = 1;
-      rect(panel.x - 1, panel.y - 1, panel.w + 2, panel.h + 2, '#f9d56e');
-      rect(panel.x, panel.y, panel.w, panel.h, '#14142a');
+      Back.drawPanel(view, panel, { rim: '#f9d56e' });
       const cx = panel.x + panel.w / 2;
       padlock(cx, panel.y + 6);
       text(asked.name, cx, panel.y + 26, '#f9d56e', 1, 'center');
@@ -401,9 +399,8 @@
         const ok = n.value >= n.min;
         text(`${n.name} ${n.value}% - NEEDS ${n.min}%`, cx, panel.y + 52 + i * 10, ok ? '#5be37d' : '#ff8890', 1, 'center');
       });
-      for (const [b, label, color] of [[train, 'GO TRAIN', '#5be37d'], [close, 'CLOSE', '#9ab']]) {
-        rect(b.x, b.y, b.w, b.h, color);
-        text(touch ? label : `${label} - ${b === train ? 'ENTER' : 'ESC'}`, b.x + b.w / 2, middle(b), '#10101c', 1, 'center');
+      for (const [b, label, tone] of [[train, 'GO TRAIN', 'green'], [close, 'CLOSE', 'purple']]) {
+        Back.drawButton(view, b, touch ? label : `${label} - ${b === train ? 'ENTER' : 'ESC'}`, tone);
       }
     }
 

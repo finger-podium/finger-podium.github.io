@@ -47,10 +47,13 @@
     function disc(cx, cy, radius, color) {
       const r = Math.max(0.5, radius);
       const from = Math.round(cy - r), to = Math.round(cy + r);
+      ctx.fillStyle = color;
+      ctx.beginPath();
       for (let y = from; y < to; y++) {
         const half = Math.sqrt(Math.max(0, r * r - (y + 0.5 - cy) ** 2));
-        rect(cx - half, y, half * 2, 1, color);
+        ctx.rect(Math.round(cx - half), y, Math.round(half * 2), 1);
       }
+      ctx.fill();
     }
 
     // Thick pixel line between two screen points.

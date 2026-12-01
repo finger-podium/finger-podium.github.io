@@ -106,6 +106,48 @@
     return p;
   }
 
+  // Kayaking with a double blade, seen from behind: `side` (-1 left, 1 right) is the
+  // last stroke and `since` the seconds after it. The blade dips ahead and comes back
+  // along that side, then the shaft swings over for the next one. No side: at rest.
+  const PULL_T = 0.22, SWING_T = 0.2;
+  function kayak(side, since = 0) {
+    const flat = (s) => [s * 31, 39, 11];
+    let blade = flat(1), s = 1, wet = 0;
+    if (side) {
+      s = side;
+      const catchAt = [s * 23, 21, 30], exit = [s * 24, 21, -5];
+      if (since < PULL_T) {
+        const k = since / PULL_T;
+        wet = Math.sin(Math.PI * k);
+        blade = catchAt.map((v, i) => lerp(v, exit[i], k));
+        blade[1] -= wet * 11;
+      } else { // over to the other side, the blade there up and ready
+        const k = smooth((since - PULL_T) / SWING_T);
+        s = k < 0.5 ? side : -side;
+        const next = [-side * 25, 31, 24];
+        blade = k < 0.5 ? exit.map((v, i) => lerp(v, flat(side)[i], k * 2))
+          : flat(-side).map((v, i) => lerp(v, next[i], k * 2 - 1));
+        if (k >= 1) blade = next.slice();
+      }
+    }
+    const hub = [0, 37, 11];
+    const far = hub.map((v, i) => 2 * v - blade[i]); // the other end of the shaft
+    const p = make({ lift: -10, lean: 5, sway: wet * s * 2 });
+    p.legs = sides((q) => limb([q * 5, 17, 15], [q * 4, 8, 27]));
+    p.arms = sides((q) => {
+      const end = q === s ? blade : far;
+      const hand = hub.map((v, i) => lerp(v, end[i], 0.38));
+      const shoulder = [q * 10, 35, 4];
+      const elbow = shoulder.map((v, i) => lerp(v, hand[i], 0.5) + [q * 5, -4, -3][i]);
+      return arm([elbow[0], elbow[1] + 10, elbow[2]], [hand[0], hand[1] + 10, hand[2]]);
+    });
+    for (const end of [blade, far]) {
+      const neck = hub.map((v, i) => lerp(v, end[i], 0.72));
+      p.props.push(stick(hub, neck, '#e8e8f0', 1.5), stick(neck, end, '#d9283c', 5.5));
+    }
+    return { pose: p, blade, side: s, wet };
+  }
+
   // Cycling: crouched on the bike, legs going round.
   function cycle(turn) {
     const p = make({ lift: -1, lean: 9 });
@@ -328,7 +370,7 @@
 
   const kinds = {
     run, javelin, flop, plant, takeoff, dive, swim, row, cycle, climb, surf, balance, gym,
-    shoot, paddle, kick, keeper, fence, press, lotus, juggle, rifle,
+    shoot, paddle, kick, keeper, fence, press, lotus, juggle, rifle, kayak,
   };
 
   // The loop shown on the setup screen of each event.

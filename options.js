@@ -118,10 +118,7 @@
     }
 
     const middle = (b) => b.y + Math.floor((b.h - 5) / 2);
-    function button(b, label, color, ink = '#14142a') {
-      rect(b.x, b.y, b.w, b.h, color);
-      text(label, b.x + b.w / 2, middle(b), ink, 1, 'center');
-    }
+    const button = (b, label, tone, large = true) => Back.drawButton(view, b, label, tone, { large });
 
     function draw(screen, touch) {
       const b = layout(), { W, H } = view;
@@ -130,27 +127,28 @@
       const page = PAGES[screen];
       text(page ? page.title : 'OPTIONS', b.title.x, b.title.y, '#f9d56e', 2, 'center');
       if (page) {
+        const tall = page.lines.length * b.page.step + 8;
+        Back.drawPanel(view, box(6, b.page.y - 7, W - 12, tall));
         page.lines.forEach((line, i) => text(line, b.page.x, b.page.y + i * b.page.step, i ? '#d8d8e8' : '#fff', 1, 'center'));
         return;
       }
       const { music, language } = settings();
       const s = b.music;
-      rect(s.x, s.y, s.w, s.h, '#2b4a78');
+      Back.drawPanel(view, s);
       text('MUSIC', s.x + 8, middle(s), '#fff');
-      const state = box(s.x + s.w - 62, s.y + 3, 58, s.h - 6);
-      button(state, music ? 'ENABLED' : 'MUTED', music ? '#5be37d' : '#9ab', '#10101c');
+      const state = box(s.x + s.w - 63, s.y + 3, 59, s.h - 7);
+      button(state, music ? 'ENABLED' : 'MUTED', music ? 'green' : 'dim', false);
 
-      text('LANGUAGE', b.label.x, b.label.y, '#9ab', 1, 'center');
+      text('LANGUAGE', b.label.x, b.label.y, '#f9d56e', 1, 'center');
       LANGUAGES.forEach((option, i) => {
         const f = b.language(i), selected = option.id === language;
-        rect(f.x, f.y, f.w, f.h, selected ? '#f9d56e' : '#2b2b4a');
-        rect(f.x + 2, f.y + 2, f.w - 4, f.h - 4, selected ? '#2b4a78' : '#1f1f3a');
-        root.Countries.drawFlag(ctx, option.flag, Math.round(f.x + (f.w - 28) / 2), f.y + 4, 28, 18);
-        text(option.name, f.x + f.w / 2, f.y + f.h - 9, selected ? '#fff' : '#9ab', 1, 'center');
+        const ink = Back.drawKey(view, f, selected ? 'gold' : 'dim');
+        root.Countries.drawFlag(ctx, option.flag, Math.round(f.x + (f.w - 28) / 2), f.y + 5, 28, 18);
+        text(option.name, f.x + f.w / 2, f.y + f.h - 10, ink, 1, 'center');
       });
-      LINKS.forEach((id, i) => button(b.link(i), PAGES[id].title, '#f9d56e'));
-      button(b.reset, 'RESET PROGRESS', '#e8505b', '#10101c');
-      if (!touch) text('M: MUSIC - L: LANGUAGE - R: RESET - ESC', W / 2, view.layout.portrait ? H - 8 : 172, '#667', 1, 'center');
+      LINKS.forEach((id, i) => button(b.link(i), PAGES[id].title, 'purple'));
+      button(b.reset, 'RESET PROGRESS', 'red', false);
+      if (!touch) text('M: MUSIC - L: LANGUAGE - R: RESET - ESC', W / 2, view.layout.portrait ? H - 8 : 172, '#aab', 1, 'center');
       if (asking) confirm(b, touch);
     }
 
@@ -159,14 +157,13 @@
       ctx.globalAlpha = 0.82;
       rect(0, 0, W, H, '#05050f');
       ctx.globalAlpha = 1;
-      rect(d.x - 1, d.y - 1, d.w + 2, d.h + 2, '#e8505b');
-      rect(d.x, d.y, d.w, d.h, '#14142a');
+      Back.drawPanel(view, d, { rim: '#e8505b' });
       const cx = d.x + d.w / 2;
       text('RESET PROGRESS?', cx, d.y + 10, '#f9d56e', 1, 'center');
       ['MEDALS, TRAINING AND RECORDS', 'WILL BE ERASED FOR GOOD.', '', 'NAME, COUNTRY AND OPTIONS STAY.']
         .forEach((line, i) => text(line, cx, d.y + 24 + i * 10, '#fff', 1, 'center'));
-      button(yes, touch ? 'YES, ERASE' : 'YES, ERASE - ENTER', '#e8505b', '#10101c');
-      button(no, touch ? 'CANCEL' : 'CANCEL - ESC', '#9ab', '#10101c');
+      button(yes, touch ? 'YES, ERASE' : 'YES, ERASE - ENTER', 'red', false);
+      button(no, touch ? 'CANCEL' : 'CANCEL - ESC', 'purple', false);
     }
 
     return { click, key, hovering, draw, leave: () => { asking = false; } };

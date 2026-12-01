@@ -27,17 +27,24 @@
   #name-form {
     position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 8px; justify-content: center;
     padding: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
-    background: #05050f; border-bottom: 3px solid #f9d56e;
+    background: #181038; border-bottom: 3px solid #ffd23f;
   }
   #name-form[hidden] { display: none; }
   #name-form input, #name-form button {
     font-family: monospace; font-weight: bold; border: 0; border-radius: 0; padding: 8px 12px;
   }
   #name-input {
-    width: 12em; background: #1f1f3a; color: #fff; text-transform: uppercase;
+    width: 12em; background: #120b2c; box-shadow: inset 0 0 0 2px #4c3a8c; color: #fff; text-transform: uppercase;
     user-select: text; -webkit-user-select: text;
   }
-  #name-form button { background: #5be37d; color: #10101c; font-size: 16px; }
+  #name-form button { font-size: 16px; }
+  /* Raised keys, the same look as the buttons drawn on the game. */
+  #name-form button, #ad-form button {
+    cursor: pointer; border: 2px solid #180a28; color: #fff; background: #5a4a90;
+    box-shadow: inset 0 3px 0 #a894e0, inset 0 -5px 0 #342666;
+  }
+  #name-form button, #ad-form #ad-send { background: #42d878; color: #0c2a18; box-shadow: inset 0 3px 0 #a8ffc4, inset 0 -5px 0 #1f8a52; }
+  #name-form button:active, #ad-form button:active { translate: 0 2px; }
   /* Catches the first tap while "tap to start" is drawn on the game. */
   #splash { position: fixed; inset: 0; cursor: pointer; }
   #splash[hidden] { display: none; }
@@ -50,21 +57,19 @@
   #ad-modal[hidden] { display: none; }
   #ad-form {
     display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 340px; margin: auto 0;
-    padding: 16px; background: #14142a; border: 3px solid #f9d56e; color: #fff;
+    padding: 16px; background: #241850; border: 3px solid #ffd23f; box-shadow: 0 0 0 3px #180a28; color: #fff;
     font: bold 14px monospace; text-align: left;
   }
-  #ad-form h2 { margin: 0; color: #f9d56e; font-size: 22px; text-align: center; }
+  #ad-form h2 { margin: 0; color: #ffd23f; text-shadow: 2px 2px 0 #180a28; font-size: 22px; text-align: center; }
   #ad-form p { margin: 0; text-align: center; }
-  #ad-form label { color: #9ab; }
+  #ad-form label { color: #c8bcf0; }
   #ad-form input, #ad-form button {
     box-sizing: border-box; width: 100%; padding: 10px 12px; border: 0; border-radius: 0;
     font: bold 16px monospace; /* 16px or more stops iOS from zooming into the field */
   }
-  #ad-form input { background: #2b2b4a; color: #fff; user-select: text; -webkit-user-select: text; }
-  #ad-form button { cursor: pointer; background: #9ab; color: #10101c; }
-  #ad-form #ad-send { background: #5be37d; }
+  #ad-form input { background: #120b2c; box-shadow: inset 0 0 0 2px #4c3a8c; color: #fff; user-select: text; -webkit-user-select: text; }
   #ad-status { min-height: 1.2em; color: #ff8a94; }
-  #ad-form small { color: #9ab; text-align: center; }
+  #ad-form small { color: #c8bcf0; text-align: center; }
   #rotate {
     display: none; position: fixed; inset: 0; align-items: center; justify-content: center;
     background: #10101c; color: #f9d56e; font: bold 22px monospace; text-align: center;

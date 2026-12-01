@@ -145,14 +145,8 @@
       goal: 'PASS THROUGH THE GATES',
       steps: [
         wait((cue) => alternating({ t: cue.since })),
-        { word: 'PADDLE!', color: GOLD, show: (cue) => sides(cue) },
-        {
-          word: 'HOLD!', color: GREEN,
-          show(cue) {
-            const side = loop(cue.t, 3) < 1.5 ? 'left' : 'right';
-            return { touch: pads(side), keys: [key('A', side === 'left'), key('L', side === 'right')] };
-          },
-        },
+        { word: 'TILT!', color: WHITE, show: (cue) => steer(cue, cue.state.helm * 1.5) },
+        { word: 'ALTERNATE!', color: GOLD, show: (cue) => sides(cue) },
       ],
     },
     sailing: {

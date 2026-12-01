@@ -20,9 +20,7 @@
     const avatar = Avatar.createAvatar(Countries, Font, 4);
     // A glove of radius r with its thumb on side `inner`, shaded like the athlete's.
     function boxingGlove(x, y, r, color, inner) {
-      const { chain } = avatar.parts(ctx);
-      chain([[x - r * 0.12, y], [x + r * 0.12, y]], [r * 1.85], [color]);
-      chain([[x + inner * r * 0.7, y - r * 0.05], [x + inner * r * 0.62, y + r * 0.45]], [r * 0.7], [color]);
+      avatar.parts(ctx).glove(x, y, r, color, inner);
     }
     const { line } = scene;
     let bout = null, popups = [], shake = 0, lean = 0, slip = null;

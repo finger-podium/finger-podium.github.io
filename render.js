@@ -135,21 +135,50 @@
       if (align === 'center') x -= width / 2;
       if (align === 'right') x -= width;
       x = Math.round(x);
+      const key = `${str} ${color} ${size}`;
+      let made = labels.get(key);
+      if (made) labels.delete(key); // the most used stay at the end
+      else made = lettering(str, color, size, width);
+      if (!made) return writeOn(ctx, str, x, y, color, size); // no canvases to keep it in
+      labels.set(key, made);
+      if (labels.size > 400) labels.delete(labels.keys().next().value);
+      const smooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(made.picture, x - made.pad, Math.round(y) - made.pad);
+      ctx.imageSmoothingEnabled = smooth;
+    }
+
+    // Writing is painted once and kept: outlined lettering takes thousands of squares.
+    const labels = new Map();
+    function lettering(str, color, size, width) {
+      if (typeof document === 'undefined' || str.length === 0) return null;
+      const pad = size * 3 + 2; // room for accents and the outline
+      const picture = document.createElement('canvas');
+      picture.width = Math.ceil(width) + pad * 2;
+      picture.height = size * 5 + pad * 2;
+      const g = picture.getContext && picture.getContext('2d');
+      if (!g) return null;
+      writeOn(g, str, pad, pad, color, size);
+      return { picture, pad };
+    }
+
+    function writeOn(g, str, x, y, color, size) {
       // Drop shadow first, except behind dark text on light buttons.
       const dark = /^#[01]/.test(color);
       // Big lettering gets an ink outline to stand out over the crowd and the sky.
       const ring = [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 2], [1, 2]].map(([a, b]) => [a, b, '#180a28']);
       const passes = dark ? [[0, 0, color]] : size > 1 ? [...ring, [0, 0, color]] : [[1, 1, '#180a28'], [0, 0, color]];
       for (const [dx, dy, c] of passes) {
+        g.fillStyle = c;
         for (let i = 0; i < str.length; i++) {
-          const g = Font.GLYPHS[str[i]];
-          if (!g) continue;
+          const glyph = Font.GLYPHS[str[i]];
+          if (!glyph) continue;
           for (const [col, row] of Font.MARKS[str[i]] || []) {
-            rect(x + dx + i * 4 * size + col * size, y + dy + row * size, size, size, c);
+            g.fillRect(x + dx + i * 4 * size + col * size, Math.round(y + dy + row * size), size, size);
           }
           for (let p = 0; p < 15; p++) {
-            if (g[p] === '1') {
-              rect(x + dx + i * 4 * size + (p % 3) * size, y + dy + Math.floor(p / 3) * size, size, size, c);
+            if (glyph[p] === '1') {
+              g.fillRect(x + dx + i * 4 * size + (p % 3) * size, Math.round(y + dy + Math.floor(p / 3) * size), size, size);
             }
           }
         }

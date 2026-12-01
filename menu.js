@@ -110,23 +110,21 @@
 
       list.forEach((c, i) => {
         const f = b.flag(i), selected = c.id === model.country;
-        rect(f.x, f.y, f.w, f.h, selected ? '#f9d56e' : '#2b2b4a');
-        rect(f.x + 1, f.y + 1, f.w - 2, f.h - 2, selected ? '#2b4a78' : '#1f1f3a');
-        Countries.drawFlag(ctx, c.id, f.x + (f.w - 24) / 2, f.y + 2, 24, 16);
-        text(c.name, f.x + f.w / 2, f.y + f.h - 7, selected ? '#fff' : '#9ab', 1, 'center');
+        const ink = Layout.drawKey(view, { ...f, h: f.h - 1 }, selected ? 'gold' : 'dim');
+        Countries.drawFlag(ctx, c.id, f.x + (f.w - 24) / 2, f.y + 3, 24, 15);
+        text(c.name, f.x + f.w / 2, f.y + f.h - 8, selected ? ink : '#c8c0e8', 1, 'center');
       });
 
       const n = b.name, textY = n.y + Math.floor((n.h - 5) / 2);
-      rect(n.x, n.y, n.w, n.h, '#05050f');
-      text('NAME:', n.x + 4, textY, '#9ab');
+      Layout.drawPanel(view, n, { face: '#120a2a' });
+      text('NAME:', n.x + 4, textY, '#f9d56e');
       const cursor = Math.floor(now / 400) % 2 && model.name.length < Font.NAME_MAX ? '_' : '';
       if (model.name) text(model.name + cursor, n.x + 34, textY, '#fff');
       else text(`${I18n.t(touch ? 'TAP TO TYPE' : 'TYPE YOUR NAME')}${cursor}`, n.x + 34, textY, '#667');
 
       LEVELS.forEach((level, i) => {
         const l = b.level(i), selected = level === model.difficulty;
-        rect(l.x, l.y, l.w, l.h, selected ? '#f9d56e' : '#2b2b4a');
-        text(level, l.x + l.w / 2, l.y + Math.floor((l.h - 5) / 2), selected ? '#14142a' : '#9ab', 1, 'center');
+        Layout.drawButton(view, l, level, selected ? 'gold' : 'dim', { down: false });
       });
       text(touch ? event.hint : 'ARROWS: COUNTRY - TAB: LEVEL - ESC: BACK',
         b.hint.x, b.hint.y, '#667', 1, b.hint.align);
@@ -134,7 +132,7 @@
       // Preview: the movements of the event. Some come with their scenery, seen from a
       // fixed side; the rest turn around.
       const p = b.preview, cx = p.x + p.w / 2;
-      rect(p.x, p.y, p.w, p.h, '#0d0d1f');
+      Layout.drawPanel(view, p, { face: '#0d0d1f', rim: '#f9d56e' });
       // The athlete shrinks on short screens; below the name there is room for the highest move.
       const tall = HEADROOM[event.id] || 84;
       const below = event.needs ? 20 : 0; // the bars this event leans on
@@ -171,9 +169,8 @@
       });
 
       const s = b.start;
-      rect(s.x, s.y, s.w, s.h, event.locked ? '#9ab' : '#5be37d');
       const label = event.locked ? 'TRAIN TO UNLOCK' : 'START';
-      text(touch ? label : `${label} - ENTER`, s.x + s.w / 2, s.y + Math.floor((s.h - 5) / 2), '#10300f', 1, 'center');
+      Layout.drawButton(view, s, touch ? label : `${label} - ENTER`, event.locked ? 'purple' : 'green', { large: true });
       return cue;
     }
 

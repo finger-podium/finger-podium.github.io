@@ -83,9 +83,9 @@
       else if (e.code === 'Escape' || e.code === 'KeyM') close();
     }
 
-    function button(box, label, color, size = 1) {
-      view.rect(box.x, box.y, box.w, box.h, color);
-      view.text(label, box.x + box.w / 2, box.y + Math.floor((box.h - 5 * size) / 2), '#10101c', size, 'center');
+    function button(box, label, tone, size = 1) {
+      const ink = root.Layout.drawKey(view, box, tone);
+      view.text(label, box.x + box.w / 2, box.y + Math.floor((box.h - 5 * size) / 2) - 1, ink, size, 'center');
     }
 
     // The results banner, shown as it looks under a final table.
@@ -101,7 +101,7 @@
       }
       const banner = { x, y: y + 82, w: wide, h: 18 };
       if (lit) view.rect(banner.x - 2, banner.y - 2, banner.w + 4, banner.h + 4, '#fff');
-      button(banner, 'YOUR AD HERE', '#f9d56e');
+      button(banner, 'YOUR AD HERE', 'gold');
     }
 
     function draw(race, now) {
@@ -132,10 +132,10 @@
       view.ctx.globalAlpha = 0.75;
       view.rect(0, b.book.y - 6, w, h - b.book.y + 6, '#10101c');
       view.ctx.globalAlpha = 1;
-      button(b.prev, '<', '#f9d56e', 3);
-      button(b.next, '>', '#f9d56e', 3);
-      button(b.book, touch() ? 'BOOK THIS SPACE' : 'BOOK THIS SPACE - ENTER', '#5be37d');
-      button(b.close, touch() ? 'CLOSE' : 'CLOSE - ESC', '#9ab');
+      button(b.prev, '<', 'gold', 3);
+      button(b.next, '>', 'gold', 3);
+      button(b.book, touch() ? 'BOOK THIS SPACE' : 'BOOK THIS SPACE - ENTER', 'green');
+      button(b.close, touch() ? 'CLOSE' : 'CLOSE - ESC', 'purple');
     }
 
     return {

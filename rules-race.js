@@ -304,15 +304,15 @@
 
   // ---------- Canoe slalom ----------
 
-  // Two buttons: each touch is a stroke that moves the boat to that side, and holding
-  // one keeps it going that way. The river carries it; a stroke rushed before the blade
-  // is back pushes less. The rivals share the water: running into one from behind costs
-  // speed, and one that runs into us from behind shoves us ahead, as in a car race.
+  // Tilting steers and the two buttons paddle, one side and then the other: a second
+  // stroke on the same side does nothing. The river carries the boat; a stroke rushed
+  // before the blade is back pushes less. The rivals share the water: running into one
+  // from behind costs speed, and one that runs into us from behind shoves us ahead, as
+  // in a car race.
   const COURSE = 150, GATES = 10, MISS = 2;
   const REACH = 1.2, VTOP = 7.5; // what a stroke adds, less the closer to this speed
   const RECOVER = 0.28;          // seconds the blade takes to come back
-  const HELM = 0.8;              // river widths (half) per second while a button is held
-  const KICK = 0.6, SETTLE = 5;  // sideways push of a stroke, and how fast it fades
+  const HELM = 0.95;             // river widths (half) per second with the helm hard over
   const LANES = [-0.72, -0.4, 0.4, 0.72, -0.28]; // where each rival likes to paddle
   const BEAM = 0.24, LENGTH = 3; // two boats touch this close: across and along (m)
   const SHOVE = 2.4;             // m/s a hit from behind adds
@@ -357,7 +357,7 @@
     }
   }
   define({
-    id: 'canoe', name: 'CANOE SLALOM', kind: 'time', start: true, distance: COURSE, GATES, MISS,
+    id: 'canoe', name: 'CANOE SLALOM', kind: 'time', start: true, distance: COURSE, GATES, MISS, RECOVER,
     rival: times(42, 3),
     create(env) {
       const gates = Array.from({ length: GATES }, (_, i) => ({
@@ -366,26 +366,28 @@
       const boats = (env.rivals || []).filter(Boolean).map((total, i) => ({
         total, lane: LANES[i % LANES.length], x: LANES[i % LANES.length], s: 0, speed: 0, bump: 0, touching: false,
       }));
-      return racer(env, { gates, boats, x: 0, last: null, penalty: 0, paddle: 0, since: RECOVER, kick: 0, steer: 0 });
+      return racer(env, { gates, boats, x: 0, last: null, penalty: 0, since: RECOVER, helm: 0 });
     },
     // Half width of a gate, in the same units as x (-1..1 across the river).
     gap: (s) => 0.23 * s.ease,
     stroke(s, side) {
+      if (side !== 'left' && side !== 'right') return;
+      if (side === s.last) { // the blade on that side has just come out of the water
+        say(s, 'OTHER SIDE!', false);
+        s.buzz = 60;
+        return;
+      }
       const ready = clamp(s.since / RECOVER) ** 2;
       s.speed += REACH * Math.max(0, 1 - s.speed / VTOP) * ready;
-      s.kick = side === 'left' ? -KICK : KICK;
       s.since = 0;
       s.buzz = 25;
       s.last = side;
-      s.paddle = 0.35;
     },
     step(s, dt, input) {
-      s.paddle = Math.max(0, s.paddle - dt);
       s.since += dt;
       const current = Math.sin(s.s / 9) * 0.22;
-      s.steer = clamp(input.steer || 0, -1, 1); // the button being held
-      s.x = clamp(s.x + (s.steer * HELM + s.kick + current) * dt, -1, 1);
-      s.kick *= Math.exp(-SETTLE * dt);
+      s.helm += (clamp((input.tiltX || 0) / 25, -1, 1) - s.helm) * Math.min(1, dt * 8);
+      s.x = clamp(s.x + (s.helm * HELM + current) * dt, -1, 1);
       s.speed = Math.max(1.6, s.speed - (0.3 + s.speed * 0.22) * dt); // the river carries it
       for (const g of s.gates) {
         if (g.passed !== null || s.s + s.speed * dt < g.at) continue;
@@ -399,17 +401,17 @@
     act(s, a) {
       if (a.type === 'press' || (a.type === 'stroke' && a.key)) this.stroke(s, a.side);
     },
+    // Leans towards the next gate and paddles in time.
     bot(s) {
       const gate = s.gates.find((g) => g.passed === null);
       s.beats = s.beats || 0;
       const actions = [];
-      const off = gate ? gate.x - s.x : 0;
-      if (s.time > s.beats * 0.3) { // strokes towards the gate, or one each side when lined up
-        const side = Math.abs(off) > 0.08 ? (off < 0 ? 'left' : 'right') : s.beats % 2 ? 'left' : 'right';
-        actions.push({ type: 'stroke', key: true, side });
+      if (s.time > s.beats * 0.3) {
+        actions.push({ type: 'stroke', key: true, side: s.last === 'left' ? 'right' : 'left' });
         s.beats++;
       }
-      return { input: { steer: clamp(off * 4, -1, 1) }, actions };
+      const off = gate ? gate.x - s.x : 0;
+      return { input: { tiltX: clamp(off * 4, -1, 1) * 25 }, actions };
     },
   });
 

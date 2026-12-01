@@ -35,11 +35,15 @@
         rect(x0 + ((x1 - x0) * i) / steps - size / 2, y0 + ((y1 - y0) * i) / steps - size / 2, size, size, color);
       }
     }
+    // A row of pixels at a time, filled all at once.
     function disc(cx, cy, r, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
       for (let dy = -r; dy < r; dy++) {
         const half = Math.round(Math.sqrt(r * r - (dy + 0.5) ** 2));
-        rect(cx - half, cy + dy, half * 2, 1, color);
+        ctx.rect(Math.round(cx - half), Math.round(cy + dy), half * 2, 1);
       }
+      ctx.fill();
     }
     function poly(points, color) {
       ctx.fillStyle = color;
@@ -228,36 +232,75 @@
         portrait ? y - 14 : h - bottom - 12, portrait ? 150 : 110);
     }
 
-    // A swimmer seen from behind. `arm(side)` says where that arm is: 0 reaching ahead,
-    // 1 at the hip, and whether it is coming back over the water.
+    // A swimmer seen from behind, lying on the water. `arm(side)` says where that arm
+    // is: 0 reaching ahead, 1 at the hip, and whether it is coming back over the water.
     function swimmer(who, x, z, arm) {
       const at = (dx, dz, y = 0.1) => space.project(x + dx, y, z + dz);
       const o = at(0, 0);
       if (!o) return;
-      const k = (o.s / 40) * (stage().portrait ? 1.5 : 1.15);
-      for (let i = 0; i < 9; i++) { // the kick
-        const f = at(((i % 3) - 1) * 0.3 + Math.sin(i * 7 + z * 3) * 0.1, -1 - i * 0.12);
+      const k = Math.round((o.s / 40) * (stage().portrait ? 1.5 : 1.15) * 20) / 20;
+      for (let i = 0; i < 9; i++) { // the foam of the kick
+        const f = at(((i % 3) - 1) * 0.3 + Math.sin(i * 7 + z * 3) * 0.1, -1.15 - i * 0.12);
         if (f) disc(f.x, f.y, Math.max(1, Math.round(2.5 * k)), '#e8f6ff');
       }
-      const { chain } = avatar.parts(ctx);
-      const splashes = [];
-      for (const side of [-1, 1]) {
-        const { pull, over } = arm(side);
+      // The pose snaps to a few steps, so that the strokes come round again and each
+      // picture is painted only once.
+      const kick = wrap(Math.round(z * 5), 4);
+      const step = Math.max(1, Math.round(2 * k));
+      const arms = [-1, 1].map((side) => {
+        const state = arm(side);
+        const pull = Math.round(clamp(state.pull) * 8) / 8, over = state.over;
         const hand = over ? at(side * (0.75 + Math.sin(Math.PI * pull) * 0.3), lerp(-0.4, 1.1, pull), Math.sin(Math.PI * pull) * 0.55)
           : at(side * (0.55 + Math.sin(Math.PI * pull) * 0.35), lerp(1.2, -0.5, pull), 0.05);
-        if (!hand) continue;
-        const from = [o.x + side * 10 * k, o.y - 5 * k];
-        const elbow = [(from[0] + hand.x) / 2 + side * 3 * k, (from[1] + hand.y) / 2 - (over ? 4 * k : 0)];
-        chain([from, elbow, [hand.x, hand.y]], [6 * k, 5 * k], [who.skin, who.skin]);
-        if (!over) splashes.push(hand);
+        if (!hand) return null;
+        return { side, over, x: Math.round((hand.x - o.x) / step) * step, y: Math.round((hand.y - o.y) / step) * step };
+      });
+      const cx = Math.round(o.x), cy = Math.round(o.y);
+      const key = `swim ${who.skin} ${who.kit.shirt} ${who.kit.short} ${k} ${kick} ${arms.map((a) => a && `${a.x},${a.y},${a.over}`)}`;
+      avatar.parts(ctx).piece(key, cx, cy, () => swimmerParts(who, k, kick, arms));
+      for (const a of arms) { // splashes where a hand is under water
+        if (a && !a.over) disc(cx + a.x, cy + a.y - Math.round(k), Math.max(1, Math.round(3 * k)), '#e8f6ff');
       }
-      const row = (y, half, thick, color) => chain([[o.x - half * k, o.y + y * k], [o.x + half * k, o.y + y * k]], [thick * k], [color]);
-      row(-3, 6, 11, who.skin); // shoulders and back
-      chain([[o.x, o.y - 2 * k], [o.x, o.y + 8 * k]], [16 * k], [who.skin]);
-      row(10, 4.5, 8, who.kit.short);
-      chain([[o.x, o.y - 14 * k], [o.x, o.y - 13 * k]], [12 * k], [who.kit.shirt]); // the cap
-      for (const side of [-1, 1]) chain([[o.x + side * 6.5 * k, o.y - 12 * k], [o.x + side * 6.5 * k, o.y - 11 * k]], [3 * k], [who.skin]);
-      for (const p of splashes) disc(p.x, p.y, Math.max(1, Math.round(4 * k)), '#e8f6ff');
+    }
+
+    // The shapes of the swimmer, from the far ones to the near ones, around the middle
+    // of the back. `k` is pixels per unit.
+    function swimmerParts(who, k, kick, arms) {
+      const r = (v) => Math.max(0.65, v * k);
+      const limb = (a, b, ra, rb) => ['capsule', [a[0] * k, a[1] * k, b[0] * k, b[1] * k, r(ra), r(rb)]];
+      const oval = (x, y, rx, ry) => ['oval', [x * k, y * k, r(rx), r(ry)]];
+      const shape = (...p) => ['poly', p.map((v) => v * k)];
+      const under = (color) => Avatar.mix(color, '#2f8fd8', 0.22);
+      const parts = [];
+      const add = (shapes, color, options) => parts.push({ shapes, color, options });
+      const flat = { shade: false, edge: false };
+      const limbs = (a) => { // an arm: shoulder, elbow and hand
+        const shoulder = [a.side * 7.6, -5.5], hand = [a.x / k, a.y / k];
+        const elbow = [(shoulder[0] + hand[0]) / 2 + a.side * (a.over ? 5 : 3.5), (shoulder[1] + hand[1]) / 2 - (a.over ? 4 : 0)];
+        const skin = a.over ? who.skin : under(who.skin);
+        add([limb(shoulder, elbow, 3.1, 2.1), limb(elbow, hand, 2.3, 1.4),
+          oval(hand[0] + (hand[0] - elbow[0]) * 0.08, hand[1] + (hand[1] - elbow[1]) * 0.08, 1.9, 2.1)], skin);
+        // The shoulder muscle, rounding the join with the back.
+        if (a.over) add([limb(shoulder, [shoulder[0] + (elbow[0] - shoulder[0]) * 0.4, shoulder[1] + (elbow[1] - shoulder[1]) * 0.4], 3.5, 2.7)], who.skin, { edge: false });
+      };
+      for (const side of [-1, 1]) { // legs sinking behind, beating in turns
+        const up = (kick === 1 && side < 0) || (kick === 3 && side > 0) ? 2.5 : 0;
+        add([limb([side * 2.8, 11], [side * 3.4, 17.5 - up * 0.4], 2.9, 1.9), limb([side * 3.4, 17.5 - up * 0.4], [side * 4, 24 - up], 1.9, 1.2)],
+          up ? who.skin : under(who.skin));
+      }
+      for (const a of arms) if (a && !a.over) limbs(a);
+      // The back, wide at the shoulders and narrow at the waist.
+      add([shape(-3, -9.5, 3, -9.5, 9, -6.5, 8, -2, 5, 3, 4.6, 8, -4.6, 8, -5, 3, -8, -2, -9, -6.5),
+        limb([-6.8, -5.4], [6.8, -5.4], 3.4, 3.4)], who.skin);
+      add([limb([0, -5], [0, 5], 0.6, 0.6)], Avatar.mix(who.skin, '#2a1250', 0.25), flat); // the spine
+      for (const side of [-1, 1]) add([limb([side * 5.4, -4], [side * 2.6, -1], 0.6, 0.6)], Avatar.mix(who.skin, '#2a1250', 0.2), flat);
+      add([shape(-4.7, 6, 4.7, 6, 5.6, 11, 4.4, 13, 0.8, 12, 0, 10.6, -0.8, 12, -4.4, 13, -5.6, 11)], who.kit.short);
+      for (const a of arms) if (a && a.over) limbs(a);
+      // Neck and head, with the cap and the strap of the goggles.
+      add([limb([0, -8], [0, -12], 2.7, 2.5)], who.skin, { edge: false });
+      add([oval(0, -14.2, 4.6, 5)], who.kit.shirt);
+      add([limb([-4.2, -13.2], [4.2, -13.2], 0.6, 0.6)], '#180a28', flat);
+      return parts;
     }
 
     // The two arm buttons: the ring around the next one fills while the other pulls.
@@ -333,15 +376,34 @@
       poly(hull.map(([dx, dz]) => on(dx * 1.22, 0.18, dz > 0 ? dz * 1.05 : dz * 1.12)), '#180a28');
       poly(hull.map(([dx, dz]) => on(dx, 0.2, dz)), color);
       poly([[-0.3, -1.4], [-0.12, -1.4], [-0.1, 1.9], [0, 3.1], [-0.25, 1.7]].map(([dx, dz]) => on(dx, 0.21, dz)), CardPaint.mix(color, '#fff6d8', 0.5));
-      for (const side of [-1, 1]) {
-        const a = project(...on(side * 0.35, 0.55, 0)), b = project(...on(side * 1.55, 0.05, 0.7 - 1.6 * k));
-        if (a && b) {
-          oar(a.x, a.y, b.x, b.y, 2, '#e8e8f0');
-          dot(b.x, b.y, Math.max(2, 0.17 * b.s), color);
-        }
-      }
       const p = project(...on(0, -0.3, -0.2));
-      if (p) person(who, kinds.row(k), p.x, p.y, p.s / 40, FRONT);
+      if (!p) return;
+      const size = p.s / 40;
+      const pose = kinds.row(k);
+      pose.props = []; // the oars are drawn here, from the hands to the water
+      // Each oar is straight, from the fist to the blade in the water.
+      const oars = pose.arms.map(({ hand }) => {
+        // Facing us, the rower's left hand is on our right.
+        const side = hand[0] < 0 ? 1 : -1;
+        const grip = { x: p.x - hand[0] * size, y: p.y - (hand[1] + pose.lift) * size };
+        const tip = project(...on(side * 1.75, 0.04, 0.8 - 1.7 * k));
+        return tip && { side, grip, tip, along: (f) => ({ x: lerp(grip.x, tip.x, f), y: lerp(grip.y, tip.y, f) }) };
+      }).filter(Boolean);
+      for (const { side, along } of oars) { // the riggers that carry them
+        const from = project(...on(side * 0.3, 0.24, 0)), lock = along(0.42);
+        if (from) oar(from.x, from.y, lock.x, lock.y, 2, '#8a8aa6');
+      }
+      person(who, pose, p.x, p.y, size, FRONT);
+      const thick = Math.max(1, Math.round(1.9 * size));
+      for (const { grip, tip, along } of oars) {
+        oar(grip.x, grip.y, tip.x, tip.y, thick + 2, '#180a28');
+        oar(grip.x, grip.y, tip.x, tip.y, thick, '#f4f4f4');
+        const from = along(0.74);
+        const blade = Math.max(3, Math.round(0.17 * tip.s));
+        oar(from.x, from.y, tip.x, tip.y, blade + 2, '#180a28');
+        oar(from.x, from.y, tip.x, tip.y, blade, color);
+        dot(grip.x, grip.y, Math.max(1, Math.round(2.1 * size)), who.skin); // the fist over it
+      }
     }
 
     function rowing(m, look) {
@@ -383,24 +445,40 @@
       });
     }
 
-    // A bicycle and its rider seen from behind.
+    // A bicycle and its rider seen from behind: the front wheel and the handlebar are
+    // beyond the body, the rear wheel and the saddle on this side of it.
     function bike(who, x, z, turn, color) {
-      stand(who, kinds.cycle(turn), x, z, 0.42, false);
-      const q = space.project(x, 0, z - 0.3);
-      if (!q) return;
-      const k = q.s / 40;
-      const oval = (cy, rx, ry, c) => {
-        ctx.fillStyle = c;
-        ctx.beginPath();
-        ctx.ellipse(q.x, cy, rx * k, ry * k, 0, 0, TAU);
-        ctx.fill();
+      // The rider is drawn straight from behind, so the whole bike stays on their line of sight:
+      // true perspective would swing the handlebar of the side lanes away from the hands.
+      const eye = space.camera.z, along = (depth) => (x * (depth - eye)) / (z - eye);
+      const wheel = (depth, wide) => {
+        const q = space.project(along(depth), 0, depth);
+        if (!q) return;
+        const k = q.s / 40;
+        [[6, 17, '#14101c'], [3, 13, '#9a9aaa'], [1.5, 10, '#14101c']].forEach(([rx, ry, c]) => {
+          ctx.fillStyle = c;
+          ctx.beginPath();
+          ctx.ellipse(q.x, q.y - 16 * k, rx * k * wide, ry * k, 0, 0, TAU);
+          ctx.fill();
+        });
       };
-      rect(q.x - 17 * k, q.y - 47 * k, 34 * k, 3 * k, '#e8e8f0');
-      rect(q.x - 2 * k, q.y - 45 * k, 4 * k, 18 * k, color);
-      oval(q.y - 16 * k, 6, 17, '#14101c');
-      oval(q.y - 16 * k, 3, 13, '#9a9aaa');
-      oval(q.y - 16 * k, 1.5, 10, '#14101c');
-      rect(q.x - 9 * k, q.y - 30 * k, 18 * k, 3 * k, color);
+      const at = (dx, y, dz) => space.project(along(z + dz) + dx, y, z + dz);
+      const tube = (a, b, wide, tint) => {
+        if (!a || !b) return;
+        const size = Math.max(1, Math.round((wide * a.s) / 40));
+        line(a.x, a.y, b.x, b.y, size + 2, '#14101c');
+        line(a.x, a.y, b.x, b.y, size, tint);
+      };
+      wheel(z + 0.75, 0.8);
+      tube(at(0, 0.5, 0.75), at(0, 1.04, 0.55), 2.6, color); // fork and stem
+      for (const side of [-1, 1]) { // the bar, its drops hanging by the hands
+        tube(at(0, 1.07, 0.55), at(side * 0.34, 1.09, 0.55), 2, '#e8e8f0');
+        tube(at(side * 0.34, 1.09, 0.55), at(side * 0.36, 0.9, 0.5), 2, '#e8e8f0');
+      }
+      stand(who, kinds.cycle(turn), x, z, 0.42, false);
+      wheel(z - 0.3, 1);
+      tube(at(0, 0.45, -0.3), at(0, 0.8, -0.22), 3, color); // seat post
+      tube(at(-0.05, 0.82, -0.22), at(0.05, 0.82, -0.22), 2.6, '#2a2e38');
     }
 
     function cycling(m, look) {
@@ -555,8 +633,9 @@
       }
       const finish = (150 - s.s) * 0.9;
       if (finish < 45) across(finish, '#fff', 5, 0.5);
-      // A kayak and its paddler, `z` metres ahead of the camera's reference.
-      const kayak = (who, bx, z, color, dip) => {
+      // A kayak and its paddler, `z` metres ahead of the camera's reference. `side` and
+      // `since`: the last stroke (see kayak in poses.js).
+      const kayak = (who, bx, z, color, side, since) => {
         const hull = (grow, y, tint) => poly([[bx - 0.38 - grow, y, z + 0.08 - grow], [bx + 0.38 + grow, y, z + 0.08 - grow],
           [bx + 0.33 + grow, y, z + 1.95], [bx, y, z + 3 + grow * 3], [bx - 0.33 - grow, y, z + 1.95]], tint);
         hull(0.07, 0.15, '#14101c');
@@ -564,24 +643,29 @@
         const seat = project(bx, 0.17, z + 1);
         if (!seat) return;
         const k = seat.s / 40;
-        const pose = kinds.row(0.5);
-        pose.props = [];
+        const stroke = kinds.kayak(side, since);
+        const feet = seat.y + 18 * k; // the legs are below the deck
         ctx.save();
-        ctx.beginPath(); // the legs are inside the boat
-        ctx.rect(0, 0, w, seat.y + 1);
+        ctx.beginPath(); // what is under water, or inside the boat, does not show
+        ctx.rect(0, 0, w, seat.y + 5 * k);
         ctx.clip();
-        person(who, pose, seat.x, seat.y + 18 * k, k, 0);
+        person(who, stroke.pose, seat.x, feet, k, 0);
         ctx.restore();
-        const cy = seat.y - 22 * k, ends = [-1, 1].map((side) => [seat.x + side * 36 * k, cy + (dip === side ? 22 : dip ? -20 : 0) * k]);
-        line(...ends[0], ...ends[1], Math.max(1, 2 * k), '#e8e8f0');
-        for (const [ex, ey] of ends) disc(ex, ey, Math.max(1, Math.round(5 * k)), '#d9283c');
-        if (dip) for (let i = 0; i < 4; i++) rect(ends[(dip + 1) / 2][0] + (-7 + i * 5) * k, ends[(dip + 1) / 2][1] + (4 + (i % 2) * 3) * k, 3, 2, '#e8f8ff');
+        // The cockpit rim, over the paddler's legs.
+        rect(seat.x - 9 * k, seat.y - k, 18 * k, Math.max(1, 3 * k), '#14101c');
+        if (stroke.wet > 0.15) { // foam where the blade is in
+          const x = seat.x + stroke.blade[0] * k, y = seat.y + 4 * k;
+          for (let i = 0; i < 7; i++) {
+            disc(x + (i - 3) * 3.2 * k, y - (i % 3) * 3 * k * stroke.wet, Math.max(1, Math.round((1 + (i % 2)) * k)), '#e8f8ff');
+          }
+        }
       };
       // Everybody on the water, farthest first; yours is at depth 0.
       const paint = ['#d9283c', '#2b62c9', '#5be37d', '#f4f4f4', '#8a5cc4'];
       const fleet = s.boats.map((b, i) => ({ z: (b.s - s.s) * 0.9, draw: (z) => kayak(lookOf(m.athletes[i + 1], i + 1),
-        b.x * REACH, z, paint[i % paint.length], m.phase === 'play' ? (Math.floor(b.s * 0.9 + i) % 2 ? 1 : -1) : 0) }));
-      fleet.push({ z: 0, draw: () => kayak(look, mine, 0, '#f9d56e', s.paddle > 0 ? (s.last === 'left' ? -1 : 1) : 0) });
+        b.x * REACH, z, paint[i % paint.length], m.phase === 'play' ? (Math.floor(b.s * 0.8 + i) % 2 ? 1 : -1) : 0,
+        wrap(b.s * 0.8 + i, 1) * 0.42) }));
+      fleet.push({ z: 0, draw: () => kayak(look, mine, 0, '#f9d56e', s.last ? (s.last === 'left' ? -1 : 1) : 0, s.since) });
       fleet.filter((b) => b.z > -2.6 && b.z < 42).sort((a, b) => b.z - a.z).forEach((b) => {
         ctx.globalAlpha = b.z < -0.8 ? 0.55 : 1; // one right behind must not hide yours
         b.draw(b.z);
@@ -596,7 +680,8 @@
       course(m, 150);
       const done = s.gates.filter((g) => g.passed !== null).length;
       if (m.phase === 'play') text(`GATE ${done}/${spec.GATES}  +${s.penalty}S`, w / 2, hud + (portrait ? 44 : 10), s.penalty ? '#ff8890' : '#fff', 1, 'center');
-      const y = steerPads(s.steer);
+      // The button of the side to paddle on is lit.
+      const y = pads(s.last === 'left' ? 'right' : 'left', 'PADDLE');
       const width = portrait ? 150 : 110;
       for (const c of chasing) { // arrows over the pads, bigger the closer it is
         const p = project(c.x, 0.1, -1.2);
@@ -611,42 +696,95 @@
       gauge('SPEED', s.speed / 6, Math.round((w - width) / 2), portrait ? y - 14 : h - bottom - 12, width);
     }
 
-    // Two buttons that steer: both ready to be pressed, the held one white.
-    function steerPads(held) {
-      const { w, h, bottom, portrait } = stage();
-      const wide = portrait ? w / 2 - 10 : 66, tall = portrait ? 62 : 30;
-      const y = h - bottom - tall - (portrait ? 14 : 8);
-      [[-1, '< LEFT'], [1, 'RIGHT >']].forEach(([side, name], i) => {
-        const x = i ? w - wide - 6 : 6, down = held === side;
-        button(x, y + (down ? 2 : 0), wide, tall, true, name);
-        if (down) rect(x + 3, y + 5, wide - 6, 3, '#ffffff');
-      });
-      return y;
-    }
-
-    // A sailing boat seen from behind, leaning by `lean` radians around its keel.
-    function dinghy(who, x, z, lean, color, crew) {
-      const p = space.project(x, 0, z);
-      if (!p) return;
-      const k = p.s / 40;
-      ctx.save();
-      ctx.translate(Math.round(p.x), Math.round(p.y));
-      ctx.rotate(lean);
-      rect(-1 * k, -104 * k, Math.max(1, 2 * k), 100 * k, '#8a5a2a');
-      ctx.globalAlpha = crew ? 0.78 : 1; // buoys ahead show through your sails
-      poly([[2 * k, -102 * k], [38 * k, -30 * k], [2 * k, -30 * k]], color);
-      poly([[-2 * k, -88 * k], [-24 * k, -32 * k], [-2 * k, -32 * k]], '#fff');
+    // A sailing boat seen from behind, built in three dimensions: it leans by `lean`
+    // radians around its keel and points its bow `turn` radians to the right.
+    function dinghy(who, x, z, lean, turn, color, crew) {
+      const { project } = space;
+      if (!project(x, 0, z)) return;
+      const cl = Math.cos(lean), sl = Math.sin(lean), ct = Math.cos(turn), st = Math.sin(turn);
+      // A point of the boat: `dx` to starboard, `y` up and `dz` towards the bow.
+      const on = (dx, y, dz) => {
+        const side = dx * cl + y * sl;
+        return [x + side * ct + dz * st, Math.max(-0.05, y * cl - dx * sl), z + dz * ct - side * st];
+      };
+      const face = (points, tint, ink = true) => {
+        const world = points.map((p) => on(...p));
+        const seen = world.map((p) => project(...p));
+        if (seen.some((p) => !p)) return;
+        space.poly(world, tint);
+        if (ink) seen.forEach((a, i) => {
+          const b = seen[(i + 1) % seen.length];
+          line(a.x, a.y, b.x, b.y, 1, '#14101c');
+        });
+      };
+      const spar = (from, to, wide, tint) => {
+        const a = project(...on(...from)), b = project(...on(...to));
+        if (!a || !b) return;
+        const size = Math.max(1, Math.round(wide * a.s));
+        line(a.x, a.y, b.x, b.y, size + 2, '#14101c');
+        line(a.x, a.y, b.x, b.y, size, tint);
+      };
+      // The hull: the gunwale above and the waterline below, from stern to bow.
+      const deck = [[0.58, -0.75], [0.68, 0], [0.55, 0.8], [0.28, 1.45], [0, 2]];
+      const water = [[0.4, -0.65], [0.47, 0], [0.36, 0.72], [0.16, 1.3], [0, 1.75]];
+      const HIGH = 0.44;
+      const flank = (side, i) => [[side * deck[i][0], HIGH, deck[i][1]], [side * deck[i + 1][0], HIGH, deck[i + 1][1]],
+        [side * water[i + 1][0], 0.02, water[i + 1][1]], [side * water[i][0], 0.02, water[i][1]]];
+      // The side leaning away from us is drawn first.
+      for (const side of lean + x * 0.02 > 0 ? [1, -1] : [-1, 1]) {
+        for (let i = deck.length - 2; i >= 0; i--) {
+          face(flank(side, i), side < 0 ? '#f4f4f4' : '#c3c6dc', false);
+          const [a, b, c, d] = flank(side, i);
+          const part = (p, q, f) => p.map((v, j) => lerp(v, q[j], f));
+          face([part(a, d, 0.35), part(b, c, 0.35), part(b, c, 0.62), part(a, d, 0.62)], color, false);
+          spar(d, c, 0.012, '#14101c');
+        }
+      }
+      face([[-0.58, HIGH, -0.75], [0.58, HIGH, -0.75], [0.4, 0.02, -0.65], [-0.4, 0.02, -0.65]], '#e4e4f0'); // transom
+      const rim = deck.map(([dx, dz]) => [dx, HIGH, dz]);
+      face(rim.concat(rim.slice(0, -1).reverse().map(([dx, y, dz]) => [-dx, y, dz])), '#fff6e0');
+      // The cockpit, with its inner walls and wooden floor.
+      face([[-0.42, HIGH, -0.62], [0.42, HIGH, -0.62], [0.48, HIGH, 0], [0.3, HIGH, 0.5], [-0.3, HIGH, 0.5], [-0.48, HIGH, 0]], '#7a4a24');
+      face([[-0.32, HIGH - 0.12, -0.58], [0.32, HIGH - 0.12, -0.58], [0.36, HIGH - 0.1, 0], [0.22, HIGH - 0.02, 0.45],
+        [-0.22, HIGH - 0.02, 0.45], [-0.36, HIGH - 0.1, 0]], '#c9935a', false);
+      for (const dx of [-0.14, 0.14]) spar([dx, HIGH - 0.11, -0.56], [dx * 0.8, HIGH - 0.03, 0.42], 0.008, '#a87540');
+      spar([0, HIGH + 0.01, 0.62], [0, HIGH + 0.01, 1.85], 0.015, '#c9c9d6'); // the ridge of the foredeck
+      // The wind fills the sails to one side, the one the boat leans to.
+      const lee = lean >= 0 ? 1 : -1;
+      ctx.globalAlpha = crew ? 0.86 : 1; // buoys ahead show through your sails
+      face([[0, 2.25, 0.62], [lee * 0.3, 0.95, 0.95], [lee * 0.2, 0.55, 0.65], [0, 0.45, 1.8]], '#e8ecf8');
+      face([[0, 2.25, 0.62], [lee * 0.3, 0.95, 0.95], [lee * 0.2, 0.55, 0.65]], '#ffffff', false);
       ctx.globalAlpha = 1;
-      if (crew) person(who, kinds.surf(0.7), -11 * k, -3 * k, k * 0.72, 0);
-      poly([[-24 * k, -9 * k], [24 * k, -9 * k], [13 * k, 5 * k], [-13 * k, 5 * k]], '#14101c');
-      poly([[-22 * k, -8 * k], [22 * k, -8 * k], [12 * k, 4 * k], [-12 * k, 4 * k]], '#f4f4f4');
-      ctx.restore();
+      spar([0, HIGH, 0.55], [0, 2.75, 0.55], 0.05, '#c9935a');
+      const tack = [0, 0.78, 0.5], head = [0, 2.7, 0.52], clew = [lee * 0.92, 0.76, -0.45];
+      const belly = [lee * 0.82, 1.55, -0.08], fold = [lee * 0.5, 0.8, 0.05];
+      ctx.globalAlpha = crew ? 0.86 : 1;
+      face([tack, head, belly, clew], color);
+      face([head, belly, clew, fold], CardPaint.mix(color, '#2a1250', 0.28), false);
+      face([head, belly, [lee * 0.56, 1.7, 0.05]], CardPaint.mix(color, '#fff6d8', 0.45), false);
+      for (const f of [0.3, 0.55, 0.78]) { // battens
+        spar([0, lerp(0.72, 2.7, f), 0.5], head.map((v, i) => lerp(clew[i], v, f) + (i ? 0 : lee * 0.2 * Math.sin(Math.PI * f))), 0.006, '#ffffff');
+      }
+      ctx.globalAlpha = 1;
+      spar(tack, clew, 0.045, '#c9935a'); // the boom
+      if (crew) {
+        const seat = project(...on(-lee * 0.3, HIGH - 0.08, -0.28));
+        if (seat) {
+          ctx.save();
+          ctx.translate(seat.x, seat.y);
+          ctx.rotate(lean);
+          person(who, kinds.surf(0.9), 0, 0, (seat.s / 40) * 0.68, 0);
+          ctx.restore();
+        }
+        spar([0, HIGH + 0.2, -0.3], [0, HIGH + 0.04, -0.78], 0.03, '#c9935a'); // the tiller
+      }
+      spar([0, 0.28, -0.76], [0, -0.05, -0.82], 0.07, '#2a2e38'); // the rudder
     }
 
     function sailing(m, look) {
       const s = m.state, spec = m.spec, { w, h, bottom, portrait } = stage();
       const { camera, project, backdrop } = space;
-      Object.assign(camera, { x: s.x * 0.75, h: portrait ? 3.7 : 2.3, z: portrait ? -4.2 : -5.2, focal: portrait ? 170 : 150 });
+      Object.assign(camera, { x: s.x * 0.75, h: portrait ? 3.2 : 2.3, z: portrait ? -4.2 : -5.2, focal: portrait ? 170 : 150 });
       backdrop();
       strip(-90, 90, '#1f6fc0', camera.z + 0.4);
       const run = s.s * 0.9;
@@ -668,7 +806,7 @@
       for (const t of things) {
         if (t.rival) {
           const i = t.rival;
-          if (t.z > 1.5) dinghy(null, [0, -9, 9, -13, 13, 17][i], t.z, Math.sin(s.time * 1.5 + i) * 0.15, ['#d9283c', '#f9d56e', '#5be37d', '#8a5cc4', '#f4a13c'][i - 1]);
+          if (t.z > 1.5) dinghy(null, [0, -9, 9, -13, 13, 17][i], t.z, Math.sin(s.time * 1.5 + i) * 0.15, 0, ['#d9283c', '#f9d56e', '#5be37d', '#8a5cc4', '#f4a13c'][i - 1]);
           continue;
         }
         const b = t.buoy, p = project(b.x, 0, t.z);
@@ -685,7 +823,7 @@
         }
       }
       const lean = s.helm * 0.26; // into the turn
-      dinghy(look, s.x, 0, lean, '#74acdf', true);
+      dinghy(look, s.x, 0, lean + Math.sin(s.time * 2.3) * 0.03, s.helm * 0.42 + Math.sin(s.time * 0.9) * 0.05, '#4f8fe0', true);
       for (let i = 0; i < 8; i++) {
         const p = project(s.x + ((i % 4) - 1.5) * 0.25, 0, -0.6 - (i % 3) * 0.4);
         if (p) rect(p.x, p.y, 4, 2, '#e8f8ff');

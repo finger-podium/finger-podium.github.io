@@ -31,19 +31,61 @@
     };
   }
 
-  // The button at the top left of the menus, and how it and the in-game MENU look.
-  const backBox = ({ portrait, top }) => ({ x: 4, y: portrait ? top + 3 : 4, w: 60, h: 20 });
-  function drawBack({ rect, text }, b, label = '< BACK') {
-    rect(b.x - 1, b.y, b.w + 2, b.h, '#180a28'); rect(b.x, b.y - 1, b.w, b.h + 2, '#180a28');
-    rect(b.x, b.y, b.w, b.h, '#5a4a90');
-    rect(b.x, b.y, b.w, 2, '#a898e0');
-    rect(b.x, b.y + b.h - 3, b.w, 3, '#2a1c50');
-    // A word with an accent (MENÚ) sits lower, to keep the mark inside the button.
-    const low = /MENU|BACK/.test(label) && typeof I18n !== 'undefined' && I18n.language === 'es' ? 2 : 0;
-    text(label, b.x + b.w / 2, b.y + Math.floor((b.h - 10) / 2) + low, '#fff', 2, 'center');
+  // ---------- Buttons and panels, in the look of the cards ----------
+
+  const INK = '#180a28';
+  // Face, lit upper edge, shaded lower edge and the color of the writing.
+  const TONES = {
+    green: ['#42d878', '#a8ffc0', '#1c8a58', '#10300f'],
+    gold: ['#ffd23f', '#fff2a8', '#d8802a', '#14142a'],
+    purple: ['#5a4a90', '#a898e0', '#2a1c50', '#ffffff'],
+    blue: ['#2f5fb8', '#74acdf', '#1a3070', '#ffffff'],
+    red: ['#e8505b', '#ff9aa2', '#8c1f3a', '#14142a'],
+    plum: ['#7a3490', '#c47ad8', '#44185a', '#ffffff'],
+    dim: ['#2a1c50', '#4b3a80', '#1a1038', '#8890b0'],
+  };
+
+  const framed = (rect, b, color) => {
+    rect(b.x - 1, b.y, b.w + 2, b.h, color);
+    rect(b.x, b.y - 1, b.w, b.h + 2, color);
+  };
+
+  // A raised pixel button; `down` presses it in. Returns the color to write on it.
+  function drawKey({ rect }, b, tone = 'purple', down = false) {
+    const [face, lit, dark, ink] = TONES[tone] || TONES.purple;
+    const y = b.y + (down ? 2 : 0);
+    framed(rect, { x: b.x, y, w: b.w, h: b.h - (down ? 2 : 0) }, INK);
+    rect(b.x, y, b.w, b.h - (down ? 2 : 0), face);
+    rect(b.x, y, b.w, Math.min(2, b.h / 6), lit);
+    if (!down) rect(b.x, b.y + b.h - 3, b.w, 3, dark);
+    return ink;
   }
 
-  const api = { backBox, drawBack, compute, isPhone, LANDSCAPE };
+  // A key with its word in the middle, in large letters when there is room.
+  function drawButton(view, b, label, tone = 'purple', { down = false, large = false } = {}) {
+    const ink = drawKey(view, b, tone, down);
+    const word = typeof I18n !== 'undefined' ? I18n.t(String(label).toUpperCase()) : String(label);
+    const size = large && b.h >= 18 && word.length * 8 <= b.w - 4 ? 2 : 1;
+    view.text(label, b.x + b.w / 2, b.y + Math.floor((b.h - 5 * size) / 2) - 1 + (down ? 1 : 0), ink, size, 'center');
+  }
+
+  // A box that holds text or pictures, with a rim of color.
+  function drawPanel({ rect }, b, { face = '#241750', rim = '#4b3a80' } = {}) {
+    framed(rect, { x: b.x - 1, y: b.y - 1, w: b.w + 2, h: b.h + 2 }, INK);
+    framed(rect, b, rim);
+    rect(b.x + 1, b.y + 1, b.w - 2, b.h - 2, face);
+  }
+
+  // The button at the top left of the menus, and how it and the in-game MENU look.
+  const backBox = ({ portrait, top }) => ({ x: 4, y: portrait ? top + 3 : 4, w: 60, h: 20 });
+  function drawBack(view, b, label = '< BACK') {
+    drawKey(view, b, 'purple');
+    // A word with an accent (MENÚ) sits lower, to keep the mark inside the button.
+    const low = /MENU|BACK/.test(label) && typeof I18n !== 'undefined' && I18n.language === 'es' ? 2 : 0;
+    view.text(label, b.x + b.w / 2, b.y + Math.floor((b.h - 10) / 2) + low, '#fff', 2, 'center');
+  }
+
+  const api = { backBox, drawBack, drawKey, drawButton, drawPanel, TONES, compute, isPhone, LANDSCAPE };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Layout = api;
 })(this);

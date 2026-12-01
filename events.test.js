@@ -437,15 +437,12 @@ test('swimming: stopping only lets the water slow the swimmer down', () => {
   assert.ok(!('air' in m.state));
 });
 
-test('canoe: each button takes the boat to its side', () => {
-  for (const [side, sign] of [['left', -1], ['right', 1]]) {
-    const tap = underway('canoe'), hold = underway('canoe'), still = underway('canoe');
-    Events.act(tap, { type: 'press', side });
-    runFor(tap, 0.5);
-    for (let t = 0; t < 0.5; t += DT) Events.step(hold, DT, { ...IDLE, steer: sign });
+test('canoe: tilting takes the boat to that side', () => {
+  for (const sign of [-1, 1]) {
+    const leaning = underway('canoe'), still = underway('canoe');
+    tilted(leaning, 0.5, sign * 25);
     runFor(still, 0.5);
-    assert.ok((tap.state.x - still.state.x) * sign > 0.08, `${tap.state.x}`);
-    assert.ok((hold.state.x - still.state.x) * sign > 0.3, `${hold.state.x}`);
+    assert.ok((leaning.state.x - still.state.x) * sign > 0.2, `${leaning.state.x}`);
   }
 });
 
@@ -478,23 +475,18 @@ test('canoe: a hit from behind pushes ahead, running into a rival slows down', (
   assert.ok(crashed.s.speed < 3.5, `${crashed.s.speed}`);
 });
 
-test('canoe: tilting the phone does nothing', () => {
-  const leaning = underway('canoe'), still = underway('canoe');
-  tilted(leaning, 1, 30);
-  runFor(still, 1);
-  assert.strictEqual(leaning.state.x, still.state.x);
-});
-
-test('canoe: strokes on one side count as much as alternate ones', () => {
+test('canoe: only strokes that change side push the boat', () => {
   const paddle = (sides) => {
     const m = underway('canoe');
     for (let i = 0; i < 8; i++) {
       Events.act(m, { type: 'press', side: sides[i % 2] });
       runFor(m, 0.3);
     }
-    return m.state.s;
+    return m.state;
   };
-  assert.ok(Math.abs(paddle(['left', 'right']) - paddle(['left', 'left'])) < 0.01);
+  const turns = paddle(['left', 'right']), same = paddle(['left', 'left']);
+  assert.ok(turns.s - same.s > 1.5, `${turns.s} ${same.s}`);
+  assert.strictEqual(same.flash.text, 'OTHER SIDE!');
 });
 
 test('canoe: rushed strokes pull less than strokes in time', () => {

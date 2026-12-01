@@ -167,11 +167,15 @@
       const bottom = Math.min(H, Math.ceil(Math.max(...boxes.map((b) => b[3]))) + 1);
       const wide = right - left, high = bottom - top;
       if (wide <= 0 || high <= 0) return;
-      const tests = shapes.map(([kind, p]) => SHAPES[kind](p));
       const hit = new Uint8Array(wide * high);
-      for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) {
-        if (tests.some((t) => t(left + x + 0.5, top + y + 0.5))) hit[y * wide + x] = 1;
-      }
+      shapes.forEach(([kind, p], n) => {
+        const test = SHAPES[kind](p), b = boxes[n];
+        const x0 = Math.max(0, Math.floor(b[0]) - left), x1 = Math.min(wide, Math.ceil(b[2]) - left + 1);
+        const y0 = Math.max(0, Math.floor(b[1]) - top), y1 = Math.min(high, Math.ceil(b[3]) - top + 1);
+        for (let y = y0; y < y1; y++) for (let x = x0, i = y * wide + x0; x < x1; x++, i++) {
+          if (!hit[i] && test(left + x + 0.5, top + y + 0.5)) hit[i] = 1;
+        }
+      });
       const on = (x, y) => x >= 0 && y >= 0 && x < wide && y < high && hit[y * wide + x] === 1;
       // Small figures keep their color: rims would swallow them.
       const rims = shade && Math.min(wide, high) > 4;
@@ -222,35 +226,59 @@
     const add = (depth, shapes, color, options) => parts.push({ depth, shapes, color, options });
     const between = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f);
 
-    for (const leg of bones.legs) {
-      const depth = deep(leg.knee, leg.foot) + 0.5;
-      add(depth, [capsule(leg.hip, leg.knee, 4.3, 3.1), capsule(leg.knee, leg.foot, 3.1, 2.2)], look.skin);
-      add(depth - 0.01, [capsule(leg.hip, between(leg.hip, leg.knee, 0.55), 5, 4.2)], kit.short, { edge: false });
-      const [x, y, z] = leg.foot;
-      add(depth - 0.02, [capsule([x, y - 0.2, z - 0.5], [x, y - 0.4, z + 4], 2.9, 2.5)], kit.shoe);
-    }
-
-    // Trunk: wider seen head on than from the side.
-    const { hip, neck, head } = bones;
+    const { hip, neck } = bones;
+    const head = between(neck, bones.head, 0.9); // set close on the shoulders
     const [nu, nv] = at(neck), [hu, hv] = at(hip);
-    const chest = (Math.abs(9.6 * cos) + Math.abs(5 * sin)) * k;
-    const waist = (Math.abs(7.4 * cos) + Math.abs(4.8 * sin)) * k;
+    // Half widths, wider seen head on than from the side.
+    const half = (front, side) => (Math.abs(front * cos) + Math.abs(side * sin)) * k;
+    const chest = half(9.1, 5), ribs = half(7.6, 4.9), waist = half(6.3, 4.2), seat = half(7.2, 4.9);
     const trunk = deep(neck, hip);
-    const across = (u, v, half) => [u - half, v, u + half, v];
+    const down = (f, w) => [[nu + (hu - nu) * f - w, nv + (hv - nv) * f], [nu + (hu - nu) * f + w, nv + (hv - nv) * f]];
+
+    // Legs: thigh, calf and ankle as one piece, and the shoe under it.
+    const legs = bones.legs.map((leg) => {
+      const joint = [leg.hip[0] * 0.84, leg.hip[1], leg.hip[2]];
+      const calf = between(leg.knee, leg.foot, 0.34);
+      return { ...leg, joint, calf, depth: deep(leg.knee, leg.foot) + 0.5 };
+    });
+    for (const { joint, knee, calf, foot, depth } of legs) {
+      add(depth, [capsule(joint, knee, 4.4, 2.8), capsule(knee, calf, 2.8, 3.1), capsule(calf, foot, 3.1, 1.7)], look.skin);
+      const [x, y, z] = foot;
+      add(depth - 0.02, [capsule([x, y - 0.1, z - 0.8], [x, y - 0.5, z + 3.8], 2.6, 2.1)], kit.shoe);
+    }
+    // The shorts are one garment: seat and thighs, without seams between them unless
+    // one leg passes behind the other.
+    const thigh = (leg) => capsule(leg.joint, between(leg.joint, leg.knee, 0.56), 4.9, 3.9);
+    const hips = ['poly', [...down(0.78, waist).flat(), hu + seat, hv + 0.8 * k, hu + seat * 0.6, hv + 2.6 * k,
+      hu - seat * 0.6, hv + 2.6 * k, hu - seat, hv + 0.8 * k]];
+    const apart = legs[0].depth - legs[1].depth;
+    const far = Math.abs(apart) > 3.5 ? legs[apart > 0 ? 0 : 1] : null;
+    if (far) add(far.depth - 0.01, [thigh(far)], kit.short);
+    add(Math.min(trunk, ...legs.filter((l) => l !== far).map((l) => l.depth)) - 0.03,
+      [hips, ...legs.filter((l) => l !== far).map(thigh)], kit.short);
+
+    // Arms hang from just inside the shoulders. One that stays beside the trunk goes
+    // behind it, and its sleeve is cut in one piece with the shirt.
+    const arms = bones.arms.map((arm) => {
+      if (!arm) return null;
+      const shoulder = [arm.shoulder[0] * 0.8, arm.shoulder[1] - 1.3, arm.shoulder[2]];
+      const front = Math.min(deep(arm.elbow), deep(arm.hand)) < trunk - 3.2;
+      return { ...arm, shoulder, front, sleeve: capsule(shoulder, between(shoulder, arm.elbow, 0.5), 3, 2.75) };
+    });
+    // The shirt: neck slope, round shoulders and a body that narrows to the waist.
     add(trunk, [
-      ['poly', [nu - chest, nv + k, nu + chest, nv + k, hu + waist, hv - 3 * k, hu - waist, hv - 3 * k]],
-      ['capsule', [...across(nu, nv + 2.4 * k, Math.max(0, chest - 2.6 * k)), r(3), r(3)]],
+      ['poly', [nu - 2.6 * k, nv - 1.2 * k, nu + 2.6 * k, nv - 1.2 * k, nu + chest, nv + 2.6 * k,
+        ...down(0.42, ribs)[1], ...down(0.8, waist)[1], ...down(0.8, waist)[0], ...down(0.42, ribs)[0], nu - chest, nv + 2.6 * k]],
+      ['capsule', [nu - Math.max(0, chest - 2.8 * k), nv + 3.2 * k, nu + Math.max(0, chest - 2.8 * k), nv + 3.2 * k, r(3), r(3)]],
+      ...arms.filter((a) => a && !a.front).map((a) => a.sleeve),
     ], kit.shirt);
     // The stripe runs down the middle of the back and of the chest.
     const toward = cos > 0 ? -5 : 5, shift = toward * sin * k;
-    const stripe = 3 * Math.abs(cos) * k;
+    const stripe = 2.8 * Math.abs(cos) * k;
     if (kit.stripe && kit.stripe !== kit.shirt && stripe > 0.7) {
-      add(trunk - 0.01, [['poly', [nu + shift - stripe, nv + 1.5 * k, nu + shift + stripe, nv + 1.5 * k,
-        hu + shift + stripe, hv - 3 * k, hu + shift - stripe, hv - 3 * k]]], kit.stripe, { edge: false, shade: false });
+      add(trunk - 0.01, [['poly', [nu + shift - stripe, nv + 0.4 * k, nu + shift + stripe, nv + 0.4 * k,
+        hu + shift + stripe, hv - 5.4 * k, hu + shift - stripe, hv - 5.4 * k]]], kit.stripe, { edge: false, shade: false });
     }
-    add(trunk - 0.02, [
-      ['poly', [hu - waist, hv - 4 * k, hu + waist, hv - 4 * k, hu + waist + k, hv + 2.5 * k, hu - waist - k, hv + 2.5 * k]],
-    ], kit.short);
 
     // Number behind, flag in front.
     const middle = (f) => [nu + (hu - nu) * f + shift, nv + (hv - nv) * f];
@@ -286,29 +314,27 @@
       }
     }
 
-    // Arms.
-    bones.arms.forEach((arm, i) => {
+    // Arms: shoulder to elbow, a forearm that swells and thins, and the hand.
+    arms.forEach((arm, i) => {
       if (!arm) return;
-      const { shoulder, elbow, hand } = arm;
-      const depth = deep(elbow, hand) - 0.6;
-      add(depth, [capsule(shoulder, elbow, 3, 2.4), capsule(elbow, hand, 2.4, 1.9), oval(hand, 2.3)], look.skin);
-      add(depth - 0.01, [capsule(shoulder, between(shoulder, elbow, 0.5), 3.5, 3)], kit.shirt, { edge: false });
+      const { shoulder, elbow, hand, front } = arm;
+      const depth = front ? deep(elbow, hand) - 0.6 : Math.max(trunk + 0.2, deep(elbow, hand));
+      const muscle = between(elbow, hand, 0.3);
+      add(depth, [capsule(shoulder, elbow, 3, 2.2), capsule(elbow, muscle, 2.2, 2.55), capsule(muscle, hand, 2.55, 1.5),
+        oval(between(elbow, hand, 1.06), 2.15)], look.skin);
+      if (front) add(depth - 0.01, [arm.sleeve], kit.shirt, { edge: false });
       if (!bones.glove) return;
-      add(depth - 0.02, [capsule(between(hand, elbow, 0.5), hand, 3.2, 3.2)], cuffColor(kit, bones.glove));
+      add(depth - 0.02, [capsule(between(hand, elbow, 0.5), hand, 3, 3.2)], cuffColor(kit, bones.glove));
       add(depth - 0.03, [oval(hand, 5.4, 5)], bones.glove);
       const inward = -Math.sign(hand[0] || (i ? 1 : -1));
       add(depth - 0.04, [oval([hand[0] + inward * 3.6, hand[1] - 1.5, hand[2] + 1.5], 2.6, 3)], bones.glove);
     });
 
     // Head: hair on the crown and the back, a headband, and the face where it looks.
-    const radius = 6.7;
+    const radius = 6.3;
     const [cu, cv] = at(head), R = r(radius);
     const headDepth = deep(head) - 1;
-    add(headDepth + 0.1, [capsule(neck, head, 2.8)], look.skin, { edge: false });
-    for (const side of [-1, 1]) { // ears
-      const ear = [head[0] + side * (radius - 0.3), head[1] - 1, head[2] - 0.5];
-      add(deep(ear) - 1, [oval(ear, 1.6, 2.2)], look.skin);
-    }
+    add(headDepth + 0.1, [capsule([neck[0], neck[1] - 0.5, neck[2]], head, 3.1, 2.7)], look.skin, { edge: false });
     const colorAt = (x, y) => {
       const nx = (x - cu) / R, up = (cv - y) / R;
       const nz = Math.sqrt(Math.max(0, 1 - nx * nx - up * up)); // towards the viewer
@@ -317,7 +343,11 @@
       if (up > 0.52 || (mz < -0.15 && up > -0.45) || (mz < 0.35 && up > 0.2)) return look.hair;
       return null;
     };
-    add(headDepth, [['oval', [cu, cv, R, R * 1.02]]], look.skin, { colorAt });
+    // A skull and a jaw, with the nose showing in profile: no ears sticking out.
+    const jaw = at([head[0], head[1] - 2.3, head[2] + 0.9]);
+    const skull = [['oval', [cu, cv - 0.4 * k, R * 0.97, R]], ['oval', [jaw[0], jaw[1], r(4.7), r(4.3)]]];
+    if (Math.abs(sin) > 0.55) skull.push(oval([head[0], head[1] - 1.6, head[2] + radius - 0.4], 1.25, 1.2));
+    add(headDepth, skull, look.skin, { colorAt });
     const mood = bones.face;
     const features = [];
     const feature = (x, y, w, h, color) => {
@@ -396,47 +426,81 @@
     return { parts: parts.sort((a, b) => b.depth - a.depth), back: { cos, nu, nv, hv, shift, chest, trunk } };
   }
 
-  const SPRITES = 700; // pictures kept
+  // Pictures kept: so many, and so many pixels in all.
+  const SPRITES = 900, PIXELS = 5e6;
+  const TURNS = 64; // directions an athlete is drawn from
+
+  // A skeleton rounded to steps of `step` model units (small values, like how far a
+  // movement has got, more finely): what makes two pictures the same.
+  function rounded(value, step) {
+    if (typeof value === 'number') {
+      const by = Math.abs(value) < 2 ? 0.25 : step;
+      return Math.round(value / by) * by;
+    }
+    if (!value || typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map((v) => rounded(v, step));
+    const out = {};
+    for (const key in value) out[key] = rounded(value[key], step);
+    return out;
+  }
 
   function createAvatar(Countries, Font) {
     const sprites = new Map();
-    let scratch = null; // reused by the limbs painted on the fly
+    let pixels = 0;
+
+    // The picture under `key`, painted by make() the first time.
+    function kept(key, make) {
+      let made = sprites.get(key);
+      if (made) sprites.delete(key); // the most used stay at the end
+      else {
+        made = make();
+        pixels += made.picture.width * made.picture.height;
+      }
+      sprites.set(key, made);
+      while (sprites.size > SPRITES || (pixels > PIXELS && sprites.size > 1)) {
+        const [old, { picture }] = sprites.entries().next().value;
+        sprites.delete(old);
+        pixels -= picture.width * picture.height;
+      }
+      return made;
+    }
+
+    // Paints `parts` (see figure) on a board just large enough: {picture, left, top}.
+    function painted(parts) {
+      const boxes = parts.flatMap((p) => (p.shapes || []).map(bounds));
+      const left = Math.floor(Math.min(...boxes.map((b) => b[0]))) - 2;
+      const top = Math.floor(Math.min(...boxes.map((b) => b[1]))) - 2;
+      const b = board(Math.ceil(Math.max(...boxes.map((q) => q[2]))) + 2 - left,
+        Math.ceil(Math.max(...boxes.map((q) => q[3]))) + 2 - top);
+      const moved = ([kind, p]) => [kind, p.map((v, i) => {
+        if ((kind === 'oval' && i > 1) || (kind === 'capsule' && i > 3)) return v;
+        return v - (i % 2 ? top : left);
+      })];
+      for (const part of parts) {
+        if (!part.shapes) {
+          part.after({ dot: (x, y, w, h, c) => b.dot(x - left, y - top, w, h, c) });
+          continue;
+        }
+        const colorAt = part.options && part.options.colorAt;
+        b.solid(part.shapes.map(moved), part.color, colorAt
+          ? { ...part.options, colorAt: (x, y) => colorAt(x + left, y + top) } : part.options);
+      }
+      b.outline();
+      return { picture: b.canvas(), left, top };
+    }
 
     // A picture of the figure and where its corner goes, relative to the feet.
     function sprite(look, bones, yaw, k) {
-      const { parts, back } = figure(Countries, Font, look, bones, yaw, k);
-      const key = JSON.stringify([look.skin, look.hair, look.kit, look.country, !!look.headband, k,
-        parts.map((p) => (p.shapes ? [p.color, p.shapes] : p.key))],
-      (_, v) => (typeof v === 'number' ? Math.round(v * 2) / 2 : v));
-      let made = sprites.get(key);
-      if (made) {
-        sprites.delete(key); // the most used stay at the end
-      } else {
-        const boxes = parts.flatMap((p) => (p.shapes || []).map(bounds));
-        const left = Math.floor(Math.min(...boxes.map((b) => b[0]))) - 2;
-        const top = Math.floor(Math.min(...boxes.map((b) => b[1]))) - 2;
-        const W = Math.ceil(Math.max(...boxes.map((b) => b[2]))) + 2 - left;
-        const H = Math.ceil(Math.max(...boxes.map((b) => b[3]))) + 2 - top;
-        const b = board(W, H);
-        const moved = ([kind, p]) => [kind, p.map((v, i) => {
-          if ((kind === 'oval' && i > 1) || (kind === 'capsule' && i > 3)) return v;
-          return v - (i % 2 ? top : left);
-        })];
-        for (const part of parts) {
-          if (!part.shapes) {
-            part.after({ dot: (x, y, w, h, c) => b.dot(x - left, y - top, w, h, c) });
-            continue;
-          }
-          const colorAt = part.options && part.options.colorAt;
-          b.solid(part.shapes.map(moved), part.color, colorAt
-            ? { ...part.options, colorAt: (x, y) => colorAt(x + left, y + top) } : part.options);
-        }
-        b.outline();
-        made = { picture: b.canvas(), x: left - FEET_X * k, y: top - FEET_Y * k };
-      }
-      sprites.set(key, made);
-      if (sprites.size > SPRITES) sprites.delete(sprites.keys().next().value);
-      return { ...made, back };
+      const turn = Math.round((yaw / (Math.PI * 2)) * TURNS);
+      const seen = ((turn % TURNS) + TURNS) % TURNS;
+      // Big figures move in coarser steps: fewer pictures to paint.
+      const posed = rounded(bones, k > 1.5 ? 1.5 : 1);
+      const key = `${look.skin}${look.hair}${look.kit.shirt}${look.kit.short}${look.kit.shoe}${look.country}${look.number}${!!look.headband} ${k} ${seen} ${JSON.stringify(posed)}`;
+      return kept(key, () => {
+        const { parts, back } = figure(Countries, Font, look, posed, (seen / TURNS) * Math.PI * 2, k);
+        const { picture, left, top } = painted(parts);
+        return { picture, back, x: left - FEET_X * k, y: top - FEET_Y * k };
+      });
     }
 
     // The surname across the shoulders, in pixels as fine as the screen allows.
@@ -465,7 +529,8 @@
     // Paints the athlete with the feet at (x, y). A move may `roll` the figure around its
     // middle: head towards the right of an athlete seen from the side.
     function draw(ctx, x, y, scale, look, pose, yaw = 0) {
-      const k = Math.max(0.1, Math.round(scale * 20) / 20);
+      const steps = scale > 1.5 ? 10 : 20;
+      const k = Math.max(0.1, Math.round(scale * steps) / steps);
       // A stride has twenty drawings, so that the pictures of a race come round again.
       if (pose.cycle !== undefined) pose = { ...pose, cycle: Math.round(pose.cycle * 10) / 10 };
       const bones = skeleton(look, pose);
@@ -487,22 +552,40 @@
       ctx.restore();
     }
 
-    // The same limbs painted straight on a context, for the ones that come
-    // close to the camera. Coordinates are the context's.
+    // The same limbs painted straight on a context, for the ones that come close to
+    // the camera. Coordinates are the context's; widths and points snap to a grid so
+    // that a repeated movement finds its pictures already painted.
     function parts(ctx) {
       return {
         chain(points, widths, colors) {
-          const shapes = points.slice(1).map((p, i) => ['capsule', [...points[i], ...p, widths[i] / 2, widths[i] / 2]]);
-          const boxes = shapes.map(bounds);
-          const left = Math.floor(Math.min(...boxes.map((b) => b[0]))) - 2;
-          const top = Math.floor(Math.min(...boxes.map((b) => b[1]))) - 2;
-          const b = board(Math.ceil(Math.max(...boxes.map((q) => q[2]))) + 2 - left,
-            Math.ceil(Math.max(...boxes.map((q) => q[3]))) + 2 - top);
-          shapes.forEach(([kind, p], i) => b.solid([[kind, p.map((v, n) => (n > 3 ? v : v - (n % 2 ? top : left)))]], colors[i]));
-          b.outline();
-          // They change every frame, so they share one canvas.
-          scratch = b.canvas(scratch || document.createElement('canvas'));
-          ctx.drawImage(scratch, 0, 0, b.W, b.H, left, top, b.W, b.H);
+          // The thicker the limb, the coarser the grid: the difference doesn't show.
+          const step = Math.max(2, Math.round(Math.max(...widths) / 6));
+          const snap = (v) => Math.round(v / step) * step;
+          const [x0, y0] = points[0].map(Math.round);
+          const from = points.map(([x, y]) => [snap(x - x0), snap(y - y0)]);
+          const wide = widths.map((w) => Math.max(1, Math.round(w / 2) * 2));
+          const made = kept(`chain ${from} ${wide} ${colors}`, () => painted(from.slice(1).map((p, i) => ({
+            shapes: [['capsule', [...from[i], ...p, wide[i] / 2, wide[i] / 2]]], color: colors[i],
+          }))));
+          ctx.drawImage(made.picture, x0 + made.left, y0 + made.top);
+        },
+        // A boxing glove of radius r with its thumb on the side `inner`.
+        glove(x, y, r, color, inner) {
+          const size = Math.max(3, Math.round(r));
+          const made = kept(`glove ${size} ${color} ${Math.sign(inner)}`, () => {
+            const side = Math.sign(inner) || 1;
+            return painted([
+              { shapes: [['capsule', [-size * 0.12, 0, size * 0.12, 0, size * 0.93, size * 0.93]]], color },
+              { shapes: [['capsule', [side * size * 0.7, -size * 0.05, side * size * 0.6, size * 0.45, size * 0.34, size * 0.34]]], color },
+            ]);
+          });
+          ctx.drawImage(made.picture, Math.round(x) + made.left, Math.round(y) + made.top);
+        },
+        // A picture of any parts (see figure), painted once under `key`, with its
+        // origin at (x, y).
+        piece(key, x, y, make) {
+          const made = kept(`piece ${key}`, () => painted(make()));
+          ctx.drawImage(made.picture, Math.round(x) + made.left, Math.round(y) + made.top);
         },
       };
     }
@@ -527,5 +610,5 @@
     };
   }
 
-  root.Avatar = { createAvatar, lookFor, cuffColor, surname, skeleton };
+  root.Avatar = { createAvatar, lookFor, cuffColor, surname, skeleton, mix };
 })(this);

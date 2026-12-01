@@ -304,13 +304,12 @@
         // With the bar leaning, only the low side asks to be tapped.
         if (phase === 'pull' && unstable()) lit = Math.sign(tilt) === sign;
         if (phase === 'hold') lit = contest.markers[side].stopped === null;
-        const x = at.x[i], y = at.y + (down ? 2 : 0);
-        rect(x, at.y + 3, at.w, at.h, '#10101c');
-        rect(x, y, at.w, at.h, lit ? '#f9d56e' : '#6a6a88');
-        if (lit) rect(x + 3, y + 3, at.w - 6, 3, '#fff6d0');
-        if (down) rect(x + 3, y + 5, at.w - 6, 3, '#ffffff');
+        const x = at.x[i];
+        const box = { x, y: at.y, w: at.w, h: at.h + 3 };
+        root.Layout.drawKey(view, box, lit ? 'gold' : 'purple', down);
         const label = I18n.t(mobile.isTouch() ? name : letter);
-        text(label, x + at.w / 2, y + at.h / 2 - 5, '#10101c', label.length * 8 > at.w - 4 ? 1 : 2, 'center');
+        text(label, x + at.w / 2, at.y + at.h / 2 - 5 + (down ? 2 : 0), lit ? '#14142a' : '#ffffff',
+          label.length * 8 > at.w - 4 ? 1 : 2, 'center');
       });
     }
 

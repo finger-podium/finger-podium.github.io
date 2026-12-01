@@ -75,10 +75,7 @@
     const { ACTIONS, STATS } = Career;
 
     const background = () => Backdrops.menu(view);
-    const button = (b, label, color, ink = '#14142a') => {
-      rect(b.x, b.y, b.w, b.h, color);
-      text(label, b.x + b.w / 2, b.y + Math.floor((b.h - 5) / 2), ink, 1, 'center');
-    };
+    const button = (b, label, tone) => Back.drawButton(view, b, label, tone, { large: true });
     function header(title) {
       const b = layout();
       background();
@@ -87,9 +84,13 @@
     }
     function bar(x, y, w, id, tall = 5) {
       const value = store.career.stats[id];
-      rect(x, y, w, tall, '#05050f');
+      rect(x - 1, y - 1, w + 2, tall + 2, '#180a28');
+      rect(x, y, w, tall, '#120a2a');
       rect(x, y, Math.round((w * value) / Career.MAX), tall, COLORS[id]);
-      for (let i = 1; i < 5; i++) rect(x + Math.round((w * i) / 5), y, 1, tall, '#14142a');
+      ctx.globalAlpha = 0.45; // lit along the top
+      rect(x, y, Math.round((w * value) / Career.MAX), 1, '#ffffff');
+      ctx.globalAlpha = 1;
+      for (let i = 1; i < 5; i++) rect(x + Math.round((w * i) / 5), y, 1, tall, '#241750');
       // What the events ask for.
       rect(x + Math.round((w * Career.MIN) / Career.MAX), y - 1, 1, tall + 2, '#ffffff');
     }
@@ -121,7 +122,7 @@
     // The athlete doing the exercise, standing when there is none.
     function exercise(b, now) {
       const s = b.stage;
-      rect(s.x, s.y, s.w, s.h, '#0d0d1f');
+      Back.drawPanel(view, s);
       const cx = s.x + s.w / 2;
       const scale = Math.min(1.3, (s.h - 14) / 96);
       const floor = Math.round(s.y + s.h - 6);
@@ -132,7 +133,8 @@
       ctx.beginPath();
       ctx.rect(s.x, s.y, s.w, s.h);
       ctx.clip();
-      rect(s.x, floor, s.w, 2, '#5a5a80');
+      // A gym: a lit wall and a wooden floor.
+      Backdrops.stage(ctx, s.x + 1, s.y + 1, s.w - 2, s.h - 2, floor);
       let move = kinds.run(0, 0), yaw = Math.PI, x = cx, y = floor;
       if (doing === 'run') {
         move = kinds.run(t * 3); yaw = SIDE;
@@ -207,27 +209,28 @@
       const b = layout();
       header('TRAINING');
       exercise(b, now);
+      Back.drawPanel(view, box(b.bars.x - 3, b.bars.y - 3, b.bars.w + 6, STATS.length * b.bars.step + 3));
       STATS.forEach((stat, i) => {
         const y = b.bars.y + i * b.bars.step;
-        text(stat.name, b.bars.x, y, '#9ab');
+        text(stat.name, b.bars.x, y, '#d8d0f0');
         bar(b.bars.x + 46, y, b.bars.w - 64, stat.id);
         text(`${store.career.stats[stat.id]}`, b.bars.x + b.bars.w, y, '#fff', 1, 'right');
       });
       const wait = Career.wait(store.career);
       ACTIONS.forEach((a, i) => {
         const c = b.action(i);
-        if (!touch && !wait && i === focus) rect(c.x - 1, c.y - 1, c.w + 2, c.h + 2, '#ffffff');
-        rect(c.x, c.y, c.w, c.h, a.risky ? '#5a2b6e' : '#2b4a78');
+        if (!touch && !wait && i === focus) rect(c.x - 2, c.y - 2, c.w + 4, c.h + 4, '#ffffff');
+        Back.drawKey(view, c, a.risky ? 'plum' : 'blue');
         // The name and, below it, what it does to the bars: two to a line.
         const gains = a.risky ? [] : Object.keys(a.gain).map((id) => `+${I18n.t(STATS.find((s) => s.id === id).name)}`);
         const lines = a.risky ? ['+ ONE BAR FULL', `- ${-a.others} THE OTHERS`]
           : [gains.slice(0, 2).join(' '), ...gains.slice(2)];
-        const top = c.y + Math.round((c.h - 7 - lines.length * 7) / 2) + 1;
+        const top = c.y + Math.round((c.h - 7 - lines.length * 7) / 2);
         text(a.name, c.x + c.w / 2, top, '#fff', 1, 'center');
-        lines.forEach((line, n) => text(line, c.x + c.w / 2, top + 8 + n * 7, a.risky ? '#f9d56e' : '#74acdf', 1, 'center'));
+        lines.forEach((line, n) => text(line, c.x + c.w / 2, top + 8 + n * 7, a.risky ? '#f9d56e' : '#b8e0ff', 1, 'center'));
       });
       if (wait) resting(wait);
-      button(b.other, 'SEE MY ATHLETE', '#f9d56e');
+      button(b.other, 'SEE MY ATHLETE', 'gold');
     }
 
     // A see-through window over the buttons until the next session.
@@ -235,12 +238,11 @@
       const b = layout();
       const first = b.action(0), last = b.action(ACTIONS.length - 1);
       const area = box(first.x - 2, first.y - 2, last.x + last.w - first.x + 4, last.y + last.h - first.y + 4);
-      ctx.globalAlpha = 0.82;
-      rect(area.x, area.y, area.w, area.h, '#05050f');
+      ctx.globalAlpha = 0.6;
+      rect(area.x - 2, area.y - 2, area.w + 4, area.h + 6, '#0a0620');
       ctx.globalAlpha = 1;
-      for (const [x, y, w, h] of [[0, 0, area.w, 1], [0, area.h - 1, area.w, 1], [0, 0, 1, area.h], [area.w - 1, 0, 1, area.h]]) {
-        rect(area.x + x, area.y + y, w, h, '#f9d56e');
-      }
+      const middle = Math.round(area.y + area.h / 2);
+      Back.drawPanel(view, box(area.x + 6, middle - 46, area.w - 12, 78), { rim: '#f9d56e' });
       const cx = area.x + area.w / 2, cy = Math.round(area.y + area.h / 2);
       text('RESTING', cx, cy - 36, '#f9d56e', 2, 'center');
       const minutes = Math.round(Career.resting(store.career) / 60000);
@@ -258,13 +260,14 @@
       STATS.forEach((stat, i) => {
         const r = b.stat(i);
         const helps = Object.entries(Career.EVENTS).filter(([, e]) => e[1] === stat.id);
-        rect(r.x, r.y, r.w, r.h, '#1f1f3a');
+        Back.drawPanel(view, r);
+        rect(r.x + 1, r.y + 1, 2, r.h - 2, COLORS[stat.id]);
         text(stat.name, r.x + 4, r.y + 3, '#fff');
         text(`${career.stats[stat.id]}%`, r.x + r.w - 4, r.y + 3, COLORS[stat.id], 1, 'right');
         if (portrait) bar(r.x + 4, r.y + 11, r.w - 8, stat.id, 6);
         else bar(r.x + 48, r.y + 2, r.w - 76, stat.id, 6);
         // The events this bar matters most to, gold ones lit.
-        let x = r.x + 4, y = r.y + (portrait ? 20 : 11);
+        let x = r.x + 4, y = r.y + (portrait ? 20 : 10);
         for (const [id, [short]] of helps) {
           const locked = Career.missing(career, id).length > 0;
           const wide = I18n.t(short).length * 4 + 5;
@@ -274,7 +277,7 @@
           x += wide;
         }
       });
-      button(b.link, 'GO TRAIN', '#5be37d', '#10300f');
+      button(b.link, 'GO TRAIN', 'green');
     }
 
     // ---------- Champion ----------

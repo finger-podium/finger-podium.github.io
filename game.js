@@ -817,8 +817,8 @@
   }
 
   function panel(x, y, w, h) {
-    ctx.globalAlpha = 0.84;
-    rect(x, y, w, h, '#10101c');
+    ctx.globalAlpha = 0.92;
+    Layout.drawPanel(view, { x, y, w, h }, { face: '#1c1038', rim: '#7a64b8' });
     ctx.globalAlpha = 1;
   }
 
@@ -861,9 +861,10 @@
       '#10101c', 1, 'center');
   }
 
+  // The screens name a button by the color it had: green, gold, red, grey or off.
+  const BUTTON_TONES = { '#5be37d': 'green', '#f9d56e': 'gold', '#e8505b': 'red', '#556': 'dim' };
   function drawButton(b, label, color) {
-    rect(b.x, b.y, b.w, b.h, color);
-    text(label, b.x + b.w / 2, b.y + Math.floor((b.h - 5) / 2), '#10101c', 1, 'center');
+    Layout.drawButton(view, b, label, BUTTON_TONES[color] || 'purple');
   }
 
   // The starter's calls, in the middle of the sky.
