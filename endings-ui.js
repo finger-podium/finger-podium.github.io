@@ -10,25 +10,25 @@
   // The words of each ending. {} stands for a name or a number.
   const STORIES = {
     robot: {
-      name: 'THE ROBOT',
+      name: 'CHEATING',
       comic: false, // podium, then the newspaper left on the table
       headline: 'PRODIGY OR CHEAT?',
       article: '{} WON ALMOST EVERY GOLD ON THE FIRST TRY WITHOUT REPEATING A SINGLE EVENT',
     },
     scandal: {
-      name: 'THE SCANDAL',
+      name: 'SCANDAL',
       headline: '{} DISQUALIFIED FOR POSITIVE DOPING',
       article: 'THE {} CHAMPION WON 26 GOLDS BUT {} OF THEM WITH HELP. EVERY MEDAL RETURNED',
       photo: 'ashamed', caption: '{} HIDING FROM THE PRESS', suspicious: true,
     },
     redemption: {
-      name: 'THE REDEMPTION',
+      name: 'GUILT',
       headline: '{} RETURNS THE MEDALS WON BY CHEATING',
-      article: 'THE {} CHAMPION RETURNED {} GOLDS. THE REST WERE CLEAN. THE GUILT STAYS',
+      article: 'THE {} CHAMPION RETURNED {} GOLDS. THE REST WERE CLEAN BUT THE GUILT STAYS',
       photo: 'guilty', guilty: true,
     },
     immortal: {
-      name: 'THE IMMORTAL',
+      name: 'EXPERT',
       headline: '{} HAS A SPORT NAMED AFTER THEM',
     },
     persistent: {
