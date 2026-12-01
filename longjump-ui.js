@@ -43,6 +43,9 @@
     }
     const medal = () => (outcome() === null || !LongJump.best(contest.player) ? null
       : Career.forPlace(LongJump.standings(contest).indexOf(contest.player)));
+    const summary = () => (outcome() === null ? null : {
+      place: LongJump.standings(contest).indexOf(contest.player), mark: LongJump.best(contest.player),
+    });
     const resultsReady = () => resultsShown() && contest.time > BOARD_DELAY + GUARD;
 
     // ---------- Input ----------
@@ -55,7 +58,10 @@
 
     // Running or jumping before the "go".
     function jumpTheGun() {
-      if (LongJump.jumpTheGun(contest)) shell.call('foul');
+      if (LongJump.jumpTheGun(contest)) {
+        shell.call('foul');
+        shell.falseStart();
+      }
     }
 
     function lockAngle() {
@@ -320,7 +326,7 @@
 
     const peek = () => ({ contest });
 
-    return { peek, lock: true, start, update, draw: render, flick, down, key, keyUp, click, resultsShown, outcome, medal };
+    return { peek, lock: true, start, update, draw: render, flick, down, key, keyUp, click, resultsShown, outcome, medal, summary };
   }
 
   root.LongJumpUi = { create };

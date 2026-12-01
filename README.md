@@ -482,6 +482,7 @@ Planned features are listed in [ROADMAP.md](ROADMAP.md).
 | `sounds.js` | Announcer, starter, cheer and boo recordings, with their credits |
 | `audio.js` | Sound playback: unlocking, menu music, starter and crowd reactions (testable) |
 | `career.js` / `career-ui.js` | Medals, training bars (testable), athlete, training and champion screens |
+| `journal.js` | History of competitions and training, kept in the browser for the endings (testable) |
 | `events.js` | Matches, attempts and standings of the shared engine (testable) |
 | `rules-race.js`, `rules-field.js`, `rules-skill.js`, `rules-golf.js`, `rules-hoops.js`, `rules-skate.js` | Rules and a test bot for 20 events |
 | `event-ui.js` | Touch, tilt and keyboard input, HUD and results of those events |

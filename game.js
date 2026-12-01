@@ -17,6 +17,12 @@
   };
   try { store.career = Career.create(JSON.parse(localStorage.getItem('career'))); } catch (_) {}
   if (!store.career) store.career = Career.create();
+  // The history of the player, from which the endings are told. Debug play leaves none.
+  let storage = null;
+  try { storage = window.localStorage; } catch (_) {}
+  store.journal = storage && !freePlay ? Journal.create({
+    storage, random: () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32,
+  }) : null;
   const home = Home.createHome(view, art, () => store.career.medals,
     (id) => (!freePlay && Career.EVENTS[id] ? Career.needs(store.career, id) : []).map((n) => ({ ...n, min: Career.MIN })));
   // The form of the athlete; in debug mode always that of a new one.
@@ -129,6 +135,7 @@
     power: drawPower, panel, button: drawButton, resultsBoxes, quitBox, over,
     startBanner: drawStart, call: (name) => sound.call(name), effect: (name) => sound.effect(name),
     save: (key, value) => { if (!freePlay) save(key, value); }, // personal records
+    falseStart: () => { if (store.journal) store.journal.falseStart(); },
     exit: openMenu,
     restart: start,
     relock: () => { if (!mobile.isTouch() && active && active.lock) lockPointer(); },
@@ -277,6 +284,7 @@
       I18n.apply(document);
       save('finger.language', settings.language);
     } else if (action.type === 'reset') {
+      store.journal = null; // or leaving the page would write the old history back
       try {
         Object.keys(localStorage).filter(Options.isProgress).forEach((key) => localStorage.removeItem(key));
       } catch (_) {}
@@ -294,6 +302,7 @@
   }
 
   function openMenu() {
+    if (store.journal) store.journal.abandon(); // nothing to do after the final table
     newRace();
     show('menu');
   }
@@ -313,6 +322,12 @@
   function spend() {
     // Spent after the form of this competition has been taken.
     if (freePlay) return;
+    if (store.journal) {
+      store.journal.begin({
+        event: eventId, difficulty: profile.difficulty, stats: { ...store.career.stats },
+        doped: Career.boosted(store.career, eventId), input: mobile.isTouch() ? 'touch' : 'keys',
+      });
+    }
     Career.wear(store.career, eventId, profile.difficulty);
     store.save();
   }
@@ -415,6 +430,7 @@
     const result = Starter.jumpTheGun(starter);
     if (!result) return;
     sound.call('foul');
+    shell.falseStart();
     if (result === 'out') {
       race.disqualified = true;
       finish(performance.now());
@@ -972,6 +988,29 @@
     if (awarded.fresh) store.save();
   }
 
+  // Place, mark and falls of the final table on screen, or null.
+  function resultNow() {
+    if (state === 'event') return active.summary();
+    if (state !== 'finished') return null;
+    const out = race.disqualified || race.player.finishTime === null;
+    return {
+      place: out ? null : Race.standings(race).indexOf(race.player),
+      mark: race.player.finishTime, falls: race.player.knocked.size,
+    };
+  }
+
+  // Writes down the competition that has just ended.
+  function chronicle() {
+    const { journal } = store;
+    if (!journal) return;
+    journal.tick();
+    if (!journal.open) return;
+    const result = resultNow();
+    if (!result) return;
+    journal.end({ ...result, medal: medalNow(), fresh: !!(awarded && awarded.fresh) });
+    if (Career.champion(store.career)) journal.complete();
+  }
+
   // Announced above the final table.
   function drawMedal() {
     const { panel: table } = resultsBoxes();
@@ -994,6 +1033,7 @@
     update(dt, now);
     soundtrack();
     award();
+    chronicle();
     const shown = paused ? pausedAt : now; // animations stop too
     if (picker.isOpen()) {
       picker.draw(state === 'intro' && stage ? stage : race, now);
@@ -1041,6 +1081,15 @@
     requestAnimationFrame(frame);
   }
 
+  if (store.journal) {
+    store.journal.session({
+      input: mobile.isTouch() ? 'touch' : 'keys', language: settings.language,
+      medals: store.career.medals, stats: store.career.stats,
+    });
+    const away = () => { if (store.journal) store.journal.pause(); };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) away(); });
+    window.addEventListener('pagehide', away);
+  }
   show('title');
   requestAnimationFrame(frame);
 })();

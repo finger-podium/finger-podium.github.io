@@ -71,6 +71,9 @@
     }
     const medal = () => (outcome() === null || !Weightlifting.best(contest.player) ? null
       : Career.forPlace(Weightlifting.standings(contest).indexOf(contest.player)));
+    const summary = () => (outcome() === null ? null : {
+      place: Weightlifting.standings(contest).indexOf(contest.player), mark: Weightlifting.best(contest.player),
+    });
     const resultsReady = () => resultsShown() && contest.time > BOARD_DELAY + GUARD;
 
     // ---------- Layout ----------
@@ -472,7 +475,7 @@
 
     const peek = () => ({ contest });
 
-    return { peek, lock: false, start, update, draw, key, keyUp, click, down, pause, resultsShown, outcome, medal };
+    return { peek, lock: false, start, update, draw, key, keyUp, click, down, pause, resultsShown, outcome, medal, summary };
   }
 
   root.WeightliftingUi = { create };

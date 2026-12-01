@@ -100,6 +100,7 @@
       if (!changes) return null;
       busy = { id, since: now, changes };
       store.save();
+      if (store.journal) store.journal.train(id, changes);
       return { type: 'trained', id };
     }
 

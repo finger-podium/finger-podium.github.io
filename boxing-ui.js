@@ -83,6 +83,10 @@
       if (winner !== 'opponent') return 'silver';
       return how === 'KO' ? null : 'bronze';
     }
+    const summary = () => (!resultsShown() ? null : {
+      place: bout.result.winner === 'player' ? 0 : 1,
+      mark: { winner: bout.result.winner, how: bout.result.how },
+    });
     const resultsReady = () => resultsShown() && bout.time > BOARD_DELAY + GUARD;
 
     // ---------- Input ----------
@@ -490,7 +494,7 @@
 
     const peek = () => ({ bout });
 
-    return { peek, lock: false, start, update, draw, key, click, down, move, up, pause, resultsShown, outcome, medal };
+    return { peek, lock: false, start, update, draw, key, click, down, move, up, pause, resultsShown, outcome, medal, summary };
   }
 
   root.BoxingUi = { create };

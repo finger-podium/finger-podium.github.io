@@ -84,7 +84,13 @@
       if (data.medals && MEDALS.includes(data.medals[id])) medals[id] = data.medals[id];
     }
     const trainedAt = Number.isFinite(data.trainedAt) ? data.trainedAt : 0;
-    const career = { version: VERSION, stats, medals, trainedAt };
+    // Bars inflated by doping, with the value each had before.
+    const doped = {};
+    for (const { id } of STATS) {
+      const v = data.doped && data.doped[id];
+      if (Number.isFinite(v) && stats[id] > v) doped[id] = clamp(v);
+    }
+    const career = { version: VERSION, stats, medals, trainedAt, doped };
     if (Number.isFinite(data.rest)) career.rest = Math.max(FIRST_REST, Math.min(MAX_REST, data.rest));
     return career;
   }
@@ -124,13 +130,27 @@
       const before = career.stats[stat];
       career.stats[stat] = clamp(before + amount);
       if (career.stats[stat] !== before) changes[stat] = career.stats[stat] - before;
+      if (action.risky && career.stats[stat] > before) {
+        career.doped[stat] = Math.min(before, stat in career.doped ? career.doped[stat] : before);
+      }
     }
+    forget(career);
     if (Object.keys(changes).length) {
       career.trainedAt = now;
       career.rest = restTime(career);
     }
     return changes;
   }
+
+  // A bar worn down to where it was before doping is clean again.
+  function forget(career) {
+    for (const [id, before] of Object.entries(career.doped)) {
+      if (career.stats[id] <= before) delete career.doped[id];
+    }
+  }
+
+  // Whether a bar inflated by doping still helps in this event.
+  const boosted = (career, event) => EVENTS[event].slice(1).some((id) => id in career.doped);
 
   // The bars an event leans on: [{id, name, value, share, cost}].
   function needs(career, event, level = 'normal') {
@@ -155,6 +175,7 @@
       career.stats[id] = clamp(value - cost);
       if (career.stats[id] !== value) changes[id] = career.stats[id] - value;
     }
+    forget(career);
     return changes;
   }
 
@@ -191,7 +212,7 @@
 
   const api = {
     STATS, MAX, START, MIN, FIRST_REST, MAX_REST, WEAR, EVENTS, ACTIONS, total,
-    create, restTime, resting, wait, train, needs, missing, wear, form, edge, award, count, champion, forPlace, forDuel,
+    create, restTime, resting, wait, train, boosted, needs, missing, wear, form, edge, award, count, champion, forPlace, forDuel,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Career = api;

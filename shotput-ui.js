@@ -50,6 +50,9 @@
     }
     const medal = () => (outcome() === null || !ShotPut.best(contest.player) ? null
       : Career.forPlace(ShotPut.standings(contest).indexOf(contest.player)));
+    const summary = () => (outcome() === null ? null : {
+      place: ShotPut.standings(contest).indexOf(contest.player), mark: ShotPut.best(contest.player),
+    });
     const resultsReady = () => resultsShown() && contest.time > BOARD_DELAY + GUARD;
 
     // ---------- Input ----------
@@ -461,7 +464,7 @@
 
     const peek = () => ({ contest, spin });
 
-    return { peek, lock: true, start, update, draw, key, click, down, move, up, wheel, pause, resultsShown, outcome, medal };
+    return { peek, lock: true, start, update, draw, key, click, down, move, up, wheel, pause, resultsShown, outcome, medal, summary };
   }
 
   root.ShotPutUi = { create };

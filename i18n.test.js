@@ -33,7 +33,7 @@ test('every text of the options pages has a translation', () => {
 });
 
 test('a reset erases the career and the records, not the athlete or the options', () => {
-  const erased = ['career', 'archery.best', 'longjump.best', 'hurdles.best400v2', 'event.surfing.normal.best'];
+  const erased = ['career', 'journal.id', 'journal.log.0', 'archery.best', 'longjump.best', 'hurdles.best400v2', 'event.surfing.normal.best'];
   const kept = ['finger.music', 'finger.language', 'playerName', 'country', 'level'];
   for (const key of erased) assert.ok(Options.isProgress(key), key);
   for (const key of kept) assert.ok(!Options.isProgress(key), key);

@@ -9,12 +9,12 @@
 
   // What a reset erases: the career and the personal records. Name, country, level
   // and options stay.
-  const isProgress = (key) => key === 'career' || /(^|\.)best(400v2)?$/.test(key);
+  const isProgress = (key) => key === 'career' || /^journal\./.test(key) || /(^|\.)best(400v2)?$/.test(key);
 
   const PAGES = {
     privacy: {
       title: 'PRIVACY',
-      lines: ['YOUR PROGRESS, NAME AND OPTIONS', 'ARE SAVED ONLY IN THIS BROWSER.', '',
+      lines: ['YOUR PROGRESS, GAME HISTORY,', 'NAME AND OPTIONS ARE SAVED', 'ONLY IN THIS BROWSER.', '',
         'THE GAME HAS NO ACCOUNTS, COOKIES', 'OR TRACKING OF ITS OWN.', '',
         'THE MOTION SENSOR IS ONLY USED', 'TO PLAY, ON THIS DEVICE.', '',
         'THE AD FORM DOES NOT SEND OR', 'STORE YOUR EMAIL YET.', '',

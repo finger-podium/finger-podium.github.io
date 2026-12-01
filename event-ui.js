@@ -169,6 +169,17 @@
       return Events.won(match) ? 'win' : 'loss';
     }
 
+    // For the history: place from 0, mark and falls once the final table is up.
+    function summary() {
+      if (outcome() === null) return null;
+      const s = match.state, duel = spec.kind === 'duel';
+      return {
+        place: duel ? (Events.won(match) ? 0 : 1) : Events.standings(match).indexOf(match.player),
+        mark: duel ? { mine: s.mark, theirs: s.theirs } : Events.result(match, match.player),
+        falls: s.falls || 0,
+      };
+    }
+
     function medal() {
       if (outcome() === null) return null;
       const s = match.state;
@@ -181,7 +192,10 @@
 
     // Moving before the "go".
     function jumpTheGun() {
-      if (Events.jumpTheGun(match)) shell.call('foul');
+      if (Events.jumpTheGun(match)) {
+        shell.call('foul');
+        shell.falseStart();
+      }
     }
 
     // Position on the field of the aiming events, 0..1.
@@ -579,7 +593,7 @@
 
     return {
       lock: false, start, update, draw: render, flick, down, move: pointerMove, up, key, keyUp,
-      click, hover, resultsShown, outcome, medal, pause,
+      click, hover, resultsShown, outcome, medal, summary, pause,
     };
   }
 

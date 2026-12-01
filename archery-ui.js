@@ -44,6 +44,9 @@
     }
     const medal = () => (outcome() === null ? null
       : Career.forPlace(Archery.standings(contest).indexOf(contest.player)));
+    const summary = () => (outcome() === null ? null : {
+      place: Archery.standings(contest).indexOf(contest.player), mark: Archery.total(contest.player),
+    });
     const resultsReady = () => resultsShown() && contest.time > BOARD_DELAY + GUARD;
 
     // ---------- Input ----------
@@ -383,7 +386,7 @@
 
     const peek = () => ({ contest });
 
-    return { peek, lock: true, start, update, draw, key, keyUp, click, down, move, up, pause, resultsShown, outcome, medal };
+    return { peek, lock: true, start, update, draw, key, keyUp, click, down, move, up, pause, resultsShown, outcome, medal, summary };
   }
 
   root.ArcheryUi = { create };

@@ -213,3 +213,15 @@ test('harder levels wear the athlete out less', () => {
   const cost = (level) => Career.needs(Career.create(), 'hurdles400', level).reduce((sum, n) => sum + n.cost, 0);
   assert.ok(cost('hard') < cost('normal') && cost('normal') < cost('easy'));
 });
+
+test('remembers the bars inflated by doping until they wear down again', () => {
+  const career = Career.create();
+  const speed = Career.STATS.findIndex((s) => s.id === 'speed');
+  Career.train(career, 'doping', () => (speed + 0.5) / Career.STATS.length, 1000);
+  assert.deepStrictEqual(career.doped, { speed: Career.START });
+  assert.ok(Career.boosted(career, 'sprint100'));
+  assert.ok(!Career.boosted(career, 'archery'));
+  assert.deepStrictEqual(Career.create(JSON.parse(JSON.stringify(career))).doped, career.doped);
+  for (let i = 0; i < 20; i++) Career.wear(career, 'sprint100', 'normal');
+  assert.deepStrictEqual(career.doped, {});
+});
