@@ -118,6 +118,20 @@
       // Its instructions are drawn on the course, where they change with the stroke.
       touch: [], keys: [], own: true, press: {},
     },
+    basketball: {
+      touch: [], keys: [], own: true,
+      press: { Space: { type: 'press' }, ArrowLeft: { type: 'turn', dir: -1 }, ArrowRight: { type: 'turn', dir: 1 } },
+      up: { Space: { type: 'release' } },
+    },
+    skate: {
+      touch: [], keys: [], own: true,
+      press: {
+        Space: { type: 'press' },
+        ArrowUp: { type: 'swipe', dir: 'up' }, ArrowDown: { type: 'swipe', dir: 'down' },
+        ArrowLeft: { type: 'swipe', dir: 'left' }, ArrowRight: { type: 'swipe', dir: 'right' },
+      },
+      up: { Space: { type: 'release' } },
+    },
   };
 
   const UNITS = { time: 'S', distance: 'M', height: 'M', score: 'PTS', duel: '', strokes: '' };
@@ -292,6 +306,7 @@
         return;
       }
       if (guide.hold && e.repeat) return; // a held key steers, it does not paddle again
+      if (e.repeat && guide.up && guide.up[e.code]) return; // still held, not pressed again
       let action = guide.press && guide.press[e.code];
       if (typeof action === 'function') action = action(match.state, keyTilt());
       if (!action) return;
@@ -300,6 +315,8 @@
 
     function keyUp(e) {
       keys.delete(e.code);
+      const action = guide.up && guide.up[e.code];
+      if (action) act({ ...action });
     }
 
     function click(x, y, pointerType) {
@@ -351,7 +368,8 @@
         steer = (held('right') ? 1 : 0) - (held('left') ? 1 : 0);
       }
       let drag = null;
-      if (spec.id === 'golf') { // the finger (or the held mouse) pulling the ball back
+      // The finger (or the held mouse) pulling the golf ball back or pointing at the basket.
+      if (spec.id === 'golf' || spec.id === 'basketball') {
         const finger = touch.fingers()[0];
         if (finger) drag = { dx: finger.x - finger.x0, dy: finger.y - finger.y0 };
       }
@@ -382,8 +400,8 @@
         mobile.buzz(match.state.buzz);
         match.state.buzz = 0;
       }
-      if (match.state.noise) {
-        shell.effect(match.state.noise);
+      if (match.state.noise) { // one sound, or several at once
+        for (const name of [].concat(match.state.noise)) shell.effect(name);
         match.state.noise = null;
       }
       if (before !== 'done' && match.phase === 'done') {
@@ -412,7 +430,10 @@
       const first = spec.kind === 'time' ? `TIME ${(s.done && s.mark !== null ? s.mark : s.time).toFixed(2)}`
         : spec.kind === 'height' ? `TRY ${match.misses + 1}/3`
           : many ? `TRY ${match.attempt + 1}/${match.attempts}` : spec.kind !== 'duel' ? 'ONE GO' : spec.KICKS ? `${spec.KICKS} KICKS EACH` : `FIRST TO ${spec.TOUCHES || spec.POINTS}`;
-      field.topLeft(spec.id === 'golf' ? 'HOLE 1' : first, spec.kind === 'duel' ? '' : `BEST ${fmt(record)}`);
+      const ball = spec.id === 'basketball' && `BALL ${Math.min(spec.SHOTS, s.shot + 1)}/${spec.SHOTS}`;
+      const jumps = spec.id === 'skate' && `JUMP ${Math.min(spec.AIRS, s.airs + 1)}/${spec.AIRS}`;
+      field.topLeft(spec.id === 'golf' ? 'HOLE 1' : ball || jumps || first, spec.kind === 'duel' ? '' : `BEST ${fmt(record)}`);
+      if (ball) field.topRight(`${s.points} PTS`, '');
       if (spec.id === 'golf') {
         const next = s.phase === 'swing' || s.phase === 'putt';
         field.topRight(`STROKE ${s.strokes + (next ? 1 : 0)}`, '');

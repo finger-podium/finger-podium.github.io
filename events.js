@@ -166,7 +166,7 @@
   const format = (spec, value) => {
     if (value === null || value === undefined) return '--';
     if (spec.kind === 'duel') return String(value);
-    if (spec.kind === 'score') return value.toFixed(1);
+    if (spec.kind === 'score') return value.toFixed(spec.whole ? 0 : 1);
     // Golf marks carry the tee shot behind the strokes, to break ties.
     if (spec.kind === 'strokes') return String(Math.floor(value / 1000));
     return value.toFixed(2);

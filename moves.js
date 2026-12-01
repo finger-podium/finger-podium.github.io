@@ -94,7 +94,7 @@
       const crouch = phase(u, 0, 0.5) * (1 - phase(u, 1.5, 1.8));
       const push = phase(u, 1.55, 1.8) * (1 - phase(u, 2.7, 3.1));
       pose.lift = -7 * crouch + 3 * push;
-      pose.spin = phase(u, 0.5, 1.55) * Math.PI * 2;
+      pose.spin = -phase(u, 0.5, 1.55) * Math.PI * 2; // counterclockwise, seen from above
       pose.legs = [-1, 1].map((s) => ({ knee: [s * 8, 13 - crouch * 2, crouch * 7 + s * 2], foot: [s * 9, 2, s * 4] }));
       // Right hand: shot against the neck, then driven up and out.
       const hold = { elbow: [18, 41, 0], hand: [11, 51, 2] }, out = { elbow: [10, 56, 10], hand: [7, 64, 19] };

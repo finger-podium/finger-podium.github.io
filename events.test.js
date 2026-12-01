@@ -6,6 +6,8 @@ const RaceRules = require('./rules-race.js');
 require('./rules-field.js');
 require('./rules-skill.js');
 require('./rules-golf.js');
+require('./rules-hoops.js');
+require('./rules-skate.js');
 
 const ids = Object.keys(Events.specs);
 const DT = 1 / 60;
@@ -34,7 +36,7 @@ function play(id, { idle = false, seed = 1, difficulty = 'normal' } = {}) {
   throw new Error(`${id} never ends`);
 }
 
-test('there are eighteen newer events', () => assert.strictEqual(ids.length, 18));
+test('there are twenty newer events', () => assert.strictEqual(ids.length, 20));
 
 for (const id of ids) {
   test(`${id}: a player can finish it and get a mark`, () => {
@@ -761,3 +763,111 @@ test('trap: each cartridge fired is heard once', () => {
   Events.act(m, { type: 'tap' }); // one cartridge per clay
   assert.strictEqual(m.state.noise, null);
 });
+
+// ---------- Basketball ----------
+
+const hoops = () => Events.createMatch('basketball', { rng: seeded(5), difficulty: 'normal' });
+// Jumps, pushes `off` degrees wide of the basket and lets go `late` seconds after the top.
+function jumpShot(m, { late = 0, off = 0 } = {}) {
+  const s = m.state;
+  while (s.phase !== 'ready') Events.step(m, DT, IDLE);
+  Events.act(m, { type: 'press' });
+  const a = ((s.basket + off) * Math.PI) / 180;
+  const drag = { dx: Math.sin(a) * 30, dy: -Math.cos(a) * 30 };
+  while (s.jump.t < s.jump.top + late) Events.step(m, DT, { ...IDLE, drag });
+  Events.act(m, { type: 'release' });
+  return s.balls[s.balls.length - 1];
+}
+
+test('basketball: letting go at the top, pointing at the basket, scores', () => {
+  assert.ok(jumpShot(hoops()).made);
+  assert.ok(!jumpShot(hoops(), { late: -0.3 }).made);
+  assert.ok(!jumpShot(hoops(), { late: 0.3 }).made);
+  assert.ok(!jumpShot(hoops(), { off: 18 }).made);
+});
+
+test('basketball: the last ball of each rack counts double, for 20 at the most', () => {
+  const m = hoops();
+  for (let i = 0; i < 3; i++) jumpShot(m);
+  run(m, 2);
+  assert.strictEqual(m.state.points, 4);
+  for (let i = 3; i < 15; i++) jumpShot(m);
+  run(m, 2);
+  assert.strictEqual(m.state.mark, 20);
+});
+
+test('basketball: no ball leaves the hand after the buzzer', () => {
+  const m = hoops();
+  run(m, m.spec.LIMIT + 3);
+  assert.ok(m.state.done);
+  assert.strictEqual(m.state.shot, 0);
+});
+
+// ---------- Skateboarding ----------
+
+const skate = () => Events.createMatch('skate', { rng: seeded(5), difficulty: 'normal' });
+const rideTo = (m, phase) => { while (m.state.phase !== phase) Events.step(m, DT, IDLE); };
+function pump(m, at) {
+  const s = m.state;
+  rideTo(m, 'ride');
+  while (s.t < 0.3) Events.step(m, DT, IDLE);
+  Events.act(m, { type: 'press' });
+  while (s.t / m.spec.RIDE < at) Events.step(m, DT, IDLE);
+  Events.act(m, { type: 'release' });
+  rideTo(m, 'air');
+}
+
+test('skate: a well timed pump sends the skater higher', () => {
+  const good = skate(), early = skate();
+  pump(good, good.spec.PUMP_AT);
+  pump(early, 0.25);
+  assert.ok(good.state.high > early.state.high + 1);
+});
+
+test('skate: a finished trick scores on landing and repeating it is worth less', () => {
+  const m = skate(), s = m.state;
+  const grab = () => { pump(m, m.spec.PUMP_AT); Events.act(m, { type: 'swipe', dir: 'up' }); rideTo(m, 'ride'); };
+  grab();
+  const first = s.score;
+  assert.ok(first > 0);
+  grab();
+  assert.ok(m.spec.value('up', 3, 1) < m.spec.value('up', 3, 0));
+  assert.strictEqual(s.uses.up, 2);
+});
+
+test('skate: landing in the middle of a trick is a fall and loses the air', () => {
+  const m = skate(), s = m.state;
+  rideTo(m, 'air');
+  Events.act(m, { type: 'swipe', dir: 'up' });
+  while (s.t < s.airTime - 0.2) Events.step(m, DT, IDLE);
+  Events.act(m, { type: 'swipe', dir: 'down' });
+  rideTo(m, 'fall');
+  assert.strictEqual(s.score, 0);
+});
+
+// What an event asks to be heard over `seconds`, clearing it as the screen does.
+function sounds(m, seconds) {
+  const heard = [];
+  for (let t = 0; t < seconds; t += DT) {
+    heard.push(...(m.state.noise || []));
+    m.state.noise = null;
+    Events.step(m, DT, IDLE);
+  }
+  return heard;
+}
+
+test('basketball: the net or the iron, then the floor', () => {
+  const clean = hoops();
+  jumpShot(clean);
+  assert.deepStrictEqual(sounds(clean, 1.5), ['net', 'bounce']);
+  const iron = hoops();
+  jumpShot(iron, { off: iron.state.ease * 11 });
+  assert.deepStrictEqual(sounds(iron, 1.5), ['rim', 'bounce']);
+});
+
+test('skate: wheels on every ride and the board on every landing, falls too', () => {
+  const m = skate(), all = sounds(m, 60);
+  assert.strictEqual(all.filter((n) => n === 'board').length, m.spec.AIRS);
+  assert.strictEqual(all.filter((n) => n === 'wheels').length, m.spec.AIRS);
+});
+

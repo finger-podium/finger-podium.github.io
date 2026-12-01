@@ -64,6 +64,22 @@
       line(x + 48, y + 36, x + 44, y + 5, 2, '#8a5a2a');
       for (let i = 0; i < 25; i++) { line(x + 46, y + 8 + i, x + 46 + i, y + 8 + i, 1, '#d9283c'); line(x + 43, y + 12 + i, x + 43 - Math.floor(i * 0.7), y + 12 + i, 1, '#f4f4f4'); }
       disc(x + 12, y + 36, 5, INK); disc(x + 12, y + 36, 4, '#f9d56e'); },
+    basketball(x, y) { hall(x, y, '#b8773f');
+      rect(x + 74, y + 8, 3, 30, '#8890a0'); rect(x + 68, y + 3, 4, 17, '#e8eef6');
+      rect(x + 55, y + 16, 14, 2, '#f0561c');
+      for (let i = 0; i < 4; i++) line(x + 56 + i * 4, y + 18, x + 58 + i * 3, y + 25, 1, '#fff');
+      athlete(x, y, { hip: [23, 27], neck: [24, 18], head: [22, 13], legs: [[[19, 34], [15, 39]], [[29, 33], [28, 41]]], arms: [[[28, 14], [29, 9]], [[31, 16], [32, 8]]] });
+      disc(x + 36, y + 6, 5, INK); disc(x + 36, y + 6, 4, '#e8772e'); rect(x + 32, y + 6, 8, 1, '#7a3412');
+      for (const [a, b] of [[44, 3], [50, 6], [55, 10]]) rect(x + a, y + b, 1, 1, '#fff'); },
+    skate(x, y) { sky(x, y, '#4a4560', 7);
+      for (let i = 0; i < 88; i++) {
+        const k = Math.min(1, Math.max(0, Math.abs(i - 44) - 14) / 22);
+        const top = 41 - Math.round((1 - Math.sqrt(1 - 0.9 * k * k)) / (1 - Math.sqrt(0.1)) * 22);
+        rect(x + i, y + top, 1, 48 - top, '#8a5a34'); rect(x + i, y + top, 1, 2, '#e8c58f');
+      }
+      athlete(x, y, { hip: [52, 17], neck: [49, 9], head: [48, 4], legs: [[[45, 18], [43, 24]], [[60, 19], [57, 26]]], arms: [[[40, 8], [33, 11]], [[55, 15], [51, 24]]] });
+      line(x + 38, y + 24, x + 62, y + 29, 3, '#d9283c');
+      rect(x + 42, y + 28, 3, 3, '#fff'); rect(x + 57, y + 31, 3, 3, '#fff'); },
     golf(x, y) { sky(x, y, '#3f9e45', 17);
       for (const [dx, r] of [[34, 5], [80, 6]]) { rect(x + dx - 1, y + 25, 2, 7, '#5a3d22'); disc(x + dx, y + 23, r, '#1f5a34'); }
       for (let i = 0; i < 7; i++) rect(x + 44 + Math.abs(i - 3) * 3, y + 35 + i, 40 - Math.abs(i - 3) * 6, 1, '#7fdc6c');

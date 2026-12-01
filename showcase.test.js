@@ -48,3 +48,14 @@ test('the beam shows every element of the event', () => {
   for (let t = 0; t < 20; t += 0.1) seen.add(Showcase.frame('beam', t).name);
   for (const name of Showcase.ELEMENTS) assert.ok(seen.has(name), name);
 });
+
+test('the basketball preview drops one ball through the net per cycle', () => {
+  let drops = 0, was = false;
+  for (let t = 0; t < 3.2 * 4; t += 1 / 60) {
+    const inside = Showcase.frame('basketball', t).net !== null;
+    if (inside && !was) drops++;
+    was = inside;
+  }
+  assert.strictEqual(drops, 4);
+});
+

@@ -49,6 +49,8 @@
     penalty: ['PENALTY', 'aim', 'reflexes'],
     fencing: ['FENCING', 'reflexes', 'speed'],
     golf: ['GOLF', 'aim', 'balance'],
+    basketball: ['HOOPS', 'aim', 'jump'],
+    skate: ['SKATE', 'balance', 'reflexes'],
   };
 
   // Free training. `gain` adds to bars; doping is a gamble.

@@ -35,14 +35,16 @@
       ['penalty', 'PENALTY KICKS', 'TAP A SPOT - TAP THE POWER'],
       ['golf', 'GOLF', 'PULL BACK AND LET GO'],
       ['fencing', 'FENCING', 'BLOCK - THEN CUT'],
+      ['basketball', 'BASKETBALL', 'HOLD, POINT AND LET GO'],
+      ['skate', 'SKATEBOARDING', 'PUMP AND SWIPE TRICKS'],
     ].map(([id, name, hint, available = true]) => ({ id, name, available, hint })),
   ];
   // The event grid shows one group at a time, by the kind of challenge.
   const GROUPS = [
     { name: 'SPEED', ids: ['sprint100', 'hurdles400', 'swimming', 'rowing', 'cycling', 'climbing'] },
     { name: 'JUMPS AND STRENGTH', ids: ['longJump', 'highJump', 'poleVault', 'javelin', 'shotPut', 'weightlifting'] },
-    { name: 'AIM AND DUELS', ids: ['archery', 'trap', 'golf', 'penalty', 'tableTennis', 'boxing', 'fencing'] },
-    { name: 'WATER AND BALANCE', ids: ['diving', 'canoe', 'surfing', 'sailing', 'beam'] },
+    { name: 'AIM AND DUELS', ids: ['archery', 'trap', 'golf', 'basketball', 'penalty', 'tableTennis', 'boxing', 'fencing'] },
+    { name: 'WATER AND BALANCE', ids: ['diving', 'canoe', 'surfing', 'sailing', 'beam', 'skate'] },
   ];
   const PAGES = GROUPS.map((g) => g.name);
   // Every event, in the order of the grid.

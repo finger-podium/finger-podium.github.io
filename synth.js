@@ -156,9 +156,67 @@
     return { rate: RATE, samples: out.map((v) => Math.round((v / peak) * 0.95 * 127) / 127) };
   }
 
-  // 'music', 'foul', 'shot', or a recording ('voice', 'cheer', 'boo', 'marks', 'set', 'go')
+  // ---------- Basketball and skateboarding ----------
+
+  const hiss = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const lowpass = (k) => { let v = 0; return (x) => (v += k * (x - v)); };
+  const env = (t, attack, decay) => Math.min(1, t / attack) * Math.exp(-t / decay);
+  // A sine gliding from one pitch down to another.
+  const sweep = (from, to, tau) => (t) => Math.sin(TAU * (to * t + (from - to) * tau * (1 - Math.exp(-t / tau))));
+
+  // `seconds` of the wave fn(t), as loud as the others and in 8 bits.
+  function made(seconds, fn) {
+    const out = new Float32Array(Math.round(seconds * RATE));
+    let peak = 0;
+    for (let i = 0; i < out.length; i++) {
+      out[i] = fn(i / RATE);
+      peak = Math.max(peak, Math.abs(out[i]));
+    }
+    return { rate: RATE, samples: out.map((v) => Math.round((v / peak) * 0.9 * 127) / 127) };
+  }
+
+  // The ball on the floor: short and dry.
+  function bounce() {
+    const body = sweep(260, 140, 0.02), noise = hiss(4), soft = lowpass(0.45);
+    return made(0.18, (t) => body(t) * env(t, 0.001, 0.035) + 0.6 * soft(noise()) * env(t, 0.001, 0.015));
+  }
+
+  // The ball through the net: a soft swish.
+  function net() {
+    const noise = hiss(5), top = lowpass(0.55), low = lowpass(0.08);
+    return made(0.4, (t) => { const x = top(noise()); return (x - low(x)) * env(t, 0.05, 0.09); });
+  }
+
+  // Off the iron: a dull knock.
+  function rim() {
+    const noise = hiss(7), soft = lowpass(0.3);
+    const parts = [[240, 1, 1], [610, 0.5, 0.5], [990, 0.2, 0.3]];
+    return made(0.35, (t) => parts.reduce((sum, [f, gain, long]) => sum + gain * Math.sin(TAU * f * t) * Math.exp(-t / (long * 0.08)), 0) +
+      0.5 * soft(noise()) * env(t, 0.001, 0.02));
+  }
+
+  // Rough wheels across the ramp, clicking over the joints: one ride long.
+  function wheels() {
+    const noise = hiss(9), top = lowpass(0.35), low = lowpass(0.05);
+    let click = 0;
+    return made(1.5, (t) => {
+      const x = top(noise());
+      if (t % 0.19 < 1 / RATE) click = 1;
+      click *= 0.985;
+      return (x - low(x)) * Math.sin((Math.PI * t) / 1.5) * (0.6 + 1.4 * click);
+    });
+  }
+
+  // The board landing: two clacks.
+  function board() {
+    const noise = hiss(10), soft = lowpass(0.5), body = sweep(170, 90, 0.02);
+    return made(0.3, (t) => soft(noise()) * env(t, 0.001, 0.018) + 0.8 * body(t) * env(t, 0.001, 0.05) +
+      (t > 0.045 ? 0.8 * soft(noise()) * env(t - 0.045, 0.001, 0.014) : 0));
+  }
+
+  // 'music', 'foul', an effect ('shot', 'bounce', 'net', 'rim', 'wheels', 'board'), or a recording ('voice', 'cheer', 'boo', 'marks', 'set', 'go')
   // -> { rate, samples }
-  const MADE = { music, foul, shot };
+  const MADE = { music, foul, shot, bounce, net, rim, wheels, board };
   const render = (name) => (MADE[name] ? MADE[name]() : recording(name));
 
   const api = { RATE, BPM, MELODY, CHORDS, render, frequency };

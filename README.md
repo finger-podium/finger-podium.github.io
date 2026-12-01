@@ -1,6 +1,6 @@
 # Finger Podium (PoC)
 
-Pixel-art Olympic games in 24 events, controlled with a phone (touch and motion sensors) or a
+Pixel-art Olympic games in 26 events, controlled with a phone (touch and motion sensors) or a
 computer (trackpad, mouse and keyboard). Vanilla JavaScript and Canvas 2D. No dependencies,
 no build step.
 
@@ -8,8 +8,8 @@ no build step.
 |---|---|
 | Speed | 100 m dash, 400 m hurdles, 100 m freestyle, rowing, track cycling, speed climbing |
 | Jumps and strength | Long jump, high jump, pole vault, javelin, shot put, weightlifting |
-| Aim and duels | Archery, trap shooting, golf, penalty kicks, table tennis, boxing, fencing |
-| Water and balance | Diving, canoe slalom, surfing, sailing, balance beam |
+| Aim and duels | Archery, trap shooting, golf, basketball, penalty kicks, table tennis, boxing, fencing |
+| Water and balance | Diving, canoe slalom, surfing, sailing, balance beam, skateboarding |
 
 The goal of the career is a gold medal in every playable event, which opens the final.
 
@@ -188,6 +188,8 @@ All of them are one attempt at a time; javelin throws have three and heights end
 | Trap shooting | Move the phone to aim; tap to shoot | Mouse or arrows aim; click or Space |
 | Table tennis | Swipe up to drive, down to cut; the faster the swipe the faster the ball, its angle places it. High balls: swipe fast to smash. Too much power with poor timing goes out | Space fast, Up soft, Down cut; Left / Right place it |
 | Golf | One par 3 hole against 5 rivals. Drag the ball back for power (sideways against the wind) and let go with the arrow in the green. Putts are played the same way: aim sideways reading the slope. Fewest strokes win; a tie goes to the closer tee shot | Drag the ball back with the mouse |
+| Basketball | Three-point contest: 5 racks of 3 balls in 35 s, the last of each rack worth 2. Hold to jump, slide towards the basket and let go at the top | Hold Space or the mouse; arrows or drag point at the basket |
+| Skateboarding | 8 airs on a half-pipe. Hold on the way down and let go just past the bottom to gain height; swipe in the air for a grab, kickflip, 360 or backflip, finished before landing. Repeats score less | Hold Space to pump; arrows (or drag) for tricks |
 | Penalty kicks | Tap one of 8 spots, then tap while the power is in the green; in goal, tap where to dive | Arrows choose; Space confirms and kicks |
 | Fencing | Over the shoulder. The rival's sword keeps moving and stops dead as he attacks: swipe across it to block, then tap the spot of his body to hit (not the one his sword covers). The thrust plays in slow motion and he may dodge it, more so if you take long or repeat the spot; first to 5 | Drag the mouse to block and click the spot |
 
@@ -201,7 +203,7 @@ tuned on real phones.
 - Duels (table tennis, penalties, fencing): winning is gold, losing by 1 silver, by 2 or 3 bronze.
 - Boxing: winning is gold, a draw silver, losing on points bronze.
 - Any level counts. The best medal of each event shows on its card and on the runner setup.
-- Gold in all 24 playable events opens the final: the champion's podium.
+- Gold in all 26 playable events opens the final: the champion's podium.
 
 ## Training and form
 
@@ -214,8 +216,8 @@ bar (70%) and a second one (30%); the runner setup shows both.
 | Strength | Shot put, weightlifting, javelin |
 | Jump | Long jump, high jump, pole vault |
 | Stamina | 400 m hurdles, swimming, rowing, canoe, cycling |
-| Aim | Archery, trap, penalty kicks, golf |
-| Balance | Diving, surfing, sailing, balance beam |
+| Aim | Archery, trap, penalty kicks, golf, basketball |
+| Balance | Diving, surfing, sailing, balance beam, skateboarding |
 | Reflexes | Boxing, table tennis, fencing |
 
 **An event is locked while either of its two bars is below 50.** Its card shows a padlock and the
@@ -244,7 +246,7 @@ Training is free: run, jump rope, lift weights, box jumps, target shooting, yoga
 and rest. **Doping** fills one random bar and takes 5 points from every other. After any session
 the athlete rests, and a see-through window with a countdown covers the buttons. The rest starts
 at **5 minutes** and grows by about 2 minutes with every event that has a medal (any colour), up
-to **1 hour** with all 24: `5 + 55 × medals / 24`, in whole minutes. Its length is set when
+to **1 hour** with all 26: `5 + 55 × medals / 26`, in whole minutes. Its length is set when
 training, so a medal won meanwhile does not extend it. A session that changes nothing (the bar is
 already full) needs no rest.
 
@@ -261,7 +263,7 @@ medals or records are saved. A `DEBUG` tag shows at the bottom left. **Remove it
 
 1. **Title**: single player, my athlete, training and the final (multiplayer is not available
    yet). Keys: Enter, A, T and F.
-2. **Events**: four groups of five to seven; arrows at the bottom or Page Up / Page Down change group.
+2. **Events**: four groups of six or eight; arrows at the bottom or Page Up / Page Down change group.
 3. **Runner setup**: country, name and level, next to an athlete performing the event.
 4. **Competition** and results.
 
@@ -437,9 +439,9 @@ Planned features are listed in [ROADMAP.md](ROADMAP.md).
 | `audio.js` | Sound playback: unlocking, menu music, starter and crowd reactions (testable) |
 | `career.js` / `career-ui.js` | Medals, training bars (testable), athlete, training and champion screens |
 | `events.js` | Matches, attempts and standings of the shared engine (testable) |
-| `rules-race.js`, `rules-field.js`, `rules-skill.js`, `rules-golf.js` | Rules and a test bot for 18 events |
+| `rules-race.js`, `rules-field.js`, `rules-skill.js`, `rules-golf.js`, `rules-hoops.js`, `rules-skate.js` | Rules and a test bot for 20 events |
 | `event-ui.js` | Touch, tilt and keyboard input, HUD and results of those events |
-| `scenes.js`, `golf-art.js` | Their drawings |
+| `scenes.js`, `golf-art.js`, `hoops-art.js`, `skate-art.js` | Their drawings |
 | `showcase.js`, `showcase-art.js` | Setup-screen previews with scenery: choreography and drawing |
 | `touch.js` / `motion.js` | Gestures and tilt (testable) |
 | `poses.js` | Athlete poses of those events |

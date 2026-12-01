@@ -26,6 +26,8 @@
     cycling: { wide: 96, tall: 86, low: 6, centre: 4 },
     poleVault: { wide: 132, tall: 132, low: 10, centre: 0 },
     highJump: { wide: 120, tall: 108, low: 10, centre: 0 },
+    basketball: { wide: 118, tall: 124, low: 10, centre: 18 },
+    skate: { wide: 116, tall: 136, low: 14, centre: 0 },
   };
 
   function create({ view, avatar }) {
@@ -169,14 +171,14 @@
           floor(2, '#2f8a3c', '#6fd262');
           for (let x = -52; x < 56; x += 13) line([[x, -3], [x + 3, -3]], 1, '#4aa850');
           const grip = [(hand(0)[0] + hand(1)[0]) / 2, (hand(0)[1] + hand(1)[1]) / 2];
-          const a = f.club, dir = [-Math.sin(a), -Math.cos(a)];
+          const a = f.club, dir = [Math.sin(a), -Math.cos(a)]; // on the same side as the hands
           const LONG = 26;
           const end = [grip[0] + dir[0] * LONG, grip[1] + dir[1] * LONG];
           const club = () => {
             line([[grip[0] - dir[0] * 4, grip[1] - dir[1] * 4], [grip[0] + dir[0] * 7, grip[1] + dir[1] * 7]], 2.4, '#262a38', 0.6);
             line([[grip[0] + dir[0] * 7, grip[1] + dir[1] * 7], end], 1.1, '#e8ecf4', 0.6);
             // The head: a driver whose toe points the way the face is turned.
-            const side = [Math.cos(a), -Math.sin(a)];
+            const side = [-Math.cos(a), -Math.sin(a)];
             const p = (along, out) => [end[0] + dir[0] * along + side[0] * out, end[1] + dir[1] * along + side[1] * out];
             poly([p(-2.5, -1), p(-2, 5), p(0.5, 7.5), p(3, 5.5), p(2.5, -0.5), p(0, -1.8)], '#c8342f', 0.9);
             poly([p(-1.4, 0.4), p(-1, 4.6), p(0.2, 5.8), p(0.4, 0.6)], '#ee7a6e');
@@ -728,6 +730,69 @@
         poly([[from + 1, high - 1], [to - 1, high - 1], [to - 1, high - 4], [from + 1, high - 4]], '#74acdf');
         for (let x = from + 14; x < to; x += 15) line([[x, high - 5], [x, 1]], 0.8, '#1f4a9a');
       }
+
+      // ---------- The newest scenes ----------
+      Object.assign(scenes, {
+        basketball() {
+          floor(0, '#9c6334', '#e0a862');
+          for (let x = -60; x < 110; x += 18) line([[x, -1], [x - 4, -10]], 0.8, '#83502a');
+          const { x: rx, y: ry } = f.rim;
+          // Pole, board seen edge-on and the rim sticking out of it.
+          line([[rx + 22, 0], [rx + 22, ry + 6]], 3, '#8890a0', 0.8);
+          line([[rx + 22, ry + 4], [rx + 14, ry + 6]], 2.4, '#8890a0', 0.6);
+          poly([[rx + 11, ry - 5], [rx + 15, ry - 5], [rx + 15, ry + 26], [rx + 11, ry + 26]], '#e8eef6', 1);
+          ring(rx, ry, 10, 3, 1.4, '#8a2f10');
+          const ball = () => {
+            const b = f.ball;
+            oval(b.x, b.y, 5, 5, '#e8772e', 0.9);
+            turned(b.turn, b.x, b.y, () => {
+              line([[b.x - 4.6, b.y], [b.x + 4.6, b.y]], 0.7, '#7a3412');
+              line([[b.x, b.y - 4.6], [b.x, b.y + 4.6]], 0.7, '#7a3412');
+            });
+            oval(b.x - 1.8, b.y + 1.8, 1.1, 1.1, '#ffb070');
+          };
+          if (f.behind) ball();
+          const swing = f.net === null ? 0 : Math.sin(f.net * 20) * 3.5 * (1 - f.net);
+          const drop = f.net === null ? 0 : Math.sin(f.net * Math.PI) * 4;
+          for (let i = -2; i <= 2; i++) {
+            line([[rx + i * 4.6, ry - 1], [rx + i * 2.4 + swing, ry - 14 - drop]], 0.6, '#fff');
+            if (i < 2) line([[rx + i * 4.6, ry - 1], [rx + (i + 1) * 2.4 + swing, ry - 14 - drop]], 0.5, '#c9d1dc');
+          }
+          // The near half of the rim goes over the ball.
+          ctx.beginPath();
+          ctx.ellipse(X(rx), Y(ry), 10 * S, 3 * S, 0, 0, Math.PI);
+          ctx.lineWidth = Math.max(1, 2 * S);
+          ctx.strokeStyle = '#f0561c';
+          ctx.stroke();
+          line([[rx + 9, ry], [rx + 12, ry]], 2, '#f0561c');
+          athlete();
+          if (!f.behind) ball();
+        },
+
+        skate() {
+          const { edge, deep } = Showcase.PIPE;
+          const surface = [];
+          for (let i = -26; i <= 26; i++) surface.push([(i / 26) * edge, Showcase.pipeHeight((i / 26) * edge)]);
+          floor(-8, '#4a4560', '#6a6488');
+          poly([[left, deep], ...surface, [right, deep], [right, -8], [left, -8]], '#8a5a34', 1);
+          for (let x = -112; x <= 112; x += 16) {
+            const top = Math.abs(x) > edge ? deep : Showcase.pipeHeight(x);
+            line([[x, top - 3], [x, -8]], 1.4, '#6e4426');
+          }
+          line([[left, deep], ...surface, [right, deep]], 1.8, '#e8c58f');
+          for (const s of [-1, 1]) oval(s * edge, deep, 2, 2, '#e4ebf7', 0.7);
+          // Board and skater tip together, around the wheels.
+          turned(f.tilt, f.x, f.y, () => {
+            const y = f.y + 5.5, long = 17 * f.long;
+            for (const s of [-1, 1]) {
+              oval(f.x + s * long * 0.65, f.y + 2.4, 2.4, 2.4, '#10101c');
+              oval(f.x + s * long * 0.65, f.y + 2.4, 1.4, 1.4, '#f4f4f4');
+            }
+            line([[f.x - long - 4 * f.long, y + 2.6], [f.x - long, y], [f.x + long, y], [f.x + long + 4 * f.long, y + 2.6]], 2.4, '#d9283c', 0.7);
+            athlete(f.x, f.y + 6);
+          });
+        },
+      });
 
       scenes[id]();
       if (f.dim) { // back to the start of the run

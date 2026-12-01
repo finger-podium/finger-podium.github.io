@@ -7,7 +7,7 @@ const { createAudio, VOICE_DELAY, AFTER_VOICE, MUSIC_LEAD } = require('./audio.j
 const seconds = ({ rate, samples }) => samples.length / rate;
 
 test('every sound is audible, in range and in 8 bits', () => {
-  for (const name of ['voice', 'cheer', 'boo', 'music', 'marks', 'set', 'go', 'foul', 'shot']) {
+  for (const name of ['voice', 'cheer', 'boo', 'music', 'marks', 'set', 'go', 'foul', 'shot', 'bounce', 'net', 'rim', 'wheels', 'board']) {
     const { samples } = Synth.render(name);
     let peak = 0, energy = 0;
     for (const v of samples) {

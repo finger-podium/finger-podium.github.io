@@ -40,7 +40,7 @@ test('only the finished events can be chosen', () => {
 test('keyboard moves over the events and wraps around', () => {
   const { home } = make();
   home.events.key({ key: 'ArrowLeft' }); // wraps to the last one
-  assert.deepStrictEqual(home.events.key({ key: 'Enter' }), { type: 'event', id: 'beam' });
+  assert.deepStrictEqual(home.events.key({ key: 'Enter' }), { type: 'event', id: 'skate' });
   home.events.key({ key: 'ArrowRight' });
   assert.deepStrictEqual(home.events.key({ key: 'Enter' }), { type: 'event', id: 'sprint100' });
   home.events.key({ key: 'ArrowRight' });
@@ -50,10 +50,10 @@ test('keyboard moves over the events and wraps around', () => {
 
 test('every event is in one group, by the kind of challenge', () => {
   const ids = Home.GROUPS.flatMap((g) => g.ids);
-  assert.strictEqual(new Set(ids).size, 24);
+  assert.strictEqual(new Set(ids).size, 26);
   assert.deepStrictEqual(Home.EVENTS.map((e) => e.id), ids);
   assert.deepStrictEqual(Home.PAGES, ['SPEED', 'JUMPS AND STRENGTH', 'AIM AND DUELS', 'WATER AND BALANCE']);
-  assert.deepStrictEqual(Home.GROUPS.map((g) => g.ids.length), [6, 6, 7, 5]);
+  assert.deepStrictEqual(Home.GROUPS.map((g) => g.ids.length), [6, 6, 8, 6]);
 });
 
 test('the pages turn both ways', () => {

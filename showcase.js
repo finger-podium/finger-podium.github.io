@@ -218,6 +218,97 @@
     };
   };
 
+  // ---------- Basketball: dribble, gather, jump shot, and the ball drops through ----------
+  const HOOPS_T = 3.2, RELEASE = 1.65, ARRIVE = 2.35;
+  const RIM = { x: 56, y: 86 };
+  const SHOOT = [
+    [0, { lift: -4, lean: 6, hand: [9, 31, 15], guide: [-12, 34, 8] }],
+    [0.95, { lift: -4, lean: 6, hand: [9, 31, 15], guide: [-12, 34, 8] }],
+    [1.25, { lift: -9, lean: 6, hand: [7, 36, 13], guide: [-6, 36, 13] }],
+    [1.52, { lift: 8, lean: 1, hand: [6, 71, 9], guide: [-5, 68, 12] }],
+    [RELEASE, { lift: 12, lean: 0, hand: [6, 74, 15], guide: [-6, 70, 11] }],
+    [1.85, { lift: 8, lean: 0, hand: [6, 70, 21], guide: [-8, 62, 11] }],
+    [2.15, { lift: -6, lean: 3, hand: [6, 63, 20], guide: [-11, 48, 10] }],
+    [2.6, { lift: -2, lean: 2, hand: [8, 34, 12], guide: [-12, 34, 8] }],
+    [HOOPS_T, { lift: -4, lean: 6, hand: [9, 31, 15], guide: [-12, 34, 8] }],
+  ];
+  frames.basketball = (t) => {
+    const u = loop(t, HOOPS_T), X = -28;
+    const k = track(u, SHOOT);
+    // Off the floor from the rise until the landing.
+    const air = u > 1.3 && u < 2.1 ? Math.sin((u - 1.3) / 0.8 * PI) * 14 : 0;
+    let hand = k.hand;
+    // Dribbling: the hand follows the top of the bounce.
+    const bounce = u < 0.9 ? Math.abs(Math.cos(u / 0.45 * PI)) : 1;
+    if (u < 0.9) hand = [9, 25 + bounce * 9, 15];
+    const p = body({
+      lift: k.lift, lean: k.lean,
+      legs: [[[-5, 12 + air * 0.2, 1], [-6, 2 + air * 0.35, -5]], [[6, 13, 8 - air * 0.2], [6, 2, 9 - air * 0.3]]],
+      hands: [k.guide, hand],
+    });
+    const palm = [X + hand[2], hand[1] + air];
+    let ball;
+    if (u < 0.9) ball = { x: X + 19, y: 5 + bounce * 24 };
+    else if (u < 1.25) ball = mix({ x: X + 19, y: 29 }, { x: palm[0] + 3, y: palm[1] + 3 }, span(u, 0.9, 1.15));
+    else if (u < RELEASE) ball = { x: palm[0] + 1, y: palm[1] + 6 };
+    else if (u < ARRIVE) {
+      const from = track(RELEASE, SHOOT), start = { x: X + from.hand[2] + 1, y: from.hand[1] + 14 + 6 };
+      const q = (u - RELEASE) / (ARRIVE - RELEASE);
+      ball = { x: lerp(start.x, RIM.x, q), y: lerp(start.y, RIM.y + 3, q) + Math.sin(q * PI) * 32 };
+    } else {
+      // Through the net, off the floor and back to him.
+      const q = (u - ARRIVE) / (HOOPS_T - ARRIVE);
+      const fall = clamp(q / 0.4);
+      ball = q < 0.4 ? { x: RIM.x, y: lerp(RIM.y + 3, 5, fall * fall) }
+        : { x: lerp(RIM.x, X + 19, (q - 0.4) / 0.6), y: lerp(5, 29, (q - 0.4) / 0.6) + Math.sin((q - 0.4) / 0.6 * PI) * 20 };
+    }
+    ball.turn = u >= RELEASE && u < ARRIVE ? -u * 12 : u * 5;
+    const net = u >= ARRIVE && u < ARRIVE + 0.55 ? (u - ARRIVE) / 0.55 : null;
+    return { pose: p, yaw: SIDE, x: X, y: air, ball, net, rim: RIM, behind: u >= ARRIVE && u < ARRIVE + 0.15 };
+  };
+
+  // ---------- Skateboarding: across the half-pipe, a grab on one side and a 360 on the other ----------
+  const SKATE_T = 4.4, CROSS = 1.3, AIR = 0.9;
+  const PIPE = { flat: 16, edge: 52, deep: 36 };
+  const pipeHeight = (x) => {
+    const k = clamp((Math.abs(x) - PIPE.flat) / (PIPE.edge - PIPE.flat)) * 0.96;
+    return ((1 - Math.sqrt(1 - k * k)) / (1 - Math.sqrt(1 - 0.96 * 0.96))) * PIPE.deep;
+  };
+  const pipeSlope = (x) => Math.atan2(pipeHeight(x + 1) - pipeHeight(x - 1), 2);
+  frames.skate = (t) => {
+    const half = SKATE_T / 2, n = Math.floor(loop(t, SKATE_T) / half), u = loop(t, half);
+    const side = n ? -1 : 1; // the lip being ridden to
+    let x, y, tilt, crouch, out = 0.35, grab = 0, tuck = 0, spin = 0, long = 1;
+    if (u < CROSS) {
+      x = -side * PIPE.edge * Math.cos(u / CROSS * PI);
+      y = pipeHeight(x);
+      tilt = pipeSlope(x);
+      crouch = 0.15 + 0.7 * Math.max(0, Math.sin((u / CROSS - 0.15) * PI * 1.4));
+    } else {
+      const q = (u - CROSS) / AIR, bell = Math.sin(q * PI);
+      x = side * (PIPE.edge - bell * 13);
+      y = PIPE.deep + 4 * q * (1 - q) * 28;
+      tilt = pipeSlope(side * PIPE.edge) * Math.cos(q * PI) ** 2;
+      out = 0.8;
+      crouch = 0.25;
+      if (side > 0) { grab = bell; tuck = bell; crouch = 0.25 + bell * 0.75; }
+      else {
+        spin = span(q, 0.15, 0.85) * TAU;
+        long = Math.max(0.25, Math.abs(Math.cos(spin)));
+      }
+    }
+    const lift = -2 - crouch * 11;
+    const rear = [lerp(-14, -23, out), lerp(33, 45, out) + lift, 5];
+    const open = [lerp(14, 23, out), lerp(33, 48, out) + lift, 5];
+    const front = mix(open, [8, 6 + tuck * 8, 10], grab);
+    const p = body({
+      lift, lean: 0,
+      legs: [-1, 1].map((s) => [[s * (11 + crouch * 5), 13 - crouch * 3 + tuck * 6, 5], [s * 11, 2 + tuck * 8, 0]]),
+      hands: [rear, front],
+    });
+    return { pose: p, yaw: FRONT + spin, x, y, tilt, long, air: u >= CROSS };
+  };
+
   // ---------- Balance beam: the elements of the event, one after another ----------
   const ELEMENTS = ['SPLIT LEAP', 'PIROUETTE', 'BACK FLIP', 'ARABESQUE', 'CARTWHEEL', 'STRADDLE JUMP', 'HANDSTAND'];
   const SLOT = 2.1, SETTLE = 0.6;
@@ -479,7 +570,7 @@
 
   const demos = Object.fromEntries(Object.keys(frames).map((id) => [id, (t) => frames[id](t).pose]));
   const api = {
-    demos, handAt, ELEMENTS, TRAP_T, SHOT, RALLY,
+    demos, handAt, ELEMENTS, TRAP_T, SHOT, RALLY, PIPE, pipeHeight,
     has: (id) => !!frames[id],
     ids: Object.keys(frames),
     frame: (id, t) => frames[id](t),
