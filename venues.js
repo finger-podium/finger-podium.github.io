@@ -424,7 +424,7 @@
 
   venue('swimming', 'PODIUM AQUATICS CENTER', {
     base: '#241b38', sky: 'hall', spot: [-1.2, -1.2], spotZ: 0.6, radius: 32, centre: [22, 0],
-    detail: { from: [4, -7], to: [16, -4], heading: 0.5, dist: 10, h: 3 },
+    detail: { from: [10, -7], to: [22, -4], heading: 0.5, dist: 10, h: 3 },
     build(t) {
       const ground = [area(-9, -14, 54, 14, '#a9a9bd'), area(0, -9, 45, 9, '#2b8fd9'),
         ...ripples(0, -9, 43, 9, 70, t, '#8fd0f4')];
