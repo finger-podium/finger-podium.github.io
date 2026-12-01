@@ -163,8 +163,11 @@
     }
 
     function writeOn(g, str, x, y, color, size) {
-      // Drop shadow first, except behind dark text on light buttons.
-      const dark = /^#[01]/.test(color);
+      // Drop shadow first, except behind dark text on light buttons. A colour ending in '!'
+      // is written flat, with no shadow or outline (ink on paper).
+      const flat = color.endsWith('!');
+      if (flat) color = color.slice(0, -1);
+      const dark = flat || /^#[01]/.test(color);
       // Big lettering gets an ink outline to stand out over the crowd and the sky.
       const ring = [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 2], [1, 2]].map(([a, b]) => [a, b, '#180a28']);
       const passes = dark ? [[0, 0, color]] : size > 1 ? [...ring, [0, 0, color]] : [[1, 1, '#180a28'], [0, 0, color]];

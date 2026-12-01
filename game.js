@@ -27,7 +27,7 @@
     skin: '#e0a070', hair: '#3a2418', kit: Countries.byId(profile.country).kit,
     name: profile.name, number: '10', country: profile.country, headband: true,
   });
-  const endingUi = EndingsUi.create({ view, avatar: Avatar.createAvatar(Countries, Font, 4), look: heroLook });
+  const endingUi = EndingsUi.create({ view, avatar: Avatar.createAvatar(Countries, Font, 4), look: heroLook, effect: (n) => sound.effect(n) });
   const home = Home.createHome(view, art, () => store.career.medals,
     (id) => (!freePlay && Career.EVENTS[id] ? Career.needs(store.career, id) : []).map((n) => ({ ...n, min: Career.MIN })));
   // The form of the athlete; in debug mode always that of a new one.
@@ -986,10 +986,11 @@
   // Music in the menus. In a competition, the crowd cheers or boos when the final table
   // comes up, and hushes when it goes away.
   function soundtrack() {
-    sound.menu(state === 'title' || state === 'events' || state === 'menu' || careerScreen() || optionScreen() || endingScreen());
+    sound.menu(state === 'title' || state === 'events' || state === 'menu' || careerScreen() || optionScreen());
     let outcome = null;
     if (state === 'finished') outcome = race.winner && race.winner.isPlayer ? 'win' : 'loss';
     else if (state === 'event') outcome = active.outcome();
+    else if (endingScreen() && endingUi.congratulating()) outcome = 'win'; // the crowd of the podium
     if (outcome === heard) return;
     heard = outcome;
     sound.react(outcome);
@@ -1075,6 +1076,7 @@
       // The preview's noises, unless a window covers it.
       if (cue && splash.hidden && !paused && !document.hidden) sound.effect(cue);
     } else if (endingScreen()) {
+      if (!splash.hidden) endingUi.hold(now); // the show starts when the sound is allowed
       endingUi.draw(now);
     } else if (careerScreen()) {
       careerUi.draw(state, now, mobile.isTouch(), art);

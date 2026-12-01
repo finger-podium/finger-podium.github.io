@@ -216,6 +216,7 @@
 
   // ---------- The noises of the other events ----------
 
+  const hash01 = (i) => { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
   const wave = (f) => (t) => Math.sin(TAU * f * t);
   // Noise between two filters: `top` lets the highs through, `low` takes the lows away
   // (both 0..1, the share of each new sample that gets in).
@@ -277,6 +278,16 @@
     thock: () => blow(0.18, 44, 310, 150, 0.9, 0.25, 0.03),
     // Wings in a hurry.
     flap: () => { const n = noisy(45, 0.4, 0.08); return made(0.5, (t) => n() * Math.max(0, Math.sin(TAU * 13 * t)) * env(t, 0.01, 0.22)); },
+    // The victory fanfare: a rising call and a long bright chord.
+    fanfare: () => notes(2.6, [[523, 0], [659, 0.15], [784, 0.3], [1047, 0.45], [784, 0.8], [1047, 0.95], [1319, 1.2], [1047, 1.2], [784, 1.2], [1568, 1.2]], 'lead', 0.5),
+    // The newspaper slapping onto the table, and the things on it rattling.
+    paper: () => { const a = blow(0.35, 60, 150, 60, 1.1, 0.5, 0.06).samples, n = noisy(61, 0.6, 0.1); return made(0.5, (t) => a[Math.min(a.length - 1, Math.round(t * RATE))] + 0.5 * n() * env(t, 0.01, 0.12)); },
+    clink: () => { const a = struck([[1900, 1, 0.05], [2850, 0.6, 0.04], [4100, 0.3, 0.03]]); return made(0.6, (t) => a(t) + (t > 0.09 ? 0.7 * a(t - 0.09) : 0) + (t > 0.19 ? 0.5 * a(t - 0.19) : 0)); },
+    // A firework: the rocket whistling up, then the boom with its crackle.
+    rocket: () => { const n = noisy(50, 0.5, 0.1); return made(0.7, (t) => (0.5 * Math.sin(TAU * (500 * t + (1300 / 1.4) * t * t)) + 0.3 * n()) * Math.min(1, t / 0.05) * (1 - t / 0.7) * 0.6); },
+    burst: () => { const a = blow(0.9, 51, 110, 36, 1, 0.18, 0.17).samples, n = noisy(52, 0.9, 0.4);
+      const crackle = (t) => { let v = 0; for (let i = 0; i < 16; i++) { const at = 0.1 + i * 0.04 + hash01(i) * 0.04; if (t > at) v += Math.exp(-(t - at) / 0.007) * (i % 2 ? 1 : 0.6); } return v; };
+      return made(0.95, (t) => a[Math.min(a.length - 1, Math.round(t * RATE))] + 0.45 * n() * crackle(t)); },
     // The ring bell: two strikes.
     bell: () => { const a = struck([[940, 1, 0.28], [2230, 0.5, 0.18], [3300, 0.25, 0.1]]); return made(0.8, (t) => a(t) + (t > 0.2 ? a(t - 0.2) : 0)); },
     club: () => { const a = struck([[1900, 1, 0.02], [3100, 0.5, 0.012]]), n = noisy(46, 0.8, 0.2); return made(0.16, (t) => a(t) + n() * env(t, 0.001, 0.014)); },

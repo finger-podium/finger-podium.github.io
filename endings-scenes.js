@@ -164,6 +164,19 @@
       },
     ];
 
+    scenes.robot.push({
+      bg: 'press', text: 'EVEN THE BARISTA IS NOT SURE.',
+      draw(g, t) {
+        rect(g.cx - 70, g.floor - 22, 140, 4, '#8a5a30'); rect(g.cx - 66, g.floor - 18, 132, 18, '#5a3a1a');
+        const bar = actor(g, 34, stand(), { who: suit('#2a7a6a', '#8a5a2a'), yaw: LEFT, s: g.S * 0.6 });
+        const h = actor(g, -34, t > 3.4 ? cheer() : stand(), { yaw: RIGHT, s: g.S * 0.6 });
+        const can = t < 3 ? ease(t, 1, 2) : 1 - ease(t, 3, 3.4);
+        rect(Math.round(g.cx + 10 - can * 28), g.floor - 30, 7, 8, '#c8c8d0'); rect(Math.round(g.cx + 17 - can * 28), g.floor - 28, 5, 2, '#c8c8d0');
+        if (shows(t, 1.2, 3)) say(g, bar.x - 4, bar.top, 'OIL, AS ALWAYS?', { w: 60 });
+        if (shows(t, 3.2)) say(g, h.x + 4, h.top, 'JUST WATER, PLEASE.', { w: 64 });
+      },
+    });
+
     // THE SCANDAL -----------------------------------------------------------
     scenes.scandal = [
       {

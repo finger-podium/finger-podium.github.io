@@ -104,7 +104,7 @@
     });
     return {
       hip: [dx * 0.3, 25 + dy, dz * 0.3], neck: [dx * 0.75, 46 + dy, dz * 0.75],
-      head: [dx + (move.nod || 0), 56 + dy, dz + 0.5], face: look.face,
+      head: [dx + (move.nod || 0), 56 + dy + (move.dip || 0), dz + 0.5], face: look.face,
       legs: [-1, 1].map((side, i) => ({
         hip: [side * 5 + dx * 0.3, 24 + dy, dz * 0.3], knee: move.legs[i].knee, foot: move.legs[i].foot,
       })),

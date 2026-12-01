@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const INK = '#180a28', GOLD = '#ffd23f', DIM = '#b8acd8', PAPER = '#f4ecd0', PRINT = '#2a2418';
+  const INKC = '#0c0a12', INK = '#180a28', GOLD = '#ffd23f', DIM = '#b8acd8', PAPER = '#f4ecd0', PRINT = '#2a2418';
   const CHAR = 4; // px per letter at size 1
   const box = (x, y, w, h) => ({ x, y, w, h });
   const inside = (b, x, y) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
@@ -11,7 +11,9 @@
   const STORIES = {
     robot: {
       name: 'THE ROBOT',
-      headline: '{} PASSES AS HUMAN, BARELY',
+      comic: false, // podium, then the newspaper left on the table
+      headline: 'PRODIGY OR CHEAT?',
+      article: '{} WON ALMOST EVERY GOLD ON THE FIRST TRY WITHOUT REPEATING A SINGLE EVENT',
     },
     scandal: {
       name: 'THE SCANDAL',
@@ -47,13 +49,14 @@
     },
   };
 
+  const DEMONYM = { ARG: 'ARGENTINIAN', BRA: 'BRAZILIAN', URU: 'URUGUAYAN', CHI: 'CHILEAN', COL: 'COLOMBIAN', MEX: 'MEXICAN', USA: 'AMERICAN', ESP: 'SPANISH', FRA: 'FRENCH', ITA: 'ITALIAN', JPN: 'JAPANESE', JAM: 'JAMAICAN' };
   const SIGNS = { immortal: 'THE {} RULE', master: '{} ACADEMY' };
 
   const two = (n) => String(n).padStart(2, '0');
   const hours = (ms) => `${Math.floor(ms / 3600000)}H ${two(Math.floor(ms / 60000) % 60)}M`;
 
   // I18n and Events are loaded by the page; Home gives the names of the events.
-  function create({ view, avatar, look, art }) {
+  function create({ view, avatar, look, art, effect }) {
     const { ctx, rect, text } = view;
     const I = () => root.I18n;
     const tr = (s) => (I() ? I().t(s) : s);
@@ -63,7 +66,10 @@
       return tr(phrase).replace(/\{\}/g, () => String(values[i++]));
     };
 
-    let scenes = null;
+    let scenes = null, phase = 0, manual = 0, panelAt = [];
+    const fired = new Set();
+    const ease01 = (k) => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
+    const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
     let story = null, facts = null, id = null, scene = 0, since = 0;
     scenes = root.EndingScenes.create({ view, avatar, look, tr, fill, facts: () => facts });
     const eventName = (e) => {
@@ -72,11 +78,10 @@
     };
 
     function start(ending, data, now) {
-      id = ending; story = STORIES[ending]; facts = data; scene = 0; since = now;
+      id = ending; story = STORIES[ending]; facts = data; scene = 0; since = now; phase = 0; manual = 0; panelAt = []; fired.clear();
     }
     const open = () => !!story;
     const shorts = () => scenes[id];
-    const last = () => shorts().length; // the newspaper comes after the shorts
 
     function wrap(str, width) {
       const out = [];
@@ -134,30 +139,6 @@
       return `rgb(${m(0)},${m(1)},${m(2)})`;
     };
 
-    const SCENE_TIME = 6.5; // seconds a short runs before the next one starts by itself
-
-    function drawScene(n, now) {
-      const { w: W, h: H, portrait, top, bottom } = view.layout;
-      const capH = portrait ? 58 : 40;
-      const area = box(0, portrait ? top + 28 : 24, W, H - bottom - capH - (portrait ? top + 28 : 24) - 14);
-      const g = { x: area.x, y: area.y, w: area.w, h: area.h, cx: Math.round(W / 2), floor: area.y + area.h - 8, S: Math.min(2.4, (area.h - 30) / 62) };
-      const s = shorts()[n], t = (now - since) / 1000;
-      background(s.bg, g, now);
-      ctx.save(); ctx.beginPath(); ctx.rect(g.x, g.y, g.w, g.h); ctx.clip();
-      s.draw(g, t);
-      ctx.restore();
-      const cap = box(6, H - bottom - capH - 6, W - 12, capH);
-      Layout.drawPanel(view, cap, { rim: GOLD });
-      const phrase = s.text.includes('{}') ? fill(s.text, ...values(id)) : tr(s.text);
-      const lines = wrap(phrase, cap.w - 12);
-      let left = Math.floor(t * 45);
-      lines.forEach((line, i) => {
-        text(line.slice(0, Math.max(0, left)), cap.x + 6, cap.y + 8 + i * 10, '#fff', 1);
-        left -= line.length + 1;
-      });
-      return cap;
-    }
-
     // The numbers that go into the phrases of each ending.
     function values(ending) {
       if (ending === 'persistent') return [eventName(facts.hardest.event), facts.hardest.tries];
@@ -166,64 +147,290 @@
       return [];
     }
 
+    // The front page, drawn with its corner at (0, 0): masthead, headline, photo, columns.
+    const TEXT_BARS = ['#4a4438', '#5a5446'];
+    function bars(x, y, w, rows, seed) {
+      for (let i = 0; i < rows; i++) rect(x, y + i * 3, Math.max(8, w - Math.round(hash(seed + i) * (i % 4 === 3 ? w * 0.6 : 5))), 1, TEXT_BARS[i % 2]);
+    }
+    // Ink on paper: flat dark letters, the big ones struck twice to look bold.
+    const ink = (str, x, y, color, size = 1, align = 'left') => text(str, x, y, color + '!', size, align);
+    const bold = (str, x, y, color, size, align) => { ink(str, x, y, color, size, align); ink(str, x + 1, y, color, size, align); };
+    function page(now, p) {
+      const { portrait } = view.layout, W = p.w;
+      rect(p.x - 1, p.y - 1, p.w + 2, p.h + 2, INK); rect(p.x, p.y, p.w, p.h, '#f8f4e6');
+      const m = 7, inner = W - m * 2;
+      ink(fill('{} - TUESDAY', '1.50'), m, 4, '#3a3226');
+      ink(tr('SPECIAL EDITION'), W - m, 4, '#b01e2c', 1, 'right');
+      bold(tr('FINGER PODIUM TIMES'), W / 2, 12, INKC, 2, 'center');
+      rect(m, 31, inner, 2, INKC); rect(m, 34, inner, 1, INKC);
+      // The headline.
+      const country = tr(DEMONYM[facts.country] || 'ATHLETE');
+      const head = story.headline.includes('{}') ? fill(story.headline, facts.name, tr(root.Countries.byId(facts.country).name), ...(id === 'prodigy' ? [facts.days] : [])) : tr(story.headline);
+      const hl = wrap(head, inner / 2);
+      hl.forEach((l, i) => bold(l, W / 2, 40 + i * 17, INKC, 2, 'center'));
+      let y = 40 + hl.length * 17 + 1;
+      rect(m, y, inner, 1, INKC); y += 5;
+      // The photo of the athlete: a wave with the victory sign.
+      const pic = box(m, y, Math.round(inner * 0.5), portrait ? 74 : 56);
+      rect(pic.x - 1, pic.y - 1, pic.w + 2, pic.h + 2, INKC); rect(pic.x, pic.y, pic.w, pic.h, '#c9c0a0');
+      ctx.save(); ctx.beginPath(); ctx.rect(pic.x, pic.y, pic.w, pic.h); ctx.clip();
+      for (let i = 0; i < pic.h; i += 2) rect(pic.x, pic.y + i, pic.w, 1, '#bdb494');
+      // A still photo: both arms up in the air, a winner's pose, from the waist up.
+      const sc = pic.h / 56;
+      const cheering = root.Poses.make({
+        arms: [{ elbow: [-19, 54, 0], hand: [-23, 71, 0] }, { elbow: [19, 54, 0], hand: [23, 71, 0] }],
+      });
+      avatar.draw(ctx, pic.x + pic.w / 2, pic.y + pic.h + Math.round(24 * sc), sc, id === 'veteran' ? older() : look(), { move: cheering }, Math.PI);
+      ctx.restore();
+      wrap(fill('{} AFTER GOLD NUMBER 26', facts.name), pic.w).forEach((l, i) => ink(l, pic.x, pic.y + pic.h + 4 + i * 8, '#2e2618'));
+      // The story, to the right of the photo.
+      const bx = pic.x + pic.w + 7, bw = W - m - bx;
+      if (story.article) {
+        wrap(fill(story.article, country), bw).forEach((l, i) => ink(l, bx, y + 1 + i * 9, INKC));
+      } else {
+        ink(tr('BY THE NUMBERS'), bx, y + 3, '#a01828');
+        [['TRIES', facts.tries], ['FIRST TRY GOLDS', facts.firstTry], ['DAYS', facts.days]].forEach(([label, value], i) => {
+          const yy = y + 13 + i * 9, name = tr(label), room = Math.floor((bw - 16) / CHAR);
+          ink(name.slice(0, room), bx, yy, '#2e2618'); ink(String(value), bx + bw, yy, INKC, 1, 'right');
+        });
+      }
+      // Two columns of small print under the photo, up to the fold.
+      const cy = y + pic.h + (portrait ? 24 : 18);
+      for (let c = 0; c < 3; c++) {
+        const cw = Math.floor((inner - 8) / 3), cx = m + c * (cw + 4);
+        rect(cx, cy, cw, 1, INKC);
+        bars(cx, cy + 4, cw, Math.max(2, Math.floor((p.h - cy - 14) / 3)), c * 7 + 11);
+      }
+      // The fold: the paper is folded in half and ends here. A strip of the underside
+      // shows, darker, with the shade of the crease above it.
+      for (let i = 0; i < 6; i++) rect(0, p.h - 12 + i, W, 1, `rgba(60,50,30,${0.02 * i * i / 4})`);
+      rect(0, p.h - 5, W, 5, '#e3dcc6'); rect(0, p.h - 5, W, 1, '#b8b09a'); rect(0, p.h - 1, W, 1, INK);
+    }
+
+    // ---------- The newspaper falls on a table and the camera goes in ----------
+
+    const TABLE_AT = 0.3, LAND = 1.1;
+    function table(W, H, t, portrait) {
+      rect(0, 0, W, H, '#7a4a26');
+      for (let i = 0; i < H; i += 12) {
+        rect(0, i, W, 1, '#5e3819'); rect(0, i + 1, W, 1, '#8a5a30');
+        for (let j = 0; j < 5; j++) rect(Math.round(hash(i * 3 + j) * W), i + 4 + j, 10 + j * 8, 1, '#6a4020');
+      }
+      for (const x of [W * 0.31, W * 0.68]) rect(Math.round(x), 0, 1, H, '#4a2a12'); // the gaps between planks
+      // Things on the table jump a little when the newspaper lands.
+      const hit = t > LAND ? Math.exp(-(t - LAND) * 5) : 0;
+      const jolt = (seed) => [Math.round(Math.sin((t - LAND) * 34 + seed) * 3 * hit), Math.round(Math.cos((t - LAND) * 29 + seed * 2) * 2 * hit)];
+      // A big mug seen from above, with steam.
+      const [mx, my] = jolt(1), cx = Math.round(W * (portrait ? 0.74 : 0.09)) + mx, cy = Math.round(H * (portrait ? 0.78 : 0.4)) + my, R = 21;
+      for (let dy = -R; dy <= R; dy++) { const w = Math.floor(Math.sqrt(R * R - dy * dy)); rect(cx - w, cy + dy, w * 2 + 1, 1, Math.abs(dy) > R - 4 ? '#b8b0a4' : '#f4f0e4'); }
+      for (let dy = -14; dy <= 14; dy++) { const w = Math.floor(Math.sqrt(196 - dy * dy)); rect(cx - w, cy + dy, w * 2 + 1, 1, dy < -8 ? '#2a1608' : '#3a2010'); }
+      rect(cx - 8, cy - 6, 6, 3, '#6a4020'); rect(cx + 2, cy + 3, 9, 2, '#6a4020'); // the foam
+      rect(cx + R - 2, cy - 5, 10, 9, '#f4f0e4'); rect(cx + R + 4, cy - 3, 4, 5, '#7a4a26'); // the handle
+      for (let i = 0; i < 3; i++) rect(cx - 10 + i * 9 + Math.round(Math.sin(t * 2 + i) * 3), cy - R - 6 - ((t * 9 + i * 6) % 18), 2, 5, '#ffffff66');
+      // Reading glasses.
+      const [gjx, gjy] = jolt(3), gx = Math.round(W * 0.07) + gjx, gy = Math.round(H * (portrait ? 0.9 : 0.84)) + gjy;
+      for (const dx of [0, 30]) { rect(gx + dx, gy, 24, 16, '#222'); rect(gx + dx + 2, gy + 2, 20, 12, '#9ad0e8'); rect(gx + dx + 3, gy + 3, 7, 2, '#ffffffaa'); }
+      rect(gx + 24, gy + 6, 6, 2, '#222'); rect(gx - 8, gy + 4, 8, 2, '#222'); rect(gx + 54, gy + 4, 8, 2, '#222');
+      // A pen.
+      const [pjx, pjy] = jolt(5), px = Math.round(W * (portrait ? 0.46 : 0.42)) + pjx, py = Math.round(H * (portrait ? 0.95 : 0.93)) + pjy;
+      rect(px, py, 58, 6, INK); rect(px + 1, py + 1, 50, 4, '#2a4a8a'); rect(px + 51, py + 1, 6, 4, '#c8c8d0'); rect(px + 58, py + 2, 4, 2, '#222'); rect(px + 4, py + 1, 20, 1, '#5a7ac0');
+    }
+
     function paper(now) {
       const { w: W, h: H, portrait, top, bottom } = view.layout;
-      Backdrops.menu(view);
-      const p = box(6, portrait ? top + 28 : 22, W - 12, H - bottom - (portrait ? top + 28 : 22) - 30);
-      rect(p.x - 1, p.y - 1, p.w + 2, p.h + 2, INK); rect(p.x, p.y, p.w, p.h, PAPER);
-      text(tr('FINGER PODIUM TIMES'), W / 2, p.y + 6, PRINT, portrait ? 2 : 1, 'center');
-      rect(p.x + 6, p.y + (portrait ? 24 : 16), p.w - 12, 1, PRINT);
-      const head = story.headline.includes('{}') ? fill(story.headline, facts.name, ...(id === 'prodigy' ? [facts.days] : [])) : tr(story.headline);
-      const size = portrait ? 2 : 1;
-      const lines = wrap(head, (p.w - 16) / size);
-      lines.forEach((l, i) => text(l, W / 2, p.y + (portrait ? 30 : 21) + i * (size * 8 + 2), PRINT, size, 'center'));
-      let y = p.y + (portrait ? 34 : 24) + lines.length * (size * 8 + 2);
-      const picture = box(p.x + 8, y, portrait ? 70 : 60, portrait ? 84 : 52);
-      rect(picture.x - 1, picture.y - 1, picture.w + 2, picture.h + 2, PRINT); rect(picture.x, picture.y, picture.w, picture.h, '#c8bd98');
-      ctx.save(); ctx.beginPath(); ctx.rect(picture.x, picture.y, picture.w, picture.h); ctx.clip();
-      avatar.draw(ctx, picture.x + picture.w / 2, picture.y + picture.h + 6, portrait ? 1.25 : 0.85, id === 'veteran' ? older() : look(), { move: root.Poses.kinds.balance(0) }, Math.PI);
-      ctx.restore();
-      root.Countries.drawFlag(ctx, facts.country, picture.x, picture.y + picture.h + 4, 18, 12);
-      text(facts.name || 'YOU', picture.x + 22, picture.y + picture.h + 7, PRINT, 1);
-      const rows = [
-        ['PLAYED', hours(facts.playMs)], ['DAYS', facts.days], ['TRIES', facts.tries],
-        ['FIRST TRY GOLDS', facts.firstTry], ['MEDALS WITH DOPING', facts.dopedMedals],
-        ['TRAINING SESSIONS', facts.sessions],
-      ];
-      const x0 = picture.x + picture.w + 8, wide = p.x + p.w - 8 - x0;
-      rows.forEach(([label, value], i) => {
-        const yy = y + i * (portrait ? 14 : 8);
-        const name = tr(label);
-        text(name.length * CHAR > wide - 20 ? name.slice(0, Math.floor((wide - 20) / CHAR)) : name, x0, yy, '#5a4a30', 1);
-        text(String(value), p.x + p.w - 8, yy + (portrait ? 7 : 0), PRINT, 1, 'right');
-      });
-      if (facts.hardest) {
-        const yy = y + rows.length * (portrait ? 14 : 8) + 2;
-        const line = fill('TOUGHEST: {} ({} TRIES)', eventName(facts.hardest.event), facts.hardest.tries);
-        wrap(line, wide).forEach((l, i) => text(l, x0, yy + i * 8, '#8a2a2a', 1));
+      const t = (now - since) / 1000;
+      const pw = portrait ? W - 30 : 210, ph = portrait ? 205 : 150;
+      table(W, H, t, portrait);
+      if (effect && t >= TABLE_AT && !fired.has('whoosh')) { fired.add('whoosh'); effect('whoosh'); }
+      if (effect && t >= LAND && !fired.has('thud')) { fired.add('thud'); effect('paper'); }
+      if (effect && t >= LAND + 0.05 && !fired.has('clink')) { fired.add('clink'); effect('clink'); }
+      const drop = Math.min(1, Math.max(0, (t - TABLE_AT) / (LAND - TABLE_AT)));
+      const high = (1 - drop) * (1 - drop); // 1 high above the table, 0 on it
+      const bounce = t > LAND ? Math.exp(-(t - LAND) * 6) * Math.sin((t - LAND) * 20) * 0.03 : 0;
+      const rest = -0.045, scale = 1 + high * 1.1 + bounce;
+      const rot = rest + high * 0.9;
+      const landY = portrait ? Math.round((H - bottom - top) * 0.42 + top) : 16 + ph / 2;
+      const sx = W / 2 + (portrait ? 0 : 24) + high * 18, sy = landY - high * 14;
+      if (t >= TABLE_AT) {
+        // The shadow grows sharper and closer as the paper comes down.
+        const off = 5 + high * 26;
+        ctx.globalAlpha = 0.15 + 0.3 * (1 - high);
+        rect(Math.round(sx - pw / 2 + off), Math.round(sy - ph / 2 + off * 1.2), pw, ph, '#000');
+        ctx.globalAlpha = 1;
       }
-      if (Math.floor(now / 500) % 2) text(tr('TAP OR ENTER: BACK'), W / 2, p.y + p.h + 10, '#fff', 1, 'center');
+      if (t >= TABLE_AT) {
+        ctx.save();
+        ctx.translate(sx, sy); ctx.rotate(rot); ctx.scale(scale, scale); ctx.translate(-pw / 2, -ph / 2);
+        ctx.beginPath(); ctx.rect(-2, -2, pw + 4, ph + 4); ctx.clip();
+        page(now, box(0, 0, pw, ph));
+        ctx.restore();
+      }
+      if (t > 1.8 && Math.floor(now / 500) % 2) text(tr('TAP OR ENTER: BACK'), W / 2, H - bottom - 8, '#fff', 1, 'center');
+    }
+
+    // ---------- Congratulations: the podium and the fireworks ----------
+
+    const FIRE = ['#ffd23f', '#e8505b', '#7ad0ff', '#5be37d', '#ff9ad0', '#fff'];
+    const LAUNCH = 0.8, RISE = 0.7, BURST = 1.6;
+    function fireworks(g, t, portrait) {
+      const k1 = Math.floor((t - 0.3) / LAUNCH), k0 = Math.max(0, k1 - 2);
+      for (let k = k0; k <= k1; k++) {
+        const u = t - 0.3 - k * LAUNCH;
+        if (u < 0) continue;
+        const x = g.x + g.w * (0.1 + 0.8 * hash(k * 3.1)), y1 = g.y + 40 + hash(k * 7.7) * g.h * 0.28, color = FIRE[k % FIRE.length];
+        if (effect && !fired.has('r' + k)) { fired.add('r' + k); effect('rocket'); }
+        if (u < RISE) {
+          const e = 1 - (1 - u / RISE) ** 2, y = g.floor - 16 + (y1 - (g.floor - 16)) * e;
+          rect(Math.round(x), Math.round(y), 2, 4, '#fff6c0'); rect(Math.round(x), Math.round(y + 5), 1, 4, '#ffb347');
+          continue;
+        }
+        if (effect && !fired.has('b' + k)) { fired.add('b' + k); effect('burst'); }
+        const b = (u - RISE) / BURST;
+        if (b > 1) continue;
+        if (b < 0.1) rect(Math.round(x - 6), Math.round(y1 - 6), 13, 13, '#ffffff55');
+        ctx.globalAlpha = Math.min(1, (1 - b) * 1.6);
+        const power = (g.w > 240 ? 34 : 40) * (0.8 + 0.4 * hash(k + 5));
+        for (let i = 0; i < 30; i++) {
+          const ang = (i / 30) * Math.PI * 2, sp = power * (i % 2 ? 1 : 0.62), e = 1 - (1 - b) ** 2;
+          const px = x + Math.cos(ang) * sp * e, py = y1 + Math.sin(ang) * sp * e + 26 * b * b;
+          rect(Math.round(px), Math.round(py), 2, 2, i % 5 === 0 ? '#fff' : color);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    function congrats(now) {
+      const { w: W, h: H, portrait, top, bottom } = view.layout;
+      const y0 = portrait ? top + 26 : 18;
+      const g = { x: 0, y: y0, w: W, h: H - bottom - y0 };
+      g.cx = Math.round(W / 2); g.floor = g.y + g.h - 8;
+      const t = (now - since) / 1000;
+      rect(0, 0, W, H, '#07061a');
+      background('night', g, now);
+      if (effect && t >= 0.1 && !fired.has('fanfare')) { fired.add('fanfare'); effect('fanfare'); }
+      fireworks(g, t, portrait);
+      // The podium: second, first and third.
+      const S = Math.min(portrait ? 2.3 : 1.7, g.h / 150), sw = Math.round(Math.min(56, W / 4)), steps = [[-sw, 22, 2], [0, 34, 1], [sw, 14, 3]];
+      steps.forEach(([dx, h, n]) => {
+        const x = g.cx + dx - Math.round(sw / 2) + 1;
+        rect(x - 1, g.floor - h - 1, sw, h + 1, INK);
+        rect(x, g.floor - h, sw - 2, h, n === 1 ? '#e8b730' : n === 2 ? '#b8bcc8' : '#b8743a'); rect(x, g.floor - h, sw - 2, 2, '#ffffff66');
+        text(String(n), x + sw / 2 - 1, g.floor - h + 5, INK, 2, 'center');
+      });
+      const rival = (i) => ({ ...look(), kit: root.Countries.byId(['BRA', 'JPN'][i]).kit, skin: i ? '#c88a5a' : '#8a5a3a', hair: '#111', name: '', number: '', headband: false, country: ['BRA', 'JPN'][i] });
+      const kinds = root.Poses.kinds;
+      // Second: ashamed, bent forward with the hands over the face. Third: arms crossed,
+      // head low. Both only breathe and now and then let out a slow sigh.
+      // The head goes down slowly and comes back up, every few seconds.
+      const nodDown = (off) => { const u = ((t + off) % 4) / 4; return u < 0.7 ? Math.sin(Math.PI * (u / 0.7)) ** 1.5 : 0; };
+      const d3 = nodDown(0.6), tremble = Math.sin(t * 38) * 0.7 + Math.sin(t * 23) * 0.4;
+      const ashamed = { ...root.Poses.make({ lean: 11, lift: -5 + tremble,
+        arms: [{ elbow: [-9, 41, 10], hand: [-2, 55 + tremble, 13] }, { elbow: [9, 41, 10], hand: [2, 55 + tremble, 13] }] }), dip: -3 };
+      const sulking = { ...root.Poses.make({ lean: 4 + 2 * d3, lift: -1 - d3, arms: [{ elbow: [-9, 36, 8], hand: [8, 39, 11] }, { elbow: [9, 36, 8], hand: [-8, 39, 11] }] }), dip: -5 * d3 };
+      avatar.draw(ctx, g.cx - sw + 1, g.floor + 3 - 22, S * 0.8, rival(0), { move: ashamed }, Math.PI);
+      avatar.draw(ctx, g.cx + sw + 1, g.floor + 3 - 14, S * 0.8, rival(1), { move: sulking }, Math.PI);
+      // First: Chun-Li's victory hop. A squat with the fists beside the head, then a jump
+      // with both arms up, over and over.
+      const cyc = (t * 0.55) % 1, sq = cyc < 0.3 ? ease01(cyc / 0.3) : cyc < 0.42 ? 1 : cyc > 0.96 ? ease01((1 - cyc) / 0.04) : 0;
+      const a = cyc >= 0.42 && cyc <= 0.96 ? (cyc - 0.42) / 0.54 : 0, up = ease01(a * 4) * (a > 0 ? 1 : 0), air = Math.sin(Math.PI * a);
+      const mix2 = (x, y, k) => x + (y - x) * k;
+      const sides2 = (fn) => [-1, 1].map(fn);
+      const hop = root.Poses.make({
+        lift: -9 * sq,
+        legs: sides2((sd) => ({ knee: [sd * mix2(mix2(5, 11, sq), 7, up), mix2(mix2(12, 9, sq), 19, up), mix2(0, 5, sq)], foot: [sd * mix2(mix2(5, 12, sq), 9, up), mix2(2, 11, up), mix2(0, -2, up)] })),
+        arms: sides2((sd) => ({ elbow: [sd * mix2(mix2(13.5, 17, sq), 10, up), mix2(mix2(37, 47, sq), 58, up), mix2(0, 2, sq)], hand: [sd * mix2(mix2(14, 9, sq), 5, up), mix2(mix2(30, 56, sq), 73, up), mix2(0, 5, sq)] })),
+      });
+      avatar.draw(ctx, g.cx, g.floor + 3 - 34 - Math.round(Math.min(air * 40 * S, g.h * 0.2)), S, look(), { move: hop }, Math.PI);
+      // The title: big, gold, with a dark outline so that it reads over the fireworks.
+      const size = 3, bob = Math.round(Math.sin(t * 5) * 2);
+      const title = tr('CONGRATULATIONS!'), ty = g.y + 8 + bob;
+      const outlined = (str, x, y, color, sz) => {
+        for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) text(str, x + ox * sz, y + oy * sz, INK, sz, 'center');
+        text(str, x, y, color, sz, 'center');
+      };
+      const shine = Math.floor(t * 8) % 2 ? '#fff6c0' : GOLD;
+      outlined(title, g.cx, ty, shine, size);
+      // The name and the medals: under the title on a phone, to the side on a wide screen
+      // so that the jumping athlete does not cover them.
+      const pw = portrait ? Math.min(W - 24, Math.max(title.length * CHAR * 2.2, (facts.name.length + 2) * 8 + 20)) : 120;
+      const pcx = portrait ? g.cx : 12 + pw / 2, py = portrait ? ty + size * 8 + 8 : g.y + 56;
+      rect(pcx - pw / 2 - 1, py - 1, pw + 2, 33, INK); rect(pcx - pw / 2, py, pw, 31, '#2a1a58'); rect(pcx - pw / 2, py, pw, 2, GOLD);
+      text(facts.name, pcx, py + 6, '#fff', 2, 'center');
+      text(fill('{} GOLD MEDALS', 26), pcx, py + 21, GOLD, 1, 'center');
+      if (t > 1.5 && Math.floor(now / 500) % 2) text(tr('TAP OR ENTER'), g.cx, g.floor + 3 - 0, '#fff', 1, 'center');
+    }
+
+    // ---------- The comic ----------
+
+    const GUTTER = 4, GAP = 1.7; // seconds between one panel and the next
+    function panelBoxes(n) {
+      const { w: W, h: H, portrait, top, bottom } = view.layout;
+      const y0 = (portrait ? top + 26 : 18) + 4, h = H - bottom - y0 - 4;
+      const boxes = [];
+      if (portrait) {
+        const ph = Math.floor((h - (n - 1) * GUTTER) / n);
+        for (let i = 0; i < n; i++) boxes.push(box(4, y0 + i * (ph + GUTTER), W - 8, ph));
+      } else if (n === 3) {
+        const ph = Math.floor((h - GUTTER) / 2), pw = Math.floor((W - 8 - GUTTER) / 2);
+        boxes.push(box(4, y0, W - 8, ph), box(4, y0 + ph + GUTTER, pw, ph), box(4 + pw + GUTTER, y0 + ph + GUTTER, pw, ph));
+      } else {
+        const ph = Math.floor((h - GUTTER) / 2), pw = Math.floor((W - 8 - GUTTER) / 2);
+        for (let i = 0; i < n; i++) boxes.push(box(4 + (i % 2) * (pw + GUTTER), y0 + Math.floor(i / 2) * (ph + GUTTER), pw, ph));
+      }
+      return boxes;
+    }
+
+    function comic(now) {
+      const { w: W, h: H } = view.layout;
+      rect(0, 0, W, H, '#140c2e');
+      const list = shorts(), boxes = panelBoxes(list.length);
+      const count = Math.min(list.length, Math.max(manual, Math.floor((now - since) / 1000 / GAP) + 1));
+      for (let i = 0; i < count; i++) {
+        if (panelAt[i] === undefined) panelAt[i] = now;
+        const p = boxes[i], s = list[i], t = (now - panelAt[i]) / 1000, pop = Math.min(1, t / 0.25);
+        const inset = Math.round((1 - pop) * 10);
+        const q = box(p.x + inset, p.y + inset, p.w - inset * 2, p.h - inset * 2);
+        rect(q.x - 2, q.y - 2, q.w + 4, q.h + 4, '#f4ecd0'); rect(q.x - 1, q.y - 1, q.w + 2, q.h + 2, INK);
+        const phrase = s.text.includes('{}') ? fill(s.text, ...values(id)) : tr(s.text);
+        const lines = wrap(phrase, q.w - 12), capH = lines.length * 9 + 5;
+        const g = { x: q.x, y: q.y + capH, w: q.w, h: q.h - capH };
+        g.cx = Math.round(g.x + g.w / 2); g.floor = g.y + g.h - 3; g.S = Math.min(2.4, Math.max(0.5, (g.h - 12) / 62));
+        background(s.bg, g, now);
+        ctx.save(); ctx.beginPath(); ctx.rect(g.x, g.y, g.w, g.h); ctx.clip();
+        if (pop >= 1) s.draw(g, t);
+        ctx.restore();
+        rect(q.x, q.y, q.w, capH, '#ffe27a'); rect(q.x, q.y + capH - 1, q.w, 1, INK);
+        let left = Math.floor(Math.max(0, t - 0.2) * 40);
+        lines.forEach((line, j) => { text(line.slice(0, Math.max(0, left)), q.x + 4, q.y + 3 + j * 9, INK, 1); left -= line.length + 1; });
+        if (pop < 1) rect(q.x, q.y, q.w, q.h, `rgba(255,255,255,${0.7 * (1 - pop)})`);
+      }
+      return count >= list.length;
     }
 
     function draw(now) {
-      const { w: W, h: H, portrait, top } = view.layout;
-      rect(0, 0, W, H, '#140c2e'); // nothing from the previous screen may show through
-      if (scene < last() && (now - since) / 1000 > SCENE_TIME) { scene++; since = now; }
-      if (scene >= last()) paper(now);
-      else {
-        drawScene(scene, now);
-        const dots = last() + 1;
-        for (let i = 0; i < dots; i++) rect(Math.round(W / 2 - dots * 5 + i * 10), (portrait ? top + 16 : 14), 6, 3, i === scene ? GOLD : '#4b3a80');
-      }
+      const { w: W, portrait, top } = view.layout;
+      if (phase === 0) congrats(now);
+      else if (phase === 1) {
+        if (comic(now) && Math.floor(now / 500) % 2) text(tr('TAP OR ENTER'), W / 2, view.layout.h - view.layout.bottom - 3, '#fff', 1, 'center');
+      } else paper(now);
       Layout.drawBack(view, Layout.backBox(view.layout));
-      text(tr(story.name), W / 2 + 28, (portrait ? top + 9 : 9), GOLD, 1, 'center');
+      if (phase === 1) text(tr(story.name), W / 2 + 28, (portrait ? top + 9 : 9), GOLD, 1, 'center');
     }
 
-    // Returns 'back' when the player leaves, 'again' for nothing special.
+    // Returns 'back' when the player leaves.
     function advance(now) {
-      if (scene >= last()) return 'back';
-      scene++; since = now;
-      return null;
+      if (phase === 0) {
+        if (now - since < 1200) return null;
+        phase = story.comic === false ? 2 : 1; since = now; manual = 0; panelAt = []; fired.clear();
+        return null;
+      }
+      if (phase === 1) {
+        const n = shorts().length, shown = Math.min(n, Math.max(manual, Math.floor((now - since) / 1000 / GAP) + 1));
+        if (shown < n) { manual = shown + 1; return null; }
+        phase = 2; since = now; fired.clear(); return null;
+      }
+      // The newspaper stays on the table; a tap, once it has landed, goes back to the menu.
+      return now - since < 1500 ? null : 'back';
     }
     function click(x, y, now) {
       if (inside(Layout.backBox(view.layout), x, y)) return 'back';
@@ -232,11 +439,13 @@
     function key(e, now) {
       if (e.key === 'Escape' || e.key === 'Backspace') return 'back';
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') return advance(now);
-      if (e.key === 'ArrowLeft' && scene > 0) { scene--; since = now; }
       return null;
     }
+    // While the page waits for the first tap (sound blocked) the show does not start.
+    const hold = (now) => { if (phase === 0) { since = now; fired.clear(); } };
+    const congratulating = () => !!story && phase === 0;
 
-    return { start, open, draw, click, key, STORIES };
+    return { start, open, draw, click, key, hold, congratulating, STORIES };
   }
 
   const api = { STORIES, create };
