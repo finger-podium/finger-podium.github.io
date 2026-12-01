@@ -1,20 +1,18 @@
-// Skateboarding on a half-pipe: pump to gain height and swipe for tricks in the air,
-// finishing each one before landing. No DOM access.
+// Skateboarding on a half-pipe: the skater rides it alone; swipe for tricks in the air,
+// finishing each one before landing. Clean airs build up height. No DOM access.
 (function (root) {
   'use strict';
 
   const node = typeof require === 'function';
   const E = node ? require('./events.js') : root.Events;
-  const { define, clamp, near } = E;
+  const { define } = E;
 
   const AIRS = 8;            // jumps in the run
-  const RIDE = 1.5;          // seconds from one lip to the other
+  const RIDE = 1.1;          // seconds from one lip to the other
   const GRAVITY = 5;         // gentle, to leave time for the tricks
-  const LOW = 0.9;           // metres above the lip with no pumping
+  const LOW = 2.4;           // metres above the lip to start with, and after a fall
+  const GAIN = 0.45;         // more for each air landed with a trick
   const HIGH = 4.2;          // and at the most
-  const PUMP_AT = 0.6;       // share of the ride, just past the bottom, to let go
-  const PUMP_WIDTH = 0.28;   // how far from it a release still helps
-  const HELD = 0.12;         // seconds a hold must last to count
   const REPEAT = 0.5;        // each time a trick is repeated it is worth less
   const FALL = 1.3;          // seconds to get up
   const TRICKS = {
@@ -34,12 +32,11 @@
 
   function ride(s, high) {
     hear(s, 'wheels');
-    Object.assign(s, { phase: 'ride', t: 0, high, side: -s.side, holding: null, pump: null, trick: null, landed: [] });
+    Object.assign(s, { phase: 'ride', t: 0, high, side: -s.side, trick: null, landed: [] });
   }
 
   function takeOff(s) {
-    const high = clamp(s.high * 0.75 + (s.pump || 0) * 1.5, LOW, HIGH);
-    Object.assign(s, { phase: 'air', t: 0, high, airTime: airTime(high), trick: null, landed: [], holding: null });
+    Object.assign(s, { phase: 'air', t: 0, airTime: airTime(s.high), trick: null, landed: [] });
   }
 
   function land(s) {
@@ -58,20 +55,18 @@
       s.buzz = 30;
       s.flash = { text: `CLEAN +${gained}`, good: true, left: 1 };
     }
-    if (s.airs >= AIRS) { s.phase = 'out'; s.t = 0; } else ride(s, s.high);
+    if (s.airs >= AIRS) { s.phase = 'out'; s.t = 0; } else ride(s, gained ? Math.min(HIGH, s.high + GAIN) : s.high);
   }
 
   define({
     id: 'skate', name: 'SKATEBOARDING', kind: 'score', whole: true, attempts: 1,
-    AIRS, RIDE, LOW, HIGH, FALL, PUMP_AT, PUMP_WIDTH, TRICKS, airTime, value,
+    AIRS, RIDE, LOW, HIGH, GAIN, FALL, TRICKS, airTime, value,
     rival: (rng, level) => Math.round((86 + (rng() - 0.5) * 40) * level.rivals),
     create: (env) => ({
       phase: 'ride', time: 0, t: 0, done: false, mark: null, note: null, buzz: 0, flash: null,
       ease: env.level.ease, rng: env.rng,
       side: 1,       // the lip being ridden to: 1 right, -1 left
-      high: 1.2, airTime: 0, airs: 0, score: 0, uses: {},
-      holding: null, // seconds into the ride when the hold began
-      pump: null,    // 0..1, how good this ride's pump was
+      high: LOW, airTime: 0, airs: 0, score: 0, uses: {},
       trick: null,   // {dir, t, time} under way
       landed: [],    // tricks finished in this air
       noise: ['wheels'], // sounds for the screen to play and clear
@@ -98,29 +93,14 @@
         }
       } else if (s.t >= 0.8) Object.assign(s, { done: true, mark: s.score }); // rolling out
     },
-    // press and release pump on the way down; a swipe (or an arrow) in the air is a trick.
+    // A swipe (or an arrow) in the air is a trick.
     act(s, a) {
-      if (s.phase === 'ride') {
-        if (a.type === 'press') s.holding = s.t;
-        else if (a.type === 'release' && s.holding !== null) {
-          const held = s.t - s.holding;
-          s.holding = null;
-          if (s.pump !== null || held < HELD) return;
-          s.pump = near(s.t / RIDE, PUMP_AT, PUMP_WIDTH * s.ease);
-          if (s.pump > 0.6) s.flash = { text: 'GREAT PUMP!', good: true, left: 0.7 };
-          else if (!s.pump) s.flash = { text: s.t / RIDE < PUMP_AT ? 'EARLY' : 'LATE', good: false, left: 0.6 };
-        }
-      } else if (s.phase === 'air' && a.type === 'swipe' && TRICKS[a.dir] && !s.trick) {
+      if (s.phase === 'air' && a.type === 'swipe' && TRICKS[a.dir] && !s.trick) {
         s.trick = { dir: a.dir, t: 0, time: TRICKS[a.dir].time };
       }
     },
     bot(s) {
       const actions = [];
-      if (s.phase === 'ride' && s.pump === null) {
-        const u = s.t / RIDE;
-        if (s.holding === null && u > 0.2 && u < 0.4) actions.push({ type: 'press' });
-        if (s.holding !== null && u >= PUMP_AT + Math.sin(s.airs * 5.1) * 0.05) actions.push({ type: 'release' });
-      }
       if (s.phase === 'air' && !s.trick && s.t > 0.1) {
         // The most valuable trick that still fits.
         const left = s.airTime - s.t - 0.15;

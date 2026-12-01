@@ -1,5 +1,5 @@
 // What the three-point contest looks like: the shooter from behind, the basket he has
-// to point at, the balls in the air and the timing of the jump. Rules in rules-hoops.js.
+// to point at, the balls in the air and the time left to aim. Rules in rules-hoops.js.
 (function (root) {
   'use strict';
 
@@ -123,7 +123,7 @@
       const s = m.state, up = m.spec.height(s.jump);
       const loaded = !!s.jump && !s.released;
       const after = !!s.jump && s.released;
-      const reach = s.jump ? clamp(s.jump.t / (s.jump.top * 0.75)) : 0;
+      const reach = s.jump ? clamp(s.jump.t / m.spec.RISE) : 0;
       const bend = s.jump ? 0 : 4;
       const hands = after ? [[-6, 66, 8], [5, 74, 13]]
         : [[lerp(-6, -6, reach), lerp(36, 69, reach), lerp(12, 4, reach)], [lerp(6, 5, reach), lerp(36, 70, reach), lerp(12, 3, reach)]];
@@ -180,18 +180,14 @@
       }
     }
 
-    // How far through the jump, with the stretch where the ball should leave.
-    function timing(m, stage) {
+    // The time left in the air to take aim.
+    function airtime(m, stage) {
       const s = m.state, { w, h, bottom, portrait } = stage;
+      if (!s.jump || s.released) return;
       const wide = 90, x = portrait ? Math.round(w / 2) - 45 : w - wide - 8, y = h - bottom - 24;
-      const half = Math.min(0.5, (m.spec.WINDOW * s.ease) / (s.jump ? s.jump.top * 2 : 1.1));
+      const left = clamp((m.spec.RISE + m.spec.HANG - s.jump.t) / m.spec.HANG);
       rect(x - 1, y - 1, wide + 2, 7, '#14101c');
-      rect(x, y, wide, 5, '#8c2f35');
-      rect(x + wide * (0.5 - half), y, wide * half * 2, 5, '#3fb858');
-      if (s.jump && !s.released) {
-        const at = x + wide * clamp(s.jump.t / (s.jump.top * 2));
-        poly([[at, y - 1], [at - 4, y - 8], [at + 4, y - 8]], '#fff');
-      }
+      rect(x, y, wide * left, 5, left < 0.3 ? '#e8505b' : '#4fc3f7');
     }
 
     // One dot per ball of the contest, grouped by rack.
@@ -235,11 +231,11 @@
       const seconds = Math.ceil(s.clock), cy = portrait ? hud + 2 : 6;
       shade(w / 2 - 20, cy - 3, 40, 17);
       text(`0:${String(seconds).padStart(2, '0')}`, w / 2, cy, seconds <= 8 ? '#e8505b' : '#f9d56e', 2, 'center');
-      timing(m, stage);
+      airtime(m, stage);
       tally(m, stage);
       if (s.shot === 0) {
-        const words = say(['HOLD TO JUMP', 'SLIDE TOWARDS THE BASKET', 'LET GO AT THE TOP'],
-          ['HOLD SPACE OR THE MOUSE: JUMP', 'ARROWS OR DRAG: POINT AT IT', 'LET GO AT THE TOP']).map((l) => I18n.t(l));
+        const words = say(['HOLD TO JUMP', 'SLIDE TOWARDS THE BASKET', 'LET GO TO SHOOT'],
+          ['HOLD SPACE OR THE MOUSE: JUMP', 'ARROWS OR DRAG: POINT AT IT', 'LET GO TO SHOOT']).map((l) => I18n.t(l));
         const wide = Math.max(...words.map((l) => l.length)) * 4 + 12;
         const at = portrait ? { x: w / 2, y: c.hoopY + 30 } : { x: w - wide / 2 - 5, y: 112 };
         shade(at.x - wide / 2, at.y - 4, wide, words.length * 9 + 4);

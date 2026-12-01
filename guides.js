@@ -396,13 +396,6 @@
       goal: '8 JUMPS ON THE HALF-PIPE',
       steps: [
         {
-          word: 'PUMP!', color: GOLD,
-          show(cue) {
-            const down = cue.state.holding !== null && cue.state.holding !== undefined;
-            return { touch: tapAt(0.5, 0.62, down), keys: [key('SPACE', down)] };
-          },
-        },
-        {
           word: 'TRICK!', color: GREEN,
           show(cue) {
             const done = just(cue, (a) => a.type === 'swipe', 0.45);
@@ -415,6 +408,7 @@
             };
           },
         },
+        { word: 'LAND IT!', color: GOLD, show: () => ({ touch: { still: true }, keys: ['LEFT', 'UP', 'DOWN', 'RIGHT'].map((c) => key(c)) }) },
       ],
     },
     longJump: {

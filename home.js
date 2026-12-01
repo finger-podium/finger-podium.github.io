@@ -36,7 +36,7 @@
       ['golf', 'GOLF', 'PULL BACK AND LET GO'],
       ['fencing', 'FENCING', 'BLOCK - THEN CUT'],
       ['basketball', 'BASKETBALL', 'HOLD, POINT AND LET GO'],
-      ['skate', 'SKATEBOARDING', 'PUMP AND SWIPE TRICKS'],
+      ['skate', 'SKATEBOARDING', 'SWIPE TRICKS IN THE AIR'],
     ].map(([id, name, hint, available = true]) => ({ id, name, available, hint })),
   ];
   // The event grid shows one group at a time, by the kind of challenge.

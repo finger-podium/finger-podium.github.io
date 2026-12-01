@@ -1,5 +1,5 @@
 // Basketball three-point contest: five racks of three balls against the clock. Hold to
-// jump, push towards the basket and let go at the top. No DOM access.
+// jump, point at the basket while hanging in the air and let go. No DOM access.
 (function (root) {
   'use strict';
 
@@ -10,11 +10,14 @@
   const RACKS = [28, 14, 0, -14, -28]; // degrees from straight up to the basket, per rack
   const BALLS = 3;           // per rack; the last one counts double
   const SHOTS = RACKS.length * BALLS;
-  const LIMIT = 35;          // seconds on the clock
+  const LIMIT = 45;          // seconds on the clock
   const GRACE = 2;           // seconds the clock waits for the first jump
   const JITTER = 3;          // degrees the basket moves from one ball to the next
-  const WINDOW = 0.11;       // seconds off the top of the jump that still score
-  const SPREAD = 9;          // degrees off the basket that still score
+  const RISE = 0.3;          // seconds going up
+  const HANG = 1.5;          // seconds in the air to take aim; then the ball goes by itself
+  const FALL = 0.3;          // seconds coming down
+  const FOLLOW = 0.2;        // seconds still up after letting go
+  const SPREAD = 8;          // degrees off the basket that still score
   const PUSH = 12;           // px a finger must travel to point somewhere
   const NUDGE = 2;           // degrees per arrow key
   const REACH = 50;          // widest angle that can be aimed
@@ -25,41 +28,43 @@
   const worth = (shot) => (shot % BALLS === BALLS - 1 ? 2 : 1);
   const rackOf = (shot) => Math.min(RACKS.length - 1, Math.floor(shot / BALLS));
   const basket = (s) => RACKS[rackOf(s.shot)] + (s.rng() * 2 - 1) * JITTER;
-  const height = (jump) => (jump ? Math.max(0, 1 - (jump.t / jump.top - 1) ** 2) : 0);
+  // How high the shooter is, 0..1: up, hanging while he aims, and down from `jump.down`.
+  function height(jump) {
+    if (!jump) return 0;
+    if (jump.t < RISE) return 1 - (1 - jump.t / RISE) ** 2;
+    return jump.t < jump.down ? 1 : Math.max(0, 1 - ((jump.t - jump.down) / FALL) ** 2);
+  }
 
-  // What a ball let go `late` seconds after the top and `off` degrees wide does.
-  function judge(late, off, ease) {
-    const error = Math.hypot(late / (WINDOW * ease), off / (SPREAD * ease));
-    if (error < 0.55) return 'swish';
+  // What a ball pointed `off` degrees wide of the basket does.
+  function judge(off, ease) {
+    const error = Math.abs(off) / (SPREAD * ease);
+    if (error < 0.5) return 'swish';
     if (error < 1) return 'in';
     return error < 1.7 ? 'rim' : 'air';
   }
 
   function shoot(s) {
-    const j = s.jump;
-    const late = j.t - j.top, off = s.aim - s.basket;
-    const result = judge(late, off, s.ease);
+    const off = s.aim - s.basket;
+    const result = judge(off, s.ease);
     const made = result === 'swish' || result === 'in';
     s.balls.push({
       t: 0, result, made, worth: worth(s.shot), from: s.basket, aim: s.aim,
-      off: clamp(off / 20, -1, 1), long: clamp(late / 0.2, -1, 1), counted: false,
+      off: clamp(off / 20, -1, 1), counted: false,
     });
-    // Why it missed, to correct the next one.
-    if (!made) {
-      const word = Math.abs(late) / WINDOW > Math.abs(off) / SPREAD ? (late < 0 ? 'EARLY' : 'LATE') : 'WIDE';
-      s.flash = { text: word, good: false, left: 0.8 };
-    }
+    // Which side it missed, to correct the next one.
+    if (!made) s.flash = { text: off < 0 ? 'TOO FAR LEFT' : 'TOO FAR RIGHT', good: false, left: 0.8 };
     s.results.push(made);
     s.shot++;
     s.released = true;
+    s.jump.down = Math.min(s.jump.down, Math.max(RISE, s.jump.t + FOLLOW));
     s.buzz = 20;
   }
 
   define({
     id: 'basketball', name: 'BASKETBALL', kind: 'score', whole: true, attempts: 1,
-    RACKS, BALLS, SHOTS, LIMIT, FLIGHT, SCORES_AT, WINDOW, SPREAD, MAX: SHOTS + RACKS.length,
+    RACKS, BALLS, SHOTS, LIMIT, FLIGHT, SCORES_AT, RISE, HANG, FALL, SPREAD, MAX: SHOTS + RACKS.length,
     worth, rackOf, height, judge,
-    rival: (rng, level) => Math.round(clamp((11.5 + (rng() - 0.5) * 6) * level.rivals, 0, SHOTS + RACKS.length)),
+    rival: (rng, level) => Math.round(clamp((12.5 + (rng() - 0.5) * 6) * level.rivals, 0, SHOTS + RACKS.length)),
     create(env) {
       const s = {
         phase: 'ready', time: 0, t: 0, done: false, mark: null, note: null, buzz: 0, flash: null,
@@ -101,8 +106,9 @@
           s.aim = clamp((Math.atan2(d.dx, -d.dy) * 180) / Math.PI, -REACH, REACH);
         }
         s.jump.t += dt;
-        if (s.jump.t >= s.jump.top * 2) { // landed
-          if (!s.released && s.clock > 0) shoot(s); // too late: it goes up from the floor
+        // Time is up in the air: the ball goes where the arrow points.
+        if (!s.released && s.clock > 0 && s.jump.t >= RISE + HANG) shoot(s);
+        if (s.jump.t >= s.jump.down + FALL) { // landed
           s.jump = null;
           const walk = s.shot < SHOTS && s.shot % BALLS === 0 && s.released;
           s.phase = walk ? 'move' : 'ready';
@@ -129,7 +135,7 @@
         s.phase = 'jump';
         s.running = true;
         s.released = false;
-        s.jump = { t: 0, top: 0.5 + s.rng() * 0.12 };
+        s.jump = { t: 0, down: RISE + HANG };
       } else if (a.type === 'release') {
         if (s.jump && !s.released && s.clock > 0) shoot(s);
       }
@@ -138,11 +144,10 @@
       const actions = [], input = {};
       if (s.phase === 'ready' && s.t > 0.25) actions.push({ type: 'press' });
       if (s.jump && !s.released) {
-        // Never quite the same.
-        const slip = Math.sin(s.shot * 7.3) * 0.045, wide = Math.sin(s.shot * 3.7) * 3;
+        const wide = Math.sin(s.shot * 3.7) * 3; // never quite the same
         const a = ((s.basket + wide) * Math.PI) / 180;
         input.drag = { dx: Math.sin(a) * 30, dy: -Math.cos(a) * 30 };
-        if (s.jump.t >= s.jump.top + slip && s.jump.t > 0.1) actions.push({ type: 'release' });
+        if (s.jump.t >= RISE + 0.35) actions.push({ type: 'release' });
       }
       return { input, actions };
     },

@@ -767,23 +767,31 @@ test('trap: each cartridge fired is heard once', () => {
 // ---------- Basketball ----------
 
 const hoops = () => Events.createMatch('basketball', { rng: seeded(5), difficulty: 'normal' });
-// Jumps, pushes `off` degrees wide of the basket and lets go `late` seconds after the top.
-function jumpShot(m, { late = 0, off = 0 } = {}) {
+// Jumps, pushes `off` degrees wide of the basket and lets go `hold` seconds into the jump.
+function jumpShot(m, { hold = 0.8, off = 0 } = {}) {
   const s = m.state;
   while (s.phase !== 'ready') Events.step(m, DT, IDLE);
   Events.act(m, { type: 'press' });
   const a = ((s.basket + off) * Math.PI) / 180;
   const drag = { dx: Math.sin(a) * 30, dy: -Math.cos(a) * 30 };
-  while (s.jump.t < s.jump.top + late) Events.step(m, DT, { ...IDLE, drag });
+  while (s.jump.t < hold) Events.step(m, DT, { ...IDLE, drag });
   Events.act(m, { type: 'release' });
   return s.balls[s.balls.length - 1];
 }
 
-test('basketball: letting go at the top, pointing at the basket, scores', () => {
-  assert.ok(jumpShot(hoops()).made);
-  assert.ok(!jumpShot(hoops(), { late: -0.3 }).made);
-  assert.ok(!jumpShot(hoops(), { late: 0.3 }).made);
+test('basketball: pointing at the basket scores, whenever the ball is let go', () => {
+  for (const hold of [0.15, 0.8, 1.6]) assert.ok(jumpShot(hoops(), { hold }).made);
   assert.ok(!jumpShot(hoops(), { off: 18 }).made);
+});
+
+test('basketball: held to the end of the jump, the ball goes by itself where the arrow points', () => {
+  const m = hoops(), s = m.state;
+  Events.act(m, { type: 'press' });
+  const a = (s.basket * Math.PI) / 180;
+  const drag = { dx: Math.sin(a) * 30, dy: -Math.cos(a) * 30 };
+  while (s.shot === 0) Events.step(m, DT, { ...IDLE, drag });
+  assert.ok(Math.abs(s.jump.t - m.spec.RISE - m.spec.HANG) < 2 * DT);
+  assert.ok(s.balls[0].made);
 });
 
 test('basketball: the last ball of each rack counts double, for 20 at the most', () => {
@@ -807,29 +815,24 @@ test('basketball: no ball leaves the hand after the buzzer', () => {
 
 const skate = () => Events.createMatch('skate', { rng: seeded(5), difficulty: 'normal' });
 const rideTo = (m, phase) => { while (m.state.phase !== phase) Events.step(m, DT, IDLE); };
-function pump(m, at) {
-  const s = m.state;
-  rideTo(m, 'ride');
-  while (s.t < 0.3) Events.step(m, DT, IDLE);
-  Events.act(m, { type: 'press' });
-  while (s.t / m.spec.RIDE < at) Events.step(m, DT, IDLE);
-  Events.act(m, { type: 'release' });
-  rideTo(m, 'air');
-}
+const nextAir = (m) => { rideTo(m, 'ride'); rideTo(m, 'air'); };
 
-test('skate: a well timed pump sends the skater higher', () => {
-  const good = skate(), early = skate();
-  pump(good, good.spec.PUMP_AT);
-  pump(early, 0.25);
-  assert.ok(good.state.high > early.state.high + 1);
+test('skate: the skater takes off alone, and landed tricks build up height', () => {
+  const m = skate(), s = m.state;
+  rideTo(m, 'air');
+  assert.strictEqual(s.high, m.spec.LOW);
+  Events.act(m, { type: 'swipe', dir: 'up' });
+  nextAir(m);
+  assert.strictEqual(s.high, m.spec.LOW + m.spec.GAIN);
+  nextAir(m); // nothing done: no higher
+  assert.strictEqual(s.high, m.spec.LOW + m.spec.GAIN);
 });
 
 test('skate: a finished trick scores on landing and repeating it is worth less', () => {
   const m = skate(), s = m.state;
-  const grab = () => { pump(m, m.spec.PUMP_AT); Events.act(m, { type: 'swipe', dir: 'up' }); rideTo(m, 'ride'); };
+  const grab = () => { rideTo(m, 'air'); Events.act(m, { type: 'swipe', dir: 'up' }); rideTo(m, 'ride'); };
   grab();
-  const first = s.score;
-  assert.ok(first > 0);
+  assert.ok(s.score > 0);
   grab();
   assert.ok(m.spec.value('up', 3, 1) < m.spec.value('up', 3, 0));
   assert.strictEqual(s.uses.up, 2);

@@ -111,8 +111,7 @@
       if (s.phase === 'ride') {
         const u = clamp(s.t / spec.RIDE), p = -s.side * Math.cos(Math.PI * u);
         const q = c.at(p);
-        const crouch = s.holding !== null ? 0.9 : s.pump !== null ? 0.05 : 0.35;
-        rider(look, c, q.x, q.y, c.slope(p), { move: pose(crouch, 0.35) });
+        rider(look, c, q.x, q.y, c.slope(p), { move: pose(0.35, 0.35) });
       } else if (s.phase === 'air') {
         const k = clamp(s.t / s.airTime), side = s.side;
         const lip = c.at(side);
@@ -144,26 +143,6 @@
       } else {
         const p = s.side * -Math.cos(Math.PI * clamp(s.t / 0.8) * 0.5), q = c.at(p);
         rider(look, c, q.x, q.y, c.slope(p), { move: pose(0.1, 1) });
-      }
-    }
-
-    // Where along the ride to let go.
-    function pumpBar(m, stage, say) {
-      const s = m.state, spec = m.spec, { w, h, bottom } = stage;
-      const wide = 110, x = Math.round((w - wide) / 2), y = h - bottom - 14;
-      const half = spec.PUMP_WIDTH * s.ease * 0.4;
-      rect(x - 1, y - 1, wide + 2, 7, '#14101c');
-      rect(x, y, wide, 5, '#555a78');
-      rect(x + wide * (spec.PUMP_AT - spec.PUMP_WIDTH * s.ease), y, wide * spec.PUMP_WIDTH * s.ease * 2, 5, '#c9a227');
-      rect(x + wide * (spec.PUMP_AT - half), y, wide * half * 2, 5, '#3fb858');
-      const at = x + wide * clamp(s.t / spec.RIDE);
-      poly([[at, y - 1], [at - 4, y - 8], [at + 4, y - 8]], '#fff');
-      const word = s.pump !== null ? null : s.holding !== null ? say('LET GO IN THE GREEN', 'LET GO IN THE GREEN')
-        : say('HOLD, LET GO IN THE GREEN', 'HOLD SPACE, LET GO IN THE GREEN');
-      if (word) {
-        const str = I18n.t(word);
-        shade(w / 2 - str.length * 2 - 5, y - 21, str.length * 4 + 10, 11);
-        text(word, w / 2, y - 18, s.holding !== null ? '#5be37d' : '#fff', 1, 'center');
       }
     }
 
@@ -215,7 +194,7 @@
           shade(w / 2 - str.length * 2 - 5, at - 3, str.length * 4 + 10, 11);
           text(words, w / 2, at, '#fff', 1, 'center');
         }
-      } else if (s.phase === 'ride') pumpBar(m, stage, say);
+      }
     };
   }
 

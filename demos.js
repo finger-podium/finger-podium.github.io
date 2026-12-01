@@ -26,14 +26,14 @@
     climbing: [0.5, 0.55], canoe: [0.73, 0.65], sailing: [0.55, 0.57], javelin: [[0.53, 0.53, 0.72], 0.65],
     highJump: [[0.53, 0.53, 0.68], 0.62], poleVault: [0.36, 0.5], diving: [0.5, 0.55], surfing: [0.52, 0.55],
     beam: [0.52, 0.55], trap: [0.45, 0.5], tableTennis: [0.62, 0.6], penalty: [[0.62, 0.68, 0.62], 0.58],
-    fencing: [0.48, 0.5], golf: [0.62, 0.58], basketball: [0.54, 0.55], skate: [[0.55, 0.45], 0.55],
+    fencing: [0.48, 0.5], golf: [0.62, 0.58], basketball: [0.54, 0.55], skate: [0.47, 0.52],
     longJump: [0.62, 0.62], shotPut: [0.68, 0.6], archery: [0.45, 0.52], boxing: [0.6, 0.55],
     weightlifting: [0.7, 0.55],
   };
 
   // Upright, the share of the height that must be in the picture, where a window as wide
   // as the screen would cut the scene: the picture gets narrower instead.
-  const SPAN = { tableTennis: 0.62, penalty: 0.58, basketball: 0.52, skate: 0.62, weightlifting: 0.68 };
+  const SPAN = { tableTennis: 0.62, penalty: 0.58, basketball: 0.52, skate: 0.68, weightlifting: 0.68 };
 
   // ---------- Events with shared rules (events.js) ----------
 
@@ -68,10 +68,10 @@
     golf: [{ from: (s) => !!s.pull, lead: 0.4, len: 0.8, keep: true }, { from: (s) => !!s.pull, lead: 0.1, len: 3.2 }],
     basketball: [
       { from: (s) => s.phase === 'jump' && s.shot === 2, lead: 0.3, len: 0.7 },
-      { from: (s) => s.phase === 'jump' && s.shot === 3, lead: 0.3, len: 0.7 },
-      { from: (s) => s.phase === 'jump' && s.shot === 4, lead: 0.3, len: 1.4 },
+      { from: (s) => s.phase === 'jump' && s.shot === 3, lead: 0.1, len: 0.8 },
+      { from: (s) => s.phase === 'jump' && s.shot === 4, lead: 0.1, len: 1.5 },
     ],
-    skate: [{ from: (s) => s.phase === 'ride' && s.airs === 1, len: 1.5 }, { from: (s) => s.phase === 'air' && s.airs === 2, lead: 0.3, len: 1.9 }],
+    skate: [{ from: (s) => s.phase === 'air' && s.airs === 1, lead: 0.3, len: 1.5 }, { from: (s) => s.phase === 'air' && s.airs === 2 && s.t > s.airTime * 0.55, len: 1.5 }],
   };
 
   // ---------- Screens of their own ----------

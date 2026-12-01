@@ -126,11 +126,9 @@
     skate: {
       touch: [], keys: [], own: true,
       press: {
-        Space: { type: 'press' },
         ArrowUp: { type: 'swipe', dir: 'up' }, ArrowDown: { type: 'swipe', dir: 'down' },
         ArrowLeft: { type: 'swipe', dir: 'left' }, ArrowRight: { type: 'swipe', dir: 'right' },
       },
-      up: { Space: { type: 'release' } },
     },
   };
 
