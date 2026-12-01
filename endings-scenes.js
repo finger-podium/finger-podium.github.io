@@ -190,12 +190,14 @@
       rect(x - 1, y - 1, 3, 3, '#e8a818'); rect(x, y, 1, 1, '#fff6c0');
     };
     // A black ribbon and a cluster of big gold medals on the chest, n of them.
-    const medals = (c, n, t = 0) => {
-      rect(c.x - 6, c.y - 13, 2, 13, '#111'); rect(c.x + 5, c.y - 13, 2, 13, '#111');
+    const medals = (c, n, t = 0, k = 1, ribbon = 13) => {
+      ctx.save(); ctx.translate(c.x, c.y); ctx.scale(k, k);
+      rect(-6, -ribbon, 2, ribbon, '#111'); rect(5, -ribbon, 2, ribbon, '#111');
       for (let i = 0; i < n; i++) {
         const row = i < 3 ? 0 : 1, col = row ? i - 3 : i, per = row ? n - 3 : Math.min(n, 3);
-        coin(c.x + (col - (per - 1) / 2) * 7, c.y + row * 7 + Math.sin(t * 5 + i) * 0.6);
+        coin((col - (per - 1) / 2) * 7, row * 7 + Math.sin(t * 5 + i) * 0.6);
       }
+      ctx.restore();
     };
     scenes.scandal = [
       {
@@ -295,51 +297,60 @@
     ];
 
     // THE REDEMPTION --------------------------------------------------------
+    // Two panels: alone with the dull medal, then giving every doped medal back.
+    const dull = (x, y) => {
+      x = Math.round(x); y = Math.round(y);
+      for (let dy = -4; dy <= 4; dy++) { const w = Math.floor(Math.sqrt(4.4 * 4.4 - dy * dy)); rect(x - w, y + dy, w * 2 + 1, 1, INK); }
+      for (let dy = -3; dy <= 3; dy++) { const w = Math.floor(Math.sqrt(3.4 * 3.4 - dy * dy)); rect(x - w, y + dy, w * 2 + 1, 1, '#9a8644'); }
+      rect(x - 2, y - 3, 3, 1, '#c0ae74'); rect(x + 1, y + 3, 2, 1, '#5e4e22'); rect(x - 1, y - 1, 3, 3, '#7e6c32');
+    };
+    // The head lifts for a moment, looks up and then bows again, every few seconds.
+    const headBow = (t) => {
+      const k = t % 5, up = k < 1.2 ? 0 : k < 2 ? ease(k, 1.2, 2) : k < 3 ? 1 : k < 3.8 ? 1 - ease(k, 3, 3.8) : 0;
+      return 0.85 - 0.85 * up;
+    };
     scenes.redemption = [
       {
-        bg: 'night', text: 'ONE SHORTCUT. YOU NEVER FORGOT IT.',
+        bg: 'night', text: 'YOU WON, BUT BY CHEATING. DOES THAT HAVE ANY MERIT?',
         draw(g, t) {
-          for (let i = 0; i < 30; i++) { const x = g.x + hash(i) * g.w, y = g.y + (((t * 70) + hash(i + 5) * g.h) % g.h); rect(Math.round(x), Math.round(y), 1, 3, '#7a90d0'); }
-          rect(g.cx + 52, g.floor - 74, 2, 74, '#555'); rect(g.cx + 42, g.floor - 78, 22, 5, '#f9d56e'); rect(g.cx + 34, g.floor - 74, 38, 74, '#f9d56e14');
-          actor(g, 0, sit(t), { s: g.S * 0.8 });
-          const mx = lerp(g.cx + 6, g.cx + 6, 0), my = g.floor - 22;
-          const bird = ease(t, 2.2, 3.4), out = ease(t, 3.6, 5.2);
-          if (bird < 1 || t < 3.4) { rect(mx - 1, my - 1, 7, 8, '#6a5a20'); rect(mx, my, 5, 6, '#c9a22a'); rect(mx + 1, my + 2, 2, 2, '#4a3a10'); }
-          const px = lerp(g.x + g.w + 8, mx + 4, bird) - out * (g.w / 2 + 20) * 0 + out * (g.w);
-          if (t > 2.2) { pigeon(Math.round(px), my - 2, Math.floor(t * 8) % 2); if (t > 3.4 && out < 1) medal(px + 2, my - 6, 2, '#c9a22a'); }
-          if (shows(t, 1, 2.2)) say(g, g.cx - 4, g.floor - 62 * g.S * 0.8 * 0.55, '...', { w: 12 });
-          if (shows(t, 4.2)) say(g, g.cx - 4, g.floor - 62 * g.S * 0.8 * 0.55, 'FAIR ENOUGH', { w: 50 });
+          // A close shot, from the waist up, in front of the door of a grey concrete building
+          // at night, in the rain.
+          const wall = '#565a68', seam = '#474b58';
+          rect(g.x, g.y, g.w, g.h, wall);
+          for (let y = g.y + 10; y < g.y + g.h; y += 14) rect(g.x, y, g.w, 1, seam);
+          for (let r = 0, y = g.y + 10; y < g.y + g.h; y += 14, r++) for (let x = g.x + (r % 2) * 12; x < g.x + g.w; x += 24) rect(x, y, 1, 14, seam);
+          const dw = Math.min(46, Math.round(g.w * 0.3)), dx = g.x + g.w - dw - 10, dh = g.h - 12, dt = g.y + g.h - dh;
+          rect(dx - 3, dt - 3, dw + 6, dh + 3, '#2e303a'); rect(dx, dt, dw, dh, '#383b48');
+          rect(dx + 4, dt + 6, dw - 8, 22, '#1c1e28'); rect(dx + dw / 2 - 1, dt + 6, 2, 22, '#383b48'); rect(dx + 5, dt + 40, 3, 8, '#c8c8d0');
+          rect(dx + dw / 2 - 12, dt - 9, 24, 4, '#2e303a'); rect(dx + dw / 2 - 8, dt - 5, 16, 2, '#f9d56e');
+          for (let i = 0; i < 24; i++) rect(dx + dw / 2 - 12 + (i % 6) * 4, dt - 3 + Math.floor(i / 6) * 6, 3, 1, 'rgba(249,213,110,0.10)');
+          // The athlete, hands on the hips and the eyes on the floor, with the gold medals around the neck.
+          const sc = Math.min(3.4, (g.h - 12) / 34), sigh = Math.sin(t * 1.6) > 0.7 ? 1 : 0;
+          const akimbo = root.Poses.make({ arms: [-1, 1].map((sd) => ({ elbow: [sd * 17, 34, -2], hand: [sd * 9, 27, 3] })) });
+          const hero = actor(g, -Math.round(g.w * 0.17), { move: { ...akimbo, bow: headBow(t), dip: -2 } }, { s: sc, up: -28 * sc });
+          const feet = g.floor + 4 + 28 * sc;
+          medals({ x: Math.round(hero.x), y: Math.round(feet - 38 * sc) }, 5, t, 2, Math.round(2.4 * sc));
+          for (let i = 0; i < 40; i++) { const x = g.x + hash(i) * g.w, y = g.y + (((t * 70) + hash(i + 5) * g.h) % g.h); rect(Math.round(x), Math.round(y), 1, 3, '#a0b4e8'); }
+          if (shows(t, 1.2)) say(g, hero.x + 34, g.y + 30, 'I DO NOT DESERVE ANY RECOGNITION.', { w: 84 });
         },
       },
       {
-        bg: 'dawn', text: 'YOU WON THE REST THE HARD WAY.',
+        bg: 'press', text: 'YOU RETURN THE {} MEDALS YOU GOT BY CHEATING.',
         draw(g, t) {
-          const sun = ease(t, 0, 6);
-          rect(g.cx - 16, Math.round(g.floor - 14 - sun * 60), 32, 20, '#ffd08a'); rect(g.cx - 12, Math.round(g.floor - 18 - sun * 60), 24, 4, '#ffd08a');
-          const span = g.w * 0.8;
-          const x = ((t * 46) % (span + 40)) - span / 2 - 20;
-          cone(g.cx + 10, g.floor + 4);
-          const tripAt = (g.cx + 10 - g.cx + 20) / 46; // the runner reaches the cone
-          const cycle = (g.w * 0.8 + 40) / 46;
-          const u = t % cycle, hit = (10 + span / 2 + 20) / 46;
-          let pose = sprint(t), dx = x, yaw = RIGHT;
-          if (t < cycle && u > hit && u < hit + 0.9) { pose = fallen(ease(u, hit, hit + 0.4) * (1 - ease(u, hit + 0.5, hit + 0.9))); dx = 4; yaw = FRONT; }
-          else if (t >= cycle) dx = ((t - cycle) * 46) % (span + 40) - span / 2 - 20;
-          actor(g, t < cycle ? (u > hit && u < hit + 0.9 ? 4 : x) : dx, pose, { s: g.S * 0.65, yaw });
-          if (t > 3.2) { const dog = ((t - 3.2) * 54) % (g.w + 50) - g.w / 2 - 20; rect(Math.round(g.cx + dog), g.floor - 6, 12, 5, '#a8793a'); rect(Math.round(g.cx + dog + 10), g.floor - 9, 5, 5, '#a8793a'); rect(Math.round(g.cx + dog - 3 + (Math.floor(t * 8) % 2) * 2), g.floor - 8, 3, 2, '#a8793a'); }
-          if (shows(t, 2.6, 4)) say(g, g.cx + 8, g.floor - 46, 'OW.', { w: 14 });
-        },
-      },
-      {
-        bg: 'press', text: 'A DOCUMENTARY CALLS IT THE COMEBACK OF THE DECADE.',
-        draw(g, t) {
-          board(g.cx - 52, g.y + 6, 104, [tr('THE FALL'), tr('AND THE RISE')], '#ff8a94');
-          if (Math.floor(t * 2) % 2) { rect(g.x + 6, g.y + 8, 24, 9, '#c8303c'); text(tr('ON AIR'), g.x + 18, g.y + 9, '#fff', 1, 'center'); }
-          const host = actor(g, -34, stand(), { who: suit('#7a3a6a', '#d8b060'), s: g.S * 0.6 });
-          const h = actor(g, 34, t > 2.6 ? wave(t) : stand(), { s: g.S * 0.6 });
-          if (shows(t, 0.6, 2.6)) say(g, host.x + 4, host.top, 'COMEBACK OF THE DECADE!', { w: 80 });
-          if (shows(t, 3.2)) say(g, h.x - 4, h.top, 'ONE WRONG TURN, THAT IS ALL', { w: 80 });
-          if (shows(t, 1.8, 4.2) && Math.floor(t * 4) % 2) board(g.x + g.w - 54, g.y + 6, 48, [tr('APPLAUSE')], '#ffd23f');
+          // A counter with a sign for the returned medals, and an official behind it.
+          const cx = g.x + g.w - 78, lx = cx + 20, ly = g.floor - 36;
+          const off = actor(g, cx + 62 - g.cx, stand(), { who: suit(), yaw: LEFT, s: g.S * 0.6 });
+          rect(cx - 2, g.floor - 24, 80, 24, INK); rect(cx, g.floor - 22, 76, 22, '#6a4a2a'); rect(cx, g.floor - 22, 76, 2, '#9a7a4a');
+          rect(cx + 4, g.floor - 36, 42, 12, INK); rect(cx + 5, g.floor - 35, 40, 10, '#c8c8d0'); text(tr('RETURNED'), cx + 25, g.floor - 33, INK, 1, 'center');
+          const stop = cx - 14 - g.cx;
+          const hero = actor(g, lerp(-g.w / 2 + 16, stop, ease(t, 0, 1.4)), t < 1.4 ? walk(t) : stand(), { yaw: RIGHT, s: g.S * 0.75 });
+          const n = 5;
+          for (let i = 0; i < n; i++) {
+            const start = 1.6 + i * 0.45, k = ease(t, start, start + 0.7);
+            if (t >= start && k < 1) coin(lerp(hero.x + 8, cx + 25, k), lerp(hero.top + 30, ly - 6, k) - Math.sin(k * Math.PI) * 18);
+          }
+          if (shows(t, 1.5, 3.4)) say(g, hero.x + 4, hero.top + 2, 'I AM SORRY.', { w: 48 });
+          if (shows(t, 3.6)) say(g, off.x + 4, off.top, 'THANK YOU.', { w: 44 });
         },
       },
     ];

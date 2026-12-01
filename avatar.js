@@ -104,7 +104,7 @@
     });
     return {
       hip: [dx * 0.3, 25 + dy, dz * 0.3], neck: [dx * 0.75, 46 + dy, dz * 0.75],
-      head: [dx + (move.nod || 0), 56 + dy + (move.dip || 0), dz + 0.5], face: look.face,
+      head: [dx + (move.nod || 0), 56 + dy + (move.dip || 0) - 1.5 * (move.bow || 0), dz + 0.5 + 1.2 * (move.bow || 0)], face: look.face, bow: move.bow || 0,
       legs: [-1, 1].map((side, i) => ({
         hip: [side * 5 + dx * 0.3, 24 + dy, dz * 0.3], knee: move.legs[i].knee, foot: move.legs[i].foot,
       })),
@@ -339,8 +339,9 @@
       const nx = (x - cu) / R, up = (cv - y) / R;
       const nz = Math.sqrt(Math.max(0, 1 - nx * nx - up * up)); // towards the viewer
       const mz = nx * sin - nz * cos; // how far forward on the head
-      if (look.headband && up > 0.3 && up <= 0.56) return '#ffffff';
-      if (up > 0.52 || (mz < -0.15 && up > -0.45) || (mz < 0.35 && up > 0.2)) return look.hair;
+      const bow = bones.bow || 0; // the head bowed: the crown comes round to the front
+      if (look.headband && up > 0.3 - 0.25 * bow && up <= 0.56 - 0.25 * bow) return '#ffffff';
+      if (up > 0.52 - 0.65 * bow || (mz < -0.15 && up > -0.45) || (mz < 0.35 - 0.5 * bow && up > 0.2 - 0.6 * bow)) return look.hair;
       return null;
     };
     // A skull and a jaw, with the nose showing in profile: no ears sticking out.
@@ -357,11 +358,13 @@
       features.push([Math.floor(u - (w * k) / 2 + 0.5), Math.floor(v - (h * k) / 2 + 0.5),
         Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), color]);
     };
-    for (const x of [-2.5, 2.5]) {
+    const bowed = bones.bow || 0;
+    if (bowed >= 0.6) for (const x of [-2.5, 2.5]) feature(x, -2.6, 1.8, 0.8, INK); // lids, looking down
+    for (const x of bowed >= 0.6 ? [] : [-2.5, 2.5]) {
       if (mood !== 'dazed') feature(x, -0.2, 1.4, 2, INK);
       else for (const [du, dv] of [[-0.9, -0.9], [0.9, -0.9], [0, 0], [-0.9, 0.9], [0.9, 0.9]]) feature(x + du, -0.2 + dv, 0.9, 0.9, INK);
     }
-    if (mood === 'strain' || mood === 'happy') {
+    if (bowed >= 0.6) { /* the face is hidden by the bow */ } else if (mood === 'strain' || mood === 'happy') {
       feature(0, -3.4, 4, 2, INK);
       feature(0, mood === 'happy' ? -3 : -3.4, 3.2, 0.8, '#ffffff');
     } else if (mood === 'oh' || mood === 'dazed') feature(0, -3.6, 2.4, 2.4, INK);

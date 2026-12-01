@@ -23,7 +23,9 @@
     },
     redemption: {
       name: 'THE REDEMPTION',
-      headline: '{}: THE COMEBACK',
+      headline: '{} RETURNS THE MEDALS WON BY CHEATING',
+      article: 'THE {} CHAMPION RETURNED {} GOLDS. THE REST WERE CLEAN. THE GUILT STAYS',
+      photo: 'guilty', guilty: true,
     },
     immortal: {
       name: 'THE IMMORTAL',
@@ -143,7 +145,7 @@
 
     // The numbers that go into the phrases of each ending.
     function values(ending) {
-      if (ending === 'scandal') return [facts.dopedGolds];
+      if (ending === 'scandal' || ending === 'redemption') return [facts.dopedGolds];
       if (ending === 'persistent') return [eventName(facts.hardest.event), facts.hardest.tries];
       if (ending === 'prodigy' || ending === 'veteran') return [facts.days];
       if (ending === 'master') return [facts.sessions];
@@ -170,17 +172,19 @@
       const country = tr(DEMONYM[facts.country] || 'ATHLETE');
       const head = story.headline.includes('{}') ? fill(story.headline, facts.name, tr(root.Countries.byId(facts.country).name), ...(id === 'prodigy' ? [facts.days] : [])) : tr(story.headline);
       const hl = wrap(head, inner / 2);
-      hl.forEach((l, i) => bold(l, W / 2, 40 + i * 17, INKC, 2, 'center'));
-      let y = 40 + hl.length * 17 + 1;
+      const step = hl.length > 2 ? 15 : 17;
+      hl.forEach((l, i) => bold(l, W / 2, 40 + i * step, INKC, 2, 'center'));
+      let y = 40 + hl.length * step + 1;
       rect(m, y, inner, 1, INKC); y += 5;
       // The photo of the athlete: a wave with the victory sign.
-      const pic = box(m, y, Math.round(inner * 0.5), portrait ? 74 : (hl.length > 1 ? 40 : 56));
+      const pic = box(m, y, Math.round(inner * 0.5), portrait ? 74 : (hl.length > 2 ? 32 : hl.length > 1 ? 40 : 56));
       rect(pic.x - 1, pic.y - 1, pic.w + 2, pic.h + 2, INKC); rect(pic.x, pic.y, pic.w, pic.h, '#c9c0a0');
       ctx.save(); ctx.beginPath(); ctx.rect(pic.x, pic.y, pic.w, pic.h); ctx.clip();
       for (let i = 0; i < pic.h; i += 2) rect(pic.x, pic.y + i, pic.w, 1, '#bdb494');
       // A still photo: both arms up in the air, a winner's pose, from the waist up.
       const sc = pic.h / 56;
-      const cheering = story.photo === 'ashamed'
+      const guilty = { ...root.Poses.make({ arms: [{ elbow: [-17, 34, -2], hand: [-9, 27, 3] }, { elbow: [17, 34, -2], hand: [9, 27, 3] }] }), bow: 0.8, dip: -2 };
+      const cheering = story.photo === 'guilty' ? guilty : story.photo === 'ashamed'
         ? { ...root.Poses.make({ lean: 11, lift: -5, arms: [{ elbow: [-9, 41, 10], hand: [-2, 55, 13] }, { elbow: [9, 41, 10], hand: [2, 55, 13] }] }), dip: -3 }
         : root.Poses.make({ arms: [{ elbow: [-19, 54, 0], hand: [-23, 71, 0] }, { elbow: [19, 54, 0], hand: [23, 71, 0] }] });
       avatar.draw(ctx, pic.x + pic.w / 2, pic.y + pic.h + Math.round(24 * sc), sc, id === 'veteran' ? older() : look(), { move: cheering }, Math.PI);
@@ -330,7 +334,12 @@
       const ashamed = { ...root.Poses.make({ lean: 11, lift: -5 + tremble,
         arms: [{ elbow: [-9, 41, 10], hand: [-2, 55 + tremble, 13] }, { elbow: [9, 41, 10], hand: [2, 55 + tremble, 13] }] }), dip: -3 };
       const sulking = { ...root.Poses.make({ lean: 4 + 2 * d3, lift: -1 - d3, arms: [{ elbow: [-9, 36, 8], hand: [8, 39, 11] }, { elbow: [9, 36, 8], hand: [-8, 39, 11] }] }), dip: -5 * d3 };
-      if (story.suspicious) {
+      if (story.guilty) {
+        // Respect, held back: both stand still with a slow nod.
+        const calm = (off) => ({ ...root.Poses.make({}), dip: -2 * nodDown(off) });
+        avatar.draw(ctx, g.cx - sw + 1, g.floor + 3 - 22, S * 0.8, rival(0), { move: calm(0.2) }, Math.PI - 0.3);
+        avatar.draw(ctx, g.cx + sw + 1, g.floor + 3 - 14, S * 0.8, rival(1), { move: calm(1.4) }, Math.PI + 0.3);
+      } else if (story.suspicious) {
         // Both look sideways at the winner, arms crossed, and now and then whisper.
         const doubt = root.Poses.make({ arms: [{ elbow: [-9, 36, 8], hand: [8, 39, 11] }, { elbow: [9, 36, 8], hand: [-8, 39, 11] }] });
         avatar.draw(ctx, g.cx - sw + 1, g.floor + 3 - 22, S * 0.8, rival(0), { move: doubt }, Math.PI - 0.75);
@@ -352,7 +361,13 @@
         legs: sides2((sd) => ({ knee: [sd * mix2(mix2(5, 11, sq), 7, up), mix2(mix2(12, 9, sq), 19, up), mix2(0, 5, sq)], foot: [sd * mix2(mix2(5, 12, sq), 9, up), mix2(2, 11, up), mix2(0, -2, up)] })),
         arms: sides2((sd) => ({ elbow: [sd * mix2(mix2(13.5, 17, sq), 10, up), mix2(mix2(37, 47, sq), 58, up), mix2(0, 2, sq)], hand: [sd * mix2(mix2(14, 9, sq), 5, up), mix2(mix2(30, 56, sq), 73, up), mix2(0, 5, sq)] })),
       });
-      if (story.suspicious) {
+      if (story.guilty) {
+        // Hands on the hips, the eyes on the floor and a sigh now and then: no jumping.
+        const k = t % 5, lifted = k < 1.2 ? 0 : k < 2 ? ease01((k - 1.2) / 0.8) : k < 3 ? 1 : k < 3.8 ? 1 - ease01((k - 3) / 0.8) : 0;
+        const bowAt = 0.85 - 0.85 * lifted;
+        const humble = { ...root.Poses.make({ arms: [{ elbow: [-17, 34, -2], hand: [-9, 27, 3] }, { elbow: [17, 34, -2], hand: [9, 27, 3] }] }), bow: bowAt, dip: -2 };
+        avatar.draw(ctx, g.cx, g.floor + 3 - 34, S, look(), { move: humble }, Math.PI);
+      } else if (story.suspicious) {
         // Not a winner's hop: a nervous smile, scratching the head with one hand and
         // waving a little with the other, glancing at the rivals and sweating.
         const scratch = Math.sin(t * 9) * 1.6, glance = Math.sin(t * 1.6) * 0.55;
@@ -393,6 +408,9 @@
       if (portrait) {
         const ph = Math.floor((h - (n - 1) * GUTTER) / n);
         for (let i = 0; i < n; i++) boxes.push(box(4, y0 + i * (ph + GUTTER), W - 8, ph));
+      } else if (n === 2) {
+        const pw = Math.floor((W - 8 - GUTTER) / 2);
+        boxes.push(box(4, y0, pw, h), box(4 + pw + GUTTER, y0, pw, h));
       } else if (n === 3) {
         const ph = Math.floor((h - GUTTER) / 2), pw = Math.floor((W - 8 - GUTTER) / 2);
         boxes.push(box(4, y0, W - 8, ph), box(4, y0 + ph + GUTTER, pw, ph), box(4 + pw + GUTTER, y0 + ph + GUTTER, pw, ph));
