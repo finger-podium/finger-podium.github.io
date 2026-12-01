@@ -56,32 +56,28 @@
     const wrap = (v, size) => ((v % size) + size) % size;
 
     // Sky with stands down to `base`, scrolled by `scroll` pixels.
+    // Sky, skyline and stands down to `base`, sliding with `scroll`.
     function outdoors(base, scroll = 0) {
       const { w, h } = stage();
-      rect(0, 0, w, Math.max(0, base * 0.55), '#3b6fd4');
-      rect(0, base * 0.55, w, Math.max(0, h - base * 0.55), '#6fa8ee');
-      for (let i = -1; i < w / 16 + 1; i++) {
-        const n = i + Math.floor(scroll / 16);
-        const x = i * 16 - wrap(scroll, 16), tall = 24 + wrap(n * 7, 13);
-        rect(x, base - tall, 16, tall, n % 2 ? '#51669c' : '#44588a');
-        for (let k = 0; k < 8; k++) {
-          rect(x + 2 + wrap(k * 5 + n * 3, 12), base - tall + 3 + wrap(k * 7 + n, tall - 6), 2, 2,
-            ['#f9d56e', '#f4f4f4', '#e8505b', '#5be37d'][wrap(n + k, 4)]);
-        }
-      }
+      const o = Backdrops.outdoors(w, h, base, scroll);
+      rect(0, 0, w, h, o.fill);
+      if (base > o.H) rect(0, 0, w, base - o.H, '#1458c8');
+      for (let x = o.offset; x < w; x += o.W) ctx.drawImage(o.back, Math.round(x), Math.round(base - o.H));
     }
+    // A hall at night down to `base`.
     function indoors(base) {
       const { w, h } = stage();
-      rect(0, 0, w, h, '#241b38');
-      for (let i = 0; i < 160; i++) rect(wrap(i * 37, w), wrap(i * 23, Math.max(10, base - 8)), 2, 2, '#56407a');
+      rect(0, 0, w, h, '#1a0e38');
+      const hall = Backdrops.arena(w, base);
+      ctx.drawImage(hall, 0, Math.round(base) - hall.height);
     }
-    // Ripples on water between two heights, sliding with `scroll`.
+    // Water between two heights, sliding with `scroll`.
     function water(from, to, scroll = 0) {
       const { w } = stage();
-      rect(0, from, w, to - from, '#2b7fc9');
-      for (let i = 0; i < (to - from) * w / 700; i++) {
-        rect(wrap(i * 53 - scroll * (0.4 + (i % 3) * 0.3), w + 12) - 12, from + 2 + wrap(i * 17, Math.max(1, to - from - 4)), 7, 1, '#8fd0f4');
-      }
+      const tall = Math.max(4, Math.round(to - from));
+      const W = w + 80, picture = Backdrops.sea(W, Math.ceil(tall / 32) * 32); // painted in steps
+      const shift = ((scroll * 0.6) % W + W) % W;
+      for (let x = -shift; x < w; x += W) ctx.drawImage(picture, 0, 0, W, tall, Math.round(x), Math.round(from), W, tall);
     }
 
     let touching = true;
@@ -190,9 +186,10 @@
     function button(x, y, wide, tall, lit, word, label = null) {
       const name = I18n.t(word);
       const size = name.length * 8 > wide - 4 ? 1 : 2;
-      rect(x, y + 3, wide, tall, '#10101c');
-      rect(x, y, wide, tall, lit ? '#f9d56e' : '#6a6a88');
-      if (lit) rect(x + 3, y + 3, wide - 6, 3, '#fff6d0');
+      rect(x - 1, y, wide + 2, tall + 3, '#180a28'); rect(x, y - 1, wide, tall + 5, '#180a28');
+      rect(x, y, wide, tall + 3, lit ? '#d8802a' : '#2a1c50');
+      rect(x, y, wide, tall, lit ? '#ffd23f' : '#5a4a90');
+      rect(x, y, wide, 3, lit ? '#fff2a8' : '#8a78c0');
       text(name, x + wide / 2, y + tall / 2 - (label ? 9 : 5), '#10101c', size, 'center');
       if (label) text(label, x + wide / 2, y + tall / 2 + 5, '#10101c', 1, 'center');
     }
@@ -212,10 +209,10 @@
       const s = m.state, { w, h, bottom, portrait } = stage();
       behind();
       const lane = portrait ? 1.8 : 2.4;
-      strip(-lane * 4, lane * 4, '#cf5a3c');
-      for (let n = -3; n <= 4; n++) strip((n - 0.5) * lane - 0.05, (n - 0.5) * lane + 0.05, '#f3e9dc');
+      strip(-lane * 4, lane * 4, '#ee6c3e');
+      for (let n = -3; n <= 4; n++) strip((n - 0.5) * lane - 0.05, (n - 0.5) * lane + 0.05, '#fff4d8');
       for (let d = Math.ceil((s.s - 4) / 5) * 5; d < s.s + 50; d += 5) {
-        if (d > 0 && d < 100) across((d - s.s) * 0.9, '#d97a60', lane * 3.5, 0.1);
+        if (d > 0 && d < 100) across((d - s.s) * 0.9, '#ff9a68', lane * 3.5, 0.1);
       }
       across((100 - s.s) * 0.9, '#fff', lane * 3.5, 0.6);
       across(-s.s * 0.9 + 0.5, '#fff', lane * 3.5, 0.15);
@@ -242,18 +239,25 @@
         const f = at(((i % 3) - 1) * 0.3 + Math.sin(i * 7 + z * 3) * 0.1, -1 - i * 0.12);
         if (f) disc(f.x, f.y, Math.max(1, Math.round(2.5 * k)), '#e8f6ff');
       }
+      const { chain } = avatar.parts(ctx);
+      const splashes = [];
       for (const side of [-1, 1]) {
         const { pull, over } = arm(side);
         const hand = over ? at(side * (0.75 + Math.sin(Math.PI * pull) * 0.3), lerp(-0.4, 1.1, pull), Math.sin(Math.PI * pull) * 0.55)
           : at(side * (0.55 + Math.sin(Math.PI * pull) * 0.35), lerp(1.2, -0.5, pull), 0.05);
         if (!hand) continue;
-        line(o.x + side * 10 * k, o.y - 7 * k, hand.x, hand.y, Math.max(1, 5 * k), who.skin);
-        if (!over) disc(hand.x, hand.y, Math.max(1, Math.round(4 * k)), '#e8f6ff');
+        const from = [o.x + side * 10 * k, o.y - 5 * k];
+        const elbow = [(from[0] + hand.x) / 2 + side * 3 * k, (from[1] + hand.y) / 2 - (over ? 4 * k : 0)];
+        chain([from, elbow, [hand.x, hand.y]], [6 * k, 5 * k], [who.skin, who.skin]);
+        if (!over) splashes.push(hand);
       }
-      rect(o.x - 10 * k, o.y - 10 * k, 20 * k, 22 * k, who.skin);
-      rect(o.x - 10 * k, o.y + 6 * k, 20 * k, 6 * k, who.kit.short);
-      const hx = o.x;
-      rect(hx - 6 * k, o.y - 20 * k, 12 * k, 11 * k, who.kit.shirt);
+      const row = (y, half, thick, color) => chain([[o.x - half * k, o.y + y * k], [o.x + half * k, o.y + y * k]], [thick * k], [color]);
+      row(-3, 6, 11, who.skin); // shoulders and back
+      chain([[o.x, o.y - 2 * k], [o.x, o.y + 8 * k]], [16 * k], [who.skin]);
+      row(10, 4.5, 8, who.kit.short);
+      chain([[o.x, o.y - 14 * k], [o.x, o.y - 13 * k]], [12 * k], [who.kit.shirt]); // the cap
+      for (const side of [-1, 1]) chain([[o.x + side * 6.5 * k, o.y - 12 * k], [o.x + side * 6.5 * k, o.y - 11 * k]], [3 * k], [who.skin]);
+      for (const p of splashes) disc(p.x, p.y, Math.max(1, Math.round(4 * k)), '#e8f6ff');
     }
 
     // The two arm buttons: the ring around the next one fills while the other pulls.
@@ -285,7 +289,7 @@
       const { camera, poly, project, backdrop } = space;
       Object.assign(camera, { x: 0, h: portrait ? 3 : 2.1, z: -4.2, focal: portrait ? 168 : 150 });
       backdrop();
-      strip(-40, 40, '#2a86c8');
+      water(space.project(0, 0, 400).y, h, s.s * 8);
       for (let z = -3 - wrap(s.s * 0.9, 3); z < 60; z += 3) strip(-12, 12, '#3396d8', z, z + 0.7);
       for (const x of [-5.5, -3.3, -1.1, 1.1, 3.3, 5.5]) {
         for (let z = -2 - wrap(s.s * 0.9, 1.2), n = Math.floor(s.s * 0.75); z < 40; z += 1.2, n++) {
@@ -325,7 +329,10 @@
       // A point of the boat, `dx` to the right of its middle and `dz` ahead of it.
       const cos = Math.cos(heading), sin = Math.sin(heading);
       const on = (dx, y, dz) => [x + dx * cos + dz * sin, y, z + dz * cos - dx * sin];
-      poly([[-0.35, -1.5], [0.35, -1.5], [0.3, 1.8], [0, 3.4], [-0.3, 1.8]].map(([dx, dz]) => on(dx, 0.2, dz)), color);
+      const hull = [[-0.35, -1.5], [0.35, -1.5], [0.3, 1.8], [0, 3.4], [-0.3, 1.8]];
+      poly(hull.map(([dx, dz]) => on(dx * 1.22, 0.18, dz > 0 ? dz * 1.05 : dz * 1.12)), '#180a28');
+      poly(hull.map(([dx, dz]) => on(dx, 0.2, dz)), color);
+      poly([[-0.3, -1.4], [-0.12, -1.4], [-0.1, 1.9], [0, 3.1], [-0.25, 1.7]].map(([dx, dz]) => on(dx, 0.21, dz)), CardPaint.mix(color, '#fff6d8', 0.5));
       for (const side of [-1, 1]) {
         const a = project(...on(side * 0.35, 0.55, 0)), b = project(...on(side * 1.55, 0.05, 0.7 - 1.6 * k));
         if (a && b) {
@@ -452,15 +459,17 @@
       const s = m.state, { w, h, scale, hud, portrait } = stage();
       const { wide, other, x, foe: fx, at, ppm } = walls(s);
       outdoors(at(0) - 4);
-      rect(0, at(0), w, h, '#3f9e45');
+      ctx.drawImage(Backdrops.turf(w, h), 0, Math.round(at(0)));
       // The one to beat: the fastest of the others.
       let foe = 1;
       m.athletes.forEach((a, i) => { if (i && a.plan[0] < m.athletes[foe].plan[0]) foe = i; });
       const theirs = RaceRules.along(15, m.athletes[foe].plan[0], s.time);
       for (const [cx, size] of [[x, wide], [fx, other]]) {
         const x0 = cx - size / 2;
-        rect(x0, Math.max(0, at(15.6)), size, at(0) - Math.max(0, at(15.6)), '#b8683c');
-        for (let i = 0; i < 60; i++) rect(x0 + wrap(i * 41, size - 4), at(wrap(i * 1.7, 15.4)), 3, 2, '#9a5230');
+        // The wall climbs with the view: its panels stay on the metres.
+        const top = Math.round(at(15.6)), tall = Math.round(at(0)) - top;
+        rect(x0 - 1, Math.max(0, top - 1), size + 2, at(0) - Math.max(0, top - 1), '#180a28');
+        ctx.drawImage(Backdrops.rockface(size, tall), Math.round(x0), top);
         rect(x0, at(15), size, 4, '#f9d56e');
       }
       // The rival's wall carries plain holds: only yours light up.
@@ -508,7 +517,7 @@
       const mine = s.x * REACH;
       Object.assign(camera, { x: mine * (portrait ? 0.72 : 0.6), h: 3, z: -4.4, focal: portrait ? 200 : 150 });
       backdrop();
-      strip(-60, 60, '#3f9e45');
+      strip(-60, 60, '#34b456');
       strip(-5, 5, '#2a86c8');
       const flow = s.s * 0.9;
       for (let i = 0; i < 40; i++) {
@@ -747,8 +756,8 @@
       if (s.phase === 'flight') { flying(s); return; }
       behind();
       const left = spec.LINE - s.s;
-      strip(-2, 2, '#cf5a3c', -4, left);
-      for (let d = Math.ceil((s.s - 4) / 4) * 4; d < spec.LINE; d += 4) across(d - s.s, '#d97a60', 2, 0.1);
+      strip(-2, 2, '#ee6c3e', -4, left);
+      for (let d = Math.ceil((s.s - 4) / 4) * 4; d < spec.LINE; d += 4) across(d - s.s, '#ff9a68', 2, 0.1);
       across(left - spec.ARM_ZONE, '#f9d56e', 2, 0.2);
       across(left, '#f4f4f4', 2, 0.45);
       for (const side of [-1, 1]) {
@@ -789,8 +798,8 @@
       space.camera.h += 0.7 * Math.sin((Math.PI / 2) * clamp(flight * 2));
       space.backdrop();
       const bar = spec.JUMP_AT + 0.6 - s.s;
-      strip(-12, 12, '#cf5a3c', -4, bar + 0.4);
-      for (let d = Math.ceil((s.s - 4) / 3) * 3; d < spec.JUMP_AT; d += 3) across(d - s.s, '#d97a60', 12, 0.1);
+      strip(-12, 12, '#ee6c3e', -4, bar + 0.4);
+      for (let d = Math.ceil((s.s - 4) / 3) * 3; d < spec.JUMP_AT; d += 3) across(d - s.s, '#ff9a68', 12, 0.1);
       across(spec.JUMP_AT - spec.JUMP_ZONE - s.s, '#f9d56e', 3, 0.2);
       across(spec.JUMP_AT - 0.6 - s.s, '#5be37d', 0.8, 0.3);
       const MAT = 0.5;
@@ -888,9 +897,9 @@
           : Math.max(0.7, peak * Math.sin(Math.PI * Math.min(1, flight)));
       Object.assign(space.camera, { x: 0, h: 2.4 + high * 0.55, z: -4.4, focal: portrait ? 150 : 100 });
       space.backdrop();
-      strip(-12, 12, '#3f9e45');
-      strip(-1.6, 1.6, '#cf5a3c', -4, box);
-      for (let d = Math.ceil((s.s - 4) / 3) * 3; d < spec.BOX; d += 3) across((d - s.s) * 0.9, '#d97a60', 1.6, 0.1);
+      strip(-12, 12, '#34b456');
+      strip(-1.6, 1.6, '#ee6c3e', -4, box);
+      for (let d = Math.ceil((s.s - 4) / 3) * 3; d < spec.BOX; d += 3) across((d - s.s) * 0.9, '#ff9a68', 1.6, 0.1);
       across(box - 0.5, '#2a2e38', 0.35, 0.5);
       const { poly, project } = space;
       const mat = () => {
@@ -1067,9 +1076,13 @@
     function beam(m, look) {
       const s = m.state, { w, ground, scale, horizon, portrait, hud } = stage();
       indoors(ground - 20);
-      rect(0, ground + 14, w, 400, '#2b62c9');
+      ctx.drawImage(Backdrops.painted(`mat ${w}`, w, 400, (p, l) => {
+        p.sky(l, [[0, '#4a8ae8'], [30, '#2b62c9'], [180, '#1c2a78']], -1e4, 1e5);
+        p.rect(l, 0, 0, w, 2, '#180a28'); p.rect(l, 0, 2, w, 1, '#a8d0ff');
+      }), 0, ground + 14);
       const deck = ground - 14;
-      rect(20, deck, w - 40, 9, '#d9a86a');
+      rect(19, deck - 1, w - 38, 11, '#180a28');
+      rect(20, deck, w - 40, 9, '#d9a86a'); rect(20, deck, w - 40, 2, '#ffe0a0');
       rect(20, deck + 7, w - 40, 2, '#a9743f');
       for (const x of [34, w - 40]) rect(x, deck + 9, 6, 36, '#9a9ab0');
       const d = s.doing, k = d ? clamp(d.t / m.spec.SHOW) : 0;
@@ -1109,7 +1122,7 @@
       const s = m.state, { w, h, ground, scale } = stage();
       const f = range();
       outdoors(ground - 8);
-      rect(0, ground - 8, w, h, '#3f9e45');
+      ctx.drawImage(Backdrops.turf(w, h - ground + 8), 0, Math.round(ground - 8));
       rect(w / 2 - 18, ground - 10, 36, 8, '#55556a');
       const px = (p) => f.x + p.x * f.w, py = (p) => f.y + p.y * f.h;
       const c = s.clay;
@@ -1139,7 +1152,7 @@
     function tableTennis(m) {
       const s = m.state, { w, h, ground, scale, horizon, portrait, bottom } = stage();
       indoors(horizon);
-      rect(0, horizon + 4, w, h, '#4a3a33');
+      ctx.drawImage(Backdrops.floor(w, h - horizon - 4, 'gym'), 0, Math.round(horizon + 4));
       const near = { y: portrait ? Math.round(h * 0.8) : ground, half: Math.min(w * 0.36, 90) };
       const far = { y: horizon + 26, half: near.half }; // as wide at his end as at ours
       const spot = (x, depth) => {
@@ -1268,8 +1281,7 @@
       const s = m.state, spec = m.spec, { w, h, portrait, bottom } = stage();
       const g = goal(), { mouth, half, tall } = g;
       outdoors(mouth - 20);
-      rect(0, mouth - 6, w, h, '#3f9e45');
-      for (let y = mouth + 6; y < h; y += 26) rect(0, y, w, 12, '#399040');
+      ctx.drawImage(Backdrops.turf(w, h - mouth + 6), 0, Math.round(mouth - 6));
       rect(g.x - half, mouth - tall, half * 2, tall, '#2b3a55');
       for (let x = -half; x <= half; x += 9) rect(g.x + x, mouth - tall, 1, tall, '#5a6a8a');
       for (let y = 0; y < tall; y += 9) rect(g.x - half, mouth - tall + y, half * 2, 1, '#5a6a8a');

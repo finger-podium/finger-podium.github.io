@@ -16,6 +16,11 @@
   const MUSIC_LEAD = 1.5;     // s from the end of the name to the crowd
   const EFFECT = 0.55;        // the short noises of the game, like a gunshot
   const FADE = 0.35;          // s to silence a sound
+  // Noises that repeat all the time, or that lie behind the action, are played softer.
+  const SOFT = {
+    step: 0.45, pedal: 0.35, tick: 0.45, stroke: 0.6, oar: 0.7, whoosh: 0.55, wave: 0.45,
+    chime: 0.7, wrong: 0.65, whistle: 0.55, touch: 0.6, stretch: 0.6,
+  };
 
   function createAudio({ Synth = root.Synth, target = root } = {}) {
     const Context = target.AudioContext || target.webkitAudioContext;
@@ -150,7 +155,7 @@
     // browser keeps the sound blocked it is simply lost.
     function effect(name) {
       if (!started || context.state !== 'running') return;
-      play(name, EFFECT);
+      play(name, EFFECT * (SOFT[name] || 1));
     }
 
     // Silence while the page is in the background.

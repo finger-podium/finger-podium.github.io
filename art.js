@@ -48,8 +48,14 @@
       }
       places.forEach((p, i) => {
         const x = Math.round(cx + p.dx * step - step / 2);
+        const mix = root.CardPaint.mix;
+        rect(x - 1, baseY - p.h - 1, step + 1, p.h + 1, '#180a28');
         rect(x, baseY - p.h, step - 1, p.h, p.color);
-        rect(x, baseY - p.h, step - 1, 2, '#ffffff');
+        for (let v = Math.round(p.h * 0.55); v < p.h; v++) {
+          for (let u = v % 2; u < step - 1; u += 2) rect(x + u, baseY - p.h + v, 1, 1, mix(p.color, '#5a2060', 0.4));
+        }
+        rect(x + step - 5, baseY - p.h, 4, p.h, mix(p.color, '#5a2060', 0.35));
+        rect(x, baseY - p.h, step - 1, 2, mix(p.color, '#fff6d8', 0.7));
         text(p.place, x + step / 2, baseY - p.h + Math.max(3, Math.floor((p.h - 10) / 2)), '#14142a', 2, 'center');
         const look = {
           skin: ['#c98a5c', '#e0a070', '#8d5a3b'][i], hair: ['#6b3e1d', HAIR, '#0d0a08'][i],
@@ -60,7 +66,7 @@
         avatar.draw(view.ctx, x + step / 2, baseY - p.h, scale, look,
           { speed: 0, cycle: 0, air: false }, Math.PI + sway);
       });
-      rect(cx - step * 1.6, baseY, step * 3.2, 2, '#5a5a80');
+      rect(cx - step * 1.6, baseY, step * 3.2, 2, '#180a28');
     }
 
     return { event, podium };

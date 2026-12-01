@@ -295,8 +295,22 @@ tap, click or key press only starts the sound.
   heard. For silence use the volume of the device.
 - Sound stops while the page is hidden. On iPhone the silent switch may mute it.
 
-The music (an original tune) and the false start beeps are generated in the browser by
-`synth.js`. The other sounds are stored in `sounds.js`.
+The music (an original tune), the false start beeps and the noises of the events are generated
+in the browser by `synth.js`. The other sounds are stored in `sounds.js`.
+
+### Event noises
+
+Every event is heard while it is played: footsteps, strokes, oars and pedals, throws and
+landings, hits, bounces, whistles and bells, plus a chime or a buzz for what went right or
+wrong. They are not part of the music switch of the options. The demos of "how to play" are
+silent.
+
+- `cues.js` watches the state of each event from one frame to the next and names the noises
+  of what happened, so the rules know nothing about sound. A few older noises (the shot of the
+  trap, basketball and the skate ramp) are still listed by the rules in `state.noise`.
+- Repeats closer than a few hundredths of a second are dropped, and the noises that sound all
+  the time are played softer (`SOFT` in `audio.js`).
+- To add one: synthesize it in `FX` (`synth.js`) and name it in the event's entry in `cues.js`.
 
 ### Credits
 
@@ -444,7 +458,7 @@ Planned features are listed in [ROADMAP.md](ROADMAP.md).
 | `mobile.js` | Touch gestures, system keyboard and screen changes |
 | `layout.js` | Logical size and camera framing per device (testable) |
 | `countries.js` | Outfits and pixel flags |
-| `avatar.js` | Rotatable model of the athlete (setup preview, shot put, boxing, weightlifting) and its equipment |
+| `avatar.js` | The athlete of every event: a rotatable pixel figure with its poses, equipment and surname on the back |
 | `moves.js` | Movements of the athlete on the setup screen (testable) |
 | `font.js` | Bitmap font and name sanitizing |
 | `track.js` | Oval geometry and coordinate conversions (testable) |
@@ -457,14 +471,14 @@ Planned features are listed in [ROADMAP.md](ROADMAP.md).
 | `shotput.js` / `shotput-ui.js` | Shot put rules (testable) and screen |
 | `archery.js` / `archery-ui.js` | Archery rules (testable) and screen |
 | `bow-art.js` | Archery sight art |
-| `blocks.js` | Boxing gloves drawn flat on the screen, for the ones close to the camera |
 | `boxing.js` / `boxing-ui.js` | Boxing rules and opponent (testable), screen and tilt input |
 | `weightlifting.js` / `weightlifting-ui.js` | Weightlifting rules (testable), screen and vibration |
 | `lift-art.js` | Weightlifting hall and platform |
 | `scene3d.js` | Small 3D camera for the infield events |
 | `fieldui.js` | HUD and results shared by the events |
 | `render.js` | Chase camera, ground, stands, hurdles and sprites |
-| `synth.js` | Menu music and decoding of the recorded sounds (testable) |
+| `synth.js` | Menu music, event noises and decoding of the recorded sounds (testable) |
+| `cues.js` | Which noises each event makes, from the changes of its state (testable) |
 | `sounds.js` | Announcer, starter, cheer and boo recordings, with their credits |
 | `audio.js` | Sound playback: unlocking, menu music, starter and crowd reactions (testable) |
 | `career.js` / `career-ui.js` | Medals, training bars (testable), athlete, training and champion screens |
@@ -476,5 +490,6 @@ Planned features are listed in [ROADMAP.md](ROADMAP.md).
 | `touch.js` / `motion.js` | Gestures and tilt (testable) |
 | `poses.js` | Athlete poses of those events |
 | `card-art.js`, `card-paint.js` | The picture of every event card and the pixel painter that fits it to any card size |
+| `backdrops.js` | The scenery in the look of the cards: skies, city, stands, halls and grounds |
 | `game.js` | Input wiring, state machine, HUD and main loop |
 | `*.test.js` | Unit tests |

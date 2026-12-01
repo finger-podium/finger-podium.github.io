@@ -13,6 +13,7 @@
   function create({ view, detector, mobile, shell }) {
     const { ctx, rect, text } = view;
     let contest = null;
+    const listen = Cues.create('longJump');
     let held = false;   // Space is down since the take-off: releasing it sets the angle
     let seenStrokes = 0;
     let record = null;
@@ -124,6 +125,7 @@
       seenStrokes = detector.strokes;
       const before = contest.phase;
       LongJump.step(contest, dt, detector.charge * LANE_SPEED);
+      for (const name of listen(contest, dt, contest.jumper)) shell.effect(name);
       if (contest.call) shell.call(contest.call);
       contest.jumper.crouch = contest.phase === 'start' && contest.start.phase === 'set';
       if (contest.call === 'go') newAttempt(); // no head start

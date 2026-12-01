@@ -68,24 +68,24 @@
     // Sky, stands on the horizon and a mown grass field.
     function backdrop() {
       const W = view.W, H = view.H, y = horizon();
-      rect(0, 0, W, y, '#3b6fd4');
-      rect(0, y * 0.5, W, y * 0.5, '#6fa8ee');
-      const shift = -camera.x * 2;
-      for (let i = 0; i < 6; i++) {
-        const x = ((i * 67 + shift) % (W + 60) + W + 60) % (W + 60) - 30;
-        const cy = 8 + view.layout.top + ((i * 11) % Math.max(10, y * 0.35));
-        rect(x, cy, 30, 4, '#fff'); rect(x + 6, cy - 3, 16, 3, '#fff');
-      }
-      rect(0, y - 18, W, 18, '#2b2b45');
-      for (let row = 0; row < 5; row++) {
-        for (let x = -2; x < W; x += 4) {
-          rect(x + (row % 2) * 2 + (shift % 4), y - 16 + row * 3, 2, 2, FANS[Math.floor(noise(row, x) * FANS.length)]);
+      const yy = Math.round(y), shift = -camera.x * 2;
+      const tall = Math.ceil(Math.max(60, yy) / 24) * 24; // in steps: the horizon moves
+      const strip = Backdrops.painted(`track ${tall}`, 480, tall, (p, l) => {
+        const H = p.H;
+        Backdrops.air(p, l, 480, H - 24, 'sunset', [84, H - 62, 14]);
+        for (const [cx, cy, k] of [[60, 0.3, 1], [230, 0.18, 0.8], [390, 0.42, 1.2]]) {
+          p.solid(l, CardPaint.any(CardPaint.oval(cx, H * cy, 14 * k, 5 * k), CardPaint.oval(cx + 10 * k, H * cy - 4 * k, 9 * k, 5 * k)), '#ffb0b8', { edge: false });
         }
-      }
-      rect(0, y - 2, W, 2, '#f4f4f4');
-      rect(0, y, W, H - y, '#3f9e45');
+        Backdrops.skyline(p, l, 480, H - 30, '#4b2a6e', '#ffd070', 13);
+        for (const fx of [150, 310, 450]) Backdrops.floodlight(p, l, fx, H - 74, H - 24);
+        Backdrops.crowd(p, l, 480, H - 30, H - 3);
+        p.rect(l, 0, H - 3, 480, 3, '#fff0d8');
+      });
+      rect(0, 0, W, H, '#34b456');
+      for (let x = -(((-shift % 480) + 480) % 480); x < W; x += 480) view.ctx.drawImage(strip, Math.round(x), yy - strip.height);
+      rect(0, y, W, H - y, '#34b456');
       for (let z = Math.floor(camera.z / 8) * 8; z < camera.z + 90; z += 8) { // mow stripes
-        poly([[-80, 0, z], [80, 0, z], [80, 0, z + 4], [-80, 0, z + 4]], '#358a3c');
+        poly([[-80, 0, z], [80, 0, z], [80, 0, z + 4], [-80, 0, z + 4]], '#1f9450');
       }
     }
 

@@ -18,9 +18,15 @@
     const scene = Scene3d.create(view);
     const ui = FieldUi.create({ view, mobile, shell });
     const avatar = Avatar.createAvatar(Countries, Font, 4);
-    const { glove: boxingGlove } = Blocks.create(view);
+    // A glove of radius r with its thumb on side `inner`, shaded like the athlete's.
+    function boxingGlove(x, y, r, color, inner) {
+      const { chain } = avatar.parts(ctx);
+      chain([[x - r * 0.12, y], [x + r * 0.12, y]], [r * 1.85], [color]);
+      chain([[x + inner * r * 0.7, y - r * 0.05], [x + inner * r * 0.62, y + r * 0.45]], [r * 0.7], [color]);
+    }
     const { line } = scene;
     let bout = null, popups = [], shake = 0, lean = 0, slip = null;
+    const listen = Cues.create('boxing');
     const presses = new Map();
     // Tilt: latest reading, neutral position and whether a new dodge is allowed.
     const tilt = { value: null, zero: null, armed: true, asked: false };
@@ -142,6 +148,7 @@
 
     function update(dt) {
       Boxing.step(bout, dt);
+      for (const name of listen(bout, dt)) shell.effect(name); // before the events are taken
       for (const e of bout.events.splice(0)) {
         if (e.type === 'hit') {
           popups.push({ text: `${e.damage}`, side: e.side, color: '#f9d56e', t: 0 });
@@ -207,21 +214,16 @@
       const { W, H, k, floor } = s;
       const m = margin(s);
       const top = floor - 62 * k;
-      rect(-m, -m, W + m * 2, H + m * 2, '#14101c');
-      for (let row = -Math.ceil(m / 7); row * 7 < top; row++) { // crowd in the dark
-        for (let x = -20 - Math.ceil(m / 7) * 7; x < W + m; x += 7) {
-          const n = Math.abs(Math.sin(row * 7.3 + x * 3.1) * 999) % 1;
-          const seat = x + (Math.abs(row) % 2) * 3;
-          rect(seat, row * 7, 4, 4, ['#3a2f55', '#56407a', '#2b3a66', '#6a3b52'][Math.floor(n * 4)]);
-          if (n > 0.985) rect(x, row * 7, 2, 2, '#fff6b0'); // camera flashes
-        }
-      }
+      rect(-m, -m, W + m * 2, H + m * 2, '#0a0824');
+      const hall = Backdrops.arena(Math.ceil(W + m * 2), top + m);
+      ctx.drawImage(hall, Math.floor(-m), Math.round(top) - hall.height);
       for (const side of [-1, 1]) { // corner posts
         const x = W / 2 + side * W * 0.46;
-        rect(x - 3, top - 18 * k, 6, 62 * k, side < 0 ? '#c8102e' : '#2b62c9');
+        rect(x - 4, top - 18 * k - 1, 8, 62 * k + 1, '#180a28');
+        rect(x - 3, top - 18 * k, 6, 62 * k, side < 0 ? '#e8403a' : '#2f6fd0');
+        rect(x - 3, top - 18 * k, 2, 62 * k, side < 0 ? '#ff9a80' : '#8ac0ff');
       }
-      rect(-m, floor - 34 * k, W + m * 2, H - floor + 34 * k + m, '#3f6aa8'); // canvas
-      rect(-m, floor - 34 * k, W + m * 2, 2, '#8fb4e8');
+      ctx.drawImage(Backdrops.floor(W + m * 2, H - floor + 34 * k + m, 'canvas'), Math.floor(-m), Math.round(floor - 34 * k));
       ['#e8505b', '#f4f4f4', '#2b62c9'].forEach((color, i) => {
         rect(-m, top - 8 * k + i * 11 * k, W + m * 2, Math.max(1, 1.6 * k), color);
       });

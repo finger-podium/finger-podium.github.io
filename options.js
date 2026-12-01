@@ -125,8 +125,7 @@
 
     function draw(screen, touch) {
       const b = layout(), { W, H } = view;
-      rect(0, 0, W, H, '#14142a');
-      for (let y = 0; y < H; y += 6) rect(0, y, W, 1, '#1b1b38');
+      Backdrops.menu(view);
       root.Layout.drawBack(view, b.back);
       const page = PAGES[screen];
       text(page ? page.title : 'OPTIONS', b.title.x, b.title.y, '#f9d56e', 2, 'center');

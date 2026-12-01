@@ -42,11 +42,17 @@
         const q = c.at(i / 30);
         surface.push([q.x, q.y]);
       }
-      poly([[0, lip], ...surface, [w, lip], [w, h], [0, h]], '#8a5a34');
+      const outline = [[0, lip], ...surface, [w, lip], [w, h], [0, h]];
+      ctx.save();
+      ctx.beginPath();
+      outline.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.clip();
+      ctx.drawImage(Backdrops.floor(w, h - lip, 'wood'), 0, Math.round(lip));
+      ctx.restore();
       for (let x = 4; x < w; x += 15) {
         const p = (x - w / 2) / c.half;
         const from = Math.abs(p) > 1 ? lip : c.at(p).y;
-        rect(x, from + 5, 3, h - from, '#6e4426');
+        rect(x, from + 5, 3, h - from, '#8a4a30');
       }
       for (let i = 1; i < surface.length; i++) line(...surface[i - 1], ...surface[i], 3, '#e8c58f');
       for (const side of [-1, 1]) {

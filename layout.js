@@ -34,8 +34,10 @@
   // The button at the top left of the menus, and how it and the in-game MENU look.
   const backBox = ({ portrait, top }) => ({ x: 4, y: portrait ? top + 3 : 4, w: 60, h: 20 });
   function drawBack({ rect, text }, b, label = '< BACK') {
-    rect(b.x, b.y, b.w, b.h, '#ffffff');
-    rect(b.x + 1, b.y + 1, b.w - 2, b.h - 2, '#3a3a68');
+    rect(b.x - 1, b.y, b.w + 2, b.h, '#180a28'); rect(b.x, b.y - 1, b.w, b.h + 2, '#180a28');
+    rect(b.x, b.y, b.w, b.h, '#5a4a90');
+    rect(b.x, b.y, b.w, 2, '#a898e0');
+    rect(b.x, b.y + b.h - 3, b.w, 3, '#2a1c50');
     // A word with an accent (MENÚ) sits lower, to keep the mark inside the button.
     const low = /MENU|BACK/.test(label) && typeof I18n !== 'undefined' && I18n.language === 'es' ? 2 : 0;
     text(label, b.x + b.w / 2, b.y + Math.floor((b.h - 10) / 2) + low, '#fff', 2, 'center');

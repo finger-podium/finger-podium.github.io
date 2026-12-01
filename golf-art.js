@@ -66,13 +66,13 @@
       const ground = (points, color) => space.poly(points.map(local).map((p) => [p.x, 0, p.z]), color);
       const long = pin.z;
       const shape = (list) => list.map(([x, z]) => ({ x, z: z * long }));
-      ground(shape([[-5, 0], [5, 0], [12, 0.42], [7, 0.8], [-8, 0.77], [-13, 0.4]]), '#57bd55');
-      ground(shape([[-4, 0.13], [4, 0.13], [9, 0.4], [4, 0.52], [-7, 0.46], [-9, 0.3]]), '#62c95e');
+      ground(shape([[-5, 0], [5, 0], [12, 0.42], [7, 0.8], [-8, 0.77], [-13, 0.4]]), '#4cc060');
+      ground(shape([[-4, 0.13], [4, 0.13], [9, 0.4], [4, 0.52], [-7, 0.46], [-9, 0.3]]), '#62d468');
       ground(pond(s.pond, 0), '#1182b4');
       ground(pond(s.pond, 4), '#1aa8c0');
       const green = s.spec.GREEN;
-      ground(around(pin.x, pin.z, green, green), '#4fae4c');
-      ground(around(pin.x, pin.z, green * 0.75, green * 0.75), '#7fdc6c');
+      ground(around(pin.x, pin.z, green, green), '#2c9c54');
+      ground(around(pin.x, pin.z, green * 0.75, green * 0.75), '#8ae878');
       for (const b of s.bunkers) ground(around(b.x, b.z, b.r, b.r, 14), '#e8d28a');
       const trees = [];
       for (let i = 0; i < 15; i++) {
@@ -267,7 +267,7 @@
       for (let y = 0; y < h; y += 16) rect(0, y, w, 8, '#358a3c');
       const [px, py] = place(s.pin);
       const round = spec.GREEN * sc;
-      oval(px, py, round + 7, round + 7, '#57bd55');
+      oval(px, py, round + 7, round + 7, '#4cc060');
       oval(px, py, round, round, '#6fd262');
       ctx.save();
       ctx.beginPath();

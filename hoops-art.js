@@ -38,27 +38,10 @@
     function scenery(c, stage) {
       const { w, h } = stage;
       indoors(c.floor);
-      // The stands, row above row.
-      const rows = Math.max(3, Math.min(9, Math.floor((c.floor - 60) / 14)));
-      for (let r = 0; r < rows; r++) {
-        const y = c.floor - 22 - r * 9;
-        rect(0, y + 5, w, 4, '#1a1330');
-        for (let i = 0; i * 7 < w + 7; i++) {
-          const n = (i * 31 + r * 17) % 23;
-          const x = i * 7 + (r % 2) * 3;
-          rect(x, y, 3, 3, ['#8a5a44', '#c48a66', '#6b3e2a'][n % 3]);
-          rect(x - 1, y + 3, 5, 3, ['#4a5a9a', '#8a3f55', '#3f7a70', '#8a7a3f', '#5a4a80'][n % 5]);
-        }
-      }
-      ctx.globalAlpha = 0.35;
-      rect(0, c.floor - 22 - rows * 9, w, rows * 9 + 10, '#241b38');
-      ctx.globalAlpha = 1;
-      rect(0, c.floor - 12, w, 12, '#1c2a55');
-      for (let x = 6; x < w; x += 34) rect(x, c.floor - 9, 20, 5, x % 68 < 34 ? '#f9d56e' : '#4ac6d4');
-      rect(0, c.floor, w, h - c.floor, '#b8773f');
-      for (let y = c.floor + 5; y < h; y += 7) rect(0, y, w, 1, '#a66834');
+      const planks = Backdrops.floor(w, h - c.floor, 'wood');
+      ctx.drawImage(planks, 0, Math.round(c.floor));
       // The painted key, narrowing away, and the three-point arc he shoots from.
-      poly([[c.x - w * 0.16, c.floor], [c.x + w * 0.16, c.floor], [c.x + w * 0.24, c.floor + 22], [c.x - w * 0.24, c.floor + 22]], '#9c3f38');
+      poly([[c.x - w * 0.16, c.floor], [c.x + w * 0.16, c.floor], [c.x + w * 0.24, c.floor + 22], [c.x - w * 0.24, c.floor + 22]], '#b03850');
       for (let i = -24; i <= 24; i++) {
         const u = i / 24;
         rect(c.x + u * w * 0.52, c.feet + 6 - u * u * (c.feet - c.floor) * 0.7, w * 0.025 + 1, 2, '#f4e6d0');

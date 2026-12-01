@@ -111,9 +111,11 @@
   function drawSplash(now) {
     const { w: W, h: H } = view.layout;
     const { title, podium: { cx, base, ...size }, modes } = Home.titleBoxes(view.layout);
-    rect(0, 0, W, H, '#14142a');
-    for (let y = 0; y < H; y += 6) rect(0, y, W, 1, '#1b1b38');
-    for (const line of title) text(line.text, line.x, line.y, '#f9d56e', line.size, 'center');
+    Backdrops.stadium(view, base + 4);
+    for (const line of title) {
+      for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [-2, 2], [2, 2], [0, 3]]) text(line.text, line.x + dx, line.y + dy, '#180a28', line.size, 'center');
+      text(line.text, line.x, line.y, '#ffd23f', line.size, 'center');
+    }
     art.podium(cx, base, size, profile.country, now);
     if (Math.floor(now / 500) % 2 === 0) {
       text(mobile.isTouch() ? 'TAP TO START' : 'CLICK TO START', W / 2, modes[0].y + 8, '#fff', 2, 'center');
@@ -316,6 +318,8 @@
   }
 
   // Must run inside a click or key press so the pointer can be locked.
+  const listen = Cues.create('hurdles400');
+
   function start() {
     // A retry goes straight to the start; coming from the setup, "how to play" first.
     const again = state === 'finished' || state === 'event';
@@ -738,6 +742,7 @@
     const knocked = race.player.knocked.size;
     // A disqualified runner stays at the start while the others run.
     Race.step(race, dt, race.disqualified ? 0 : detector.charge * Race.MAX_SPEED);
+    for (const name of listen(race, dt)) sound.effect(name);
     if (race.player.knocked.size > knocked) mobile.buzz(HURDLE_BUZZ);
 
     if (state === 'running' && race.over) {

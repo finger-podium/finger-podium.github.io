@@ -30,6 +30,8 @@
     skate: { wide: 116, tall: 136, low: 14, centre: 0 },
   };
 
+  const INDOORS = ['swimming', 'cycling', 'weightlifting', 'basketball', 'tableTennis', 'boxing', 'fencing', 'diving', 'beam'];
+
   function create({ view, avatar }) {
     const { ctx, rect, text } = view;
 
@@ -45,6 +47,13 @@
       const X = (x) => box.x + box.w / 2 + (x - centre) * S;
       const Y = (y) => base - y * S;
       const at = ([x, y]) => [X(x), Y(y)];
+
+      // Behind the scene: a hall, or the sky over the city (the open sea for surfing).
+      const level = Math.round(Math.max(box.y + 40, Math.min(box.y + box.h, base)));
+      const far = INDOORS.includes(id) ? Backdrops.arena(box.w, level - box.y)
+        : Backdrops.horizonStrip(box.w, level - box.y, { mood: id === 'surfing' ? 'sunset' : 'day', city: id !== 'surfing' });
+      rect(box.x, box.y, box.w, box.h, INDOORS.includes(id) ? '#1a0e38' : '#58c860');
+      ctx.drawImage(far, box.x, level - far.height);
 
       // ---------- Drawing, in model units ----------
       const trace = (points) => {

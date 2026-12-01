@@ -147,6 +147,8 @@
 
     try { record = Number(localStorage.getItem(`event.${id}.best`)) || null; } catch (_) {}
 
+    const listen = Cues.create(id);
+
     function newAttempt() {
       detector.reset();
       touch.reset();
@@ -398,7 +400,8 @@
         mobile.buzz(match.state.buzz);
         match.state.buzz = 0;
       }
-      if (match.state.noise) { // one sound, or several at once
+      for (const name of listen(match.state, dt)) shell.effect(name);
+      if (match.state.noise) { // the rules' own: one sound, or several at once
         for (const name of [].concat(match.state.noise)) shell.effect(name);
         match.state.noise = null;
       }

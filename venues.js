@@ -102,10 +102,10 @@
   const lights = (x, y, tall = 12) => [post(x, y, 0, tall, 0.35, '#222a44'), ball([x, y, tall + 0.4], 0.8, '#222a44', -0.1),
     ball([x, y, tall + 0.4], 0.45, '#fff6b0', -0.2)];
   const tree = (x, y, s = 1) => [post(x, y, 0, 2.2 * s, 0.45 * s, '#6b4526'),
-    ball([x, y, 3 * s], 1.6 * s, '#2c7d38'), ball([x + 0.7 * s, y - 0.4 * s, 3.8 * s], 1.1 * s, '#3f9e45', -0.1)];
+    ball([x, y, 3 * s], 1.6 * s, '#17804a'), ball([x + 0.7 * s, y - 0.4 * s, 3.8 * s], 1.1 * s, '#34b456', -0.1)];
   const palm = (x, y, s = 1) => [line([x, y, 0], [x + 0.8 * s, y, 4.5 * s], 0.35 * s, '#8a5a30'),
     ...[[-2, 0, -0.6], [2, 0, -0.5], [-1.2, 1, 0.5], [1.4, -1, 0.6], [0, 0, 1]].map(([dx, dy, dz]) =>
-      line([x + 0.8 * s, y, 4.5 * s], [x + (0.8 + dx) * s, y + dy * s, (4.5 + dz) * s], 0.5 * s, '#2c7d38', -0.1))];
+      line([x + 0.8 * s, y, 4.5 * s], [x + (0.8 + dx) * s, y + dy * s, (4.5 + dz) * s], 0.5 * s, '#17804a', -0.1))];
   const flags = (x0, y0, x1, y1, z, count) => [line([x0, y0, z], [x1, y1, z], 0.06, '#ddd'),
     ...Array.from({ length: count }, (_, i) => {
       const u = (i + 0.5) / count, x = lerp(x0, x1, u), y = lerp(y0, y1, u);
@@ -130,11 +130,11 @@
   const venue = (id, place, o) => { VENUES[id] = { id, place, face: 0, sky: 'day', ...o }; };
 
   venue('archery', 'PODIUM ARCHERY RANGE', {
-    base: '#3f9e45', spot: [0, 0], radius: 26, centre: [15, 0],
+    base: '#34b456', spot: [0, 0], radius: 26, centre: [15, 0],
     detail: { from: [24, -9], to: [30, 5], heading: 0.35, dist: 11, h: 3 },
     build(t) {
       const ground = [], things = [];
-      for (let x = -8; x < 48; x += 6) ground.push(area(x, -14, x + 3, 14, '#358a3c'));
+      for (let x = -8; x < 48; x += 6) ground.push(area(x, -14, x + 3, 14, '#1f9450'));
       ground.push(stripe(0.8, -12, 0.8, 12, 0.18, '#f4f4f4'), stripe(30, -12, 30, 12, 0.1, '#f4f4f4'));
       for (let k = -2; k <= 2; k++) {
         const y = k * 4.5;
@@ -157,11 +157,11 @@
   });
 
   venue('trap', 'PODIUM SHOOTING RANGE', {
-    base: '#3f9e45', spot: [0, 0], radius: 24, centre: [12, 0],
+    base: '#34b456', spot: [0, 0], radius: 24, centre: [12, 0],
     detail: { from: [14, -8], to: [16, 8], heading: 0.15, dist: 10, h: 2.4 },
     build(t) {
       const ground = [], things = [];
-      for (let x = -8; x < 60; x += 8) ground.push(area(x, -22, x + 4, 22, '#358a3c'));
+      for (let x = -8; x < 60; x += 8) ground.push(area(x, -22, x + 4, 22, '#1f9450'));
       for (let k = -2; k <= 2; k++) {
         const y = k * 3.4, x = Math.abs(k) * 0.9;
         ground.push(area(x - 0.8, y - 0.9, x + 0.8, y + 0.9, '#a9a9bd'), ...frame(x - 0.8, y - 0.9, x + 0.8, y + 0.9, 0.1, '#f4f4f4'));
@@ -182,7 +182,7 @@
   });
 
   venue('basketball', 'PODIUM ARENA', {
-    base: '#241b38', sky: 'hall', spot: [5.5, 0], radius: 17, centre: [0, 0],
+    base: '#2a1650', sky: 'hall', spot: [5.5, 0], radius: 17, centre: [0, 0],
     detail: { from: [7, -3], to: [11.5, 1], heading: 0.3, dist: 8, h: 3.4 },
     build() {
       const ground = [area(-17, -11, 17, 11, '#8a5a30'), area(-14, -7.5, 14, 7.5, '#c98a4c')], things = [];
@@ -213,14 +213,14 @@
   });
 
   venue('golf', 'PODIUM LINKS', {
-    base: '#3f9e45', spot: [0, 0], radius: 45, centre: [32, 0],
+    base: '#34b456', spot: [0, 0], radius: 45, centre: [32, 0],
     detail: { from: [52, 3], to: [60, -1], heading: -0.1, dist: 13, h: 4 },
     build(t) {
       const ground = [disc(20, 0, 11, '#4fae4a'), area(14, -8, 52, 8, '#4fae4a'), disc(60, 0, 10, '#4fae4a'),
         disc(3, 0, 4, '#4fae4a'), area(-2, -1.6, 3, 1.6, '#62c95a')];
       for (let x = 10; x < 54; x += 8) ground.push(area(x, -8, x + 4, 8, '#46a042'));
       ground.push(disc(60, 0, 6.5, '#62c95a'), disc(54, -7, 2.6, '#e8cf8a'), disc(66, 5, 2.2, '#e8cf8a'),
-        disc(36, 17, 9, '#2b7fc9'), disc(42, 20, 6, '#2b7fc9'), ...ripples(30, 13, 44, 22, 14, t, '#8fd0f4'),
+        disc(36, 17, 9, '#1c8ad0'), disc(42, 20, 6, '#1c8ad0'), ...ripples(30, 13, 44, 22, 14, t, '#8fd0f4'),
         disc(61, 0, 0.3, '#14142a'));
       const things = [post(61, 0, 0, 3, 0.12, '#f4f4f4'),
         poly([[61, 0, 3], [61, 1.3 + 0.2 * Math.sin(t * 5), 2.75], [61, 0, 2.4]], '#e8505b', -0.1),
@@ -241,11 +241,11 @@
   });
 
   venue('penalty', 'PODIUM ARENA', {
-    base: '#2c7d38', spot: [20, 0], radius: 40, centre: [4, 0],
+    base: '#17804a', spot: [20, 0], radius: 40, centre: [4, 0],
     detail: { from: [27, -8], to: [31, 2], heading: 0.35, dist: 11, h: 2.6 },
     build() {
       const ground = [], things = [];
-      for (let x = -36; x < 36; x += 6) ground.push(area(x, -23, x + 3, 23, '#3f9e45'), area(x + 3, -23, x + 6, 23, '#358a3c'));
+      for (let x = -36; x < 36; x += 6) ground.push(area(x, -23, x + 3, 23, '#34b456'), area(x + 3, -23, x + 6, 23, '#1f9450'));
       ground.push(...frame(-33, -20, 33, 20, 0.2, '#f4f4f4'), stripe(0, -20, 0, 20, 0.2, '#f4f4f4'),
         ...arc(0, 0, 7, 0, 2 * PI, 0.2, '#f4f4f4', 0, 28));
       for (const s of [-1, 1]) {
@@ -267,7 +267,7 @@
   });
 
   venue('tableTennis', 'PODIUM HALL', {
-    base: '#241b38', sky: 'hall', spot: [-2.4, 0], radius: 11, centre: [0, 0],
+    base: '#2a1650', sky: 'hall', spot: [-2.4, 0], radius: 11, centre: [0, 0],
     detail: { from: [0, -1], to: [1.2, 0.5], heading: PI / 2 - 0.5, dist: 4.6, h: 2.3 },
     build(t) {
       const ground = [area(-9, -6, 9, 6, '#4a3a34'), area(-6, -3.8, 6, 3.8, '#8a4a3a')], things = [];
@@ -292,7 +292,7 @@
   });
 
   venue('fencing', 'PODIUM HALL', {
-    base: '#241b38', sky: 'hall', spot: [-2.2, 0], radius: 13, centre: [0, 0],
+    base: '#2a1650', sky: 'hall', spot: [-2.2, 0], radius: 13, centre: [0, 0],
     detail: { from: [-0.5, 0], to: [1, 0], heading: PI / 2 - 0.35, dist: 5.5, h: 1.9 },
     build(t) {
       const ground = [area(-12, -7, 12, 7, '#2f2850'), disc(0, 0, 5.5, '#3a3262'), area(-8, -1, 8, 1, '#cfd3dc'),
@@ -346,7 +346,7 @@
   });
 
   venue('weightlifting', 'PODIUM HALL', {
-    base: '#241b38', sky: 'hall', spot: [-0.8, 0], radius: 12, centre: [0, 0],
+    base: '#2a1650', sky: 'hall', spot: [-0.8, 0], radius: 12, centre: [0, 0],
     detail: { from: [0.2, -0.8], to: [0.2, 0.8], heading: PI - 0.55, dist: 4.8, h: 1.5 },
     build() {
       const ground = [area(-11, -8, 11, 8, '#3a2c44'), area(-2.6, -2.6, 2.6, 2.6, '#8a5a30'), area(-2, -2, 2, 2, '#c98a4c'),
@@ -372,7 +372,7 @@
   });
 
   venue('beam', 'PODIUM GYM', {
-    base: '#241b38', sky: 'hall', spot: [-1.6, 0], spotZ: 1.25, radius: 14, centre: [0, 0],
+    base: '#2a1650', sky: 'hall', spot: [-1.6, 0], spotZ: 1.25, radius: 14, centre: [0, 0],
     detail: { from: [0, -0.5], to: [1.5, 0.5], heading: PI / 2 - 0.4, dist: 6, h: 2 },
     build(t) {
       const ground = [area(-13, -9, 13, 9, '#3a3262'), area(-6, -2.4, 6, 2.4, '#2b62c9'), ...frame(-6, -2.4, 6, 2.4, 0.15, '#f4f4f4'),
@@ -389,10 +389,10 @@
   });
 
   venue('climbing', 'PODIUM CLIMBING PARK', {
-    base: '#7a7a92', spot: [6.4, -2.3], radius: 24, centre: [7, 0],
+    base: '#5a4a90', spot: [6.4, -2.3], radius: 24, centre: [7, 0],
     detail: { from: [8, -4], to: [8, 4], heading: 0.25, dist: 12, h: 6.5 },
     build(t) {
-      const ground = [area(-10, -12, 9, 12, '#8a8aa4'), area(5.5, -4.4, 8.6, 4.4, '#2b62c9')];
+      const ground = [area(-10, -12, 9, 12, '#7a68b0'), area(5.5, -4.4, 8.6, 4.4, '#2b62c9')];
       const things = [...box(9, -5, 10.2, 5, 0, 13, '#a8603c', '#c07048', '#8a4a30'), sign([8.9, 0, 12.2], 'SPEED WALL', 0.8)];
       things.push(line([8.9, 0, 0], [8.9, 0, 11.2], 0.2, '#6a3a26', -0.3));
       for (const side of [-1, 1]) {
@@ -423,7 +423,7 @@
   }
 
   venue('swimming', 'PODIUM AQUATICS CENTER', {
-    base: '#241b38', sky: 'hall', spot: [-1.2, -1.2], spotZ: 0.6, radius: 32, centre: [22, 0],
+    base: '#2a1650', sky: 'hall', spot: [-1.2, -1.2], spotZ: 0.6, radius: 32, centre: [22, 0],
     detail: { from: [10, -7], to: [22, -4], heading: 0.5, dist: 10, h: 3 },
     build(t) {
       const ground = [area(-9, -14, 54, 14, '#a9a9bd'), area(0, -9, 45, 9, '#2b8fd9'),
@@ -444,7 +444,7 @@
   });
 
   venue('diving', 'PODIUM AQUATICS CENTER', {
-    base: '#241b38', sky: 'hall', spot: [-0.6, 0], spotZ: 10.2, radius: 19, centre: [3, 0],
+    base: '#2a1650', sky: 'hall', spot: [-0.6, 0], spotZ: 10.2, radius: 19, centre: [3, 0],
     detail: { from: [2, -2], to: [2, 2], z: 4, heading: 0.9, dist: 15, h: 9 },
     end: { dist: 6.5, h: 13.4, aim: 0.58 },
     build(t) {
@@ -475,11 +475,11 @@
   const HULLS = ['#f9d56e', '#e8505b', '#8a5cc4', '#5be37d', '#f39c4a', '#f4f4f4'];
 
   venue('rowing', 'PODIUM LAGOON', {
-    base: '#3f9e45', spot: [0, -1.8], spotZ: 0, radius: 34, centre: [18, 0],
+    base: '#34b456', spot: [0, -1.8], spotZ: 0, radius: 34, centre: [18, 0],
     detail: { from: [30, -8], to: [42, -3], heading: 0.45, dist: 13, h: 3.4 },
     end: { dist: 7, h: 3 },
     build(t) {
-      const ground = [area(-30, -13, 75, 13, '#2b7fc9'), ...ripples(-24, -13, 72, 13, 90, t, '#8fd0f4', 0.8)];
+      const ground = [area(-30, -13, 75, 13, '#1c8ad0'), ...ripples(-24, -13, 72, 13, 90, t, '#8fd0f4', 0.8)];
       const things = laneRopes(-6, 52, [-9, -4.5, 0, 3.6, 7.2, 10.8], 2.6, 0.18);
       [-7.2, -1.8, 1.8, 5.4, 9].forEach((y, i) => {
         const k = 0.5 + 0.5 * Math.sin(t * 2.4 + i), mine = y === -1.8;
@@ -499,10 +499,10 @@
   });
 
   venue('canoe', 'PODIUM WHITEWATER', {
-    base: '#3f9e45', spot: [0, 0], radius: 30, centre: [18, 0],
+    base: '#34b456', spot: [0, 0], radius: 30, centre: [18, 0],
     detail: { from: [14, -2], to: [26, 2], heading: 0.25, dist: 9, h: 3.4 },
     build(t) {
-      const ground = [area(-26, -10, 64, 10, '#8a6a44'), area(-26, -6.5, 64, 6.5, '#2b7fc9'),
+      const ground = [area(-26, -10, 64, 10, '#8a6a44'), area(-26, -6.5, 64, 6.5, '#1c8ad0'),
         ...ripples(-24, -6.5, 62, 6.5, 120, t, '#cdeaff', 4)];
       const things = [];
       for (let x = -14; x < 60; x += 4.6) {
@@ -511,7 +511,7 @@
         const r = 0.6 + noise(x, 6) * 0.5;
         ground.push(disc(x - 0.2, y, r * 1.25, '#cdeaff', 0.01, 10));
         things.push(poly([[x, y - r, 0], [x - 0.2, y - r * 0.5, r * 0.7], [x, y + r * 0.2, r * 0.9], [x + 0.2, y + r, 0]], '#6b6b80'),
-          poly([[x - 0.25, y - r * 0.5, r * 0.65], [x - 0.25, y + r * 0.1, r * 0.82], [x - 0.25, y + r * 0.3, r * 0.3]], '#8a8aa4', -0.1));
+          poly([[x - 0.25, y - r * 0.5, r * 0.65], [x - 0.25, y + r * 0.1, r * 0.82], [x - 0.25, y + r * 0.3, r * 0.3]], '#7a68b0', -0.1));
       }
       for (let i = 0; i < 6; i++) {
         const x = 7 + i * 8.5, y = i % 2 ? 2.4 : -2.4, c = i % 3 === 2 ? '#e8505b' : '#3fae4a';
@@ -538,7 +538,7 @@
   ];
 
   venue('sailing', 'PODIUM BAY', {
-    base: '#2b7fc9', spot: [0, 0], radius: 36, centre: [20, 0],
+    base: '#1c8ad0', spot: [0, 0], radius: 36, centre: [20, 0],
     detail: { from: [20, -6], to: [28, 4], heading: 0.35, dist: 15, h: 4 },
     end: { dist: 9, h: 3.6 },
     build(t) {
@@ -628,7 +628,7 @@
   }
 
   venue('cycling', 'PODIUM VELODROME', {
-    base: '#241b38', sky: 'hall', spot: [-6, -13.3], spotZ: 0.4, radius: 36, centre: [0, 0],
+    base: '#2a1650', sky: 'hall', spot: [-6, -13.3], spotZ: 0.4, radius: 36, centre: [0, 0],
     detail: { from: [8, -14], to: [20, -11], heading: 0.35, dist: 8, h: 3.2 },
     build(t) {
       const ground = [area(-34, -22, 34, 22, '#3a3262'), ...TRACK.ground, area(-16, -6, 16, 6, '#2f9e8a'),
@@ -646,11 +646,11 @@
   });
 
   venue('skate', 'PODIUM SKATEPARK', {
-    base: '#7a7a92', spot: [-7.3, 0], spotZ: 3.2, radius: 18, centre: [0, 0],
+    base: '#5a4a90', spot: [-7.3, 0], spotZ: 3.2, radius: 18, centre: [0, 0],
     detail: { from: [0, -2], to: [2, 2], z: 1.5, heading: PI / 2 - 0.55, dist: 13, h: 4.2 },
     end: { dist: 6, h: 5.4 },
     build(t) {
-      const ground = [area(-20, -13, 20, 13, '#8a8aa4'), area(-4.5, -4, 4.5, 4, '#b07a3c')];
+      const ground = [area(-20, -13, 20, 13, '#7a68b0'), area(-4.5, -4, 4.5, 4, '#b07a3c')];
       const things = [], flat = 3, rise = 3.2;
       for (const s of [-1, 1]) {
         const at = (k) => [s * (flat + rise * Math.sin(k * PI / 2)), rise * (1 - Math.cos(k * PI / 2))];
@@ -910,48 +910,14 @@
 
     function sky(v, horizon, heading) {
       const { w: W, h: H } = view.layout;
-      if (v.sky === 'hall') {
-        rect(0, 0, W, H, '#1a1430');
-        const slide = (x) => (((x - heading * 120) % (W + 40)) + W + 40) % (W + 40) - 20;
-        for (let i = 0; i < 90; i++) {
-          rect(slide(noise(i, 1) * W * 3), noise(i, 2) * Math.max(10, horizon), 2, 2, i % 9 ? '#56407a' : '#fff6b0');
-        }
-        // The roof: girders with their lamps, closer together towards the horizon.
-        for (let row = 0, y = horizon - 34; y > 6; row++, y -= 24 + row * 12) {
-          rect(0, y, W, 2, '#2e2450');
-          for (let i = 0; i < 6; i++) {
-            const x = slide(i * ((W + 40) / 6) + row * 23);
-            rect(x - 1, y + 2, 12, 3, '#40346a'); rect(x + 1, y + 5, 8, 2, '#fff6b0');
-            for (let k = 0; k < 14; k += 2) rect(x + 16 + k, y - k, 2, 2, '#2e2450');
-          }
-        }
-      } else {
-        const colors = v.sky === 'sunset' ? ['#5a3f86', '#b0558a', '#e8707a', '#f39c4a', '#f9d56e'] : ['#3b6fd4', '#3b6fd4', '#6fa8ee', '#6fa8ee', '#6fa8ee'];
-        const top = Math.max(0, horizon);
-        colors.forEach((c, i) => rect(0, (top * i) / colors.length, W, top / colors.length + 1, c));
-        const placeAt = (angle) => {
-          let a = (heading - angle) % (2 * PI);
-          if (a > PI) a -= 2 * PI;
-          if (a < -PI) a += 2 * PI;
-          return W / 2 + a * 165;
-        };
-        if (v.sky === 'sunset') {
-          const x = placeAt(0.15);
-          for (let dy = -14; dy < 0; dy++) {
-            const half = Math.sqrt(196 - dy * dy);
-            rect(x - half, horizon + dy, half * 2, 1, '#fff0b0');
-          }
-        } else {
-          for (let i = 0; i < 22; i++) {
-            const tall = 5 + ((i * 37) % 11);
-            rect(placeAt((i / 22) * 2 * PI), horizon - tall, 22, tall, i % 2 ? '#51669c' : '#44588a');
-          }
-        }
-        for (let i = 0; i < 8; i++) {
-          const x = placeAt((i / 8) * 2 * PI + 0.3), y = 7 + ((i * 7) % 17) + view.layout.top;
-          rect(x, y, 30, 4, '#fff'); rect(x + 6, y - 3, 16, 3, '#fff');
-        }
-      }
+      const top = Math.max(40, horizon);
+      const wide = Math.max(480, W + 40);
+      // The far scenery turns with the camera.
+      const strip = v.sky === 'hall' ? Backdrops.roof(wide, top)
+        : Backdrops.horizonStrip(wide, top, { mood: v.sky === 'sunset' ? 'sunset' : 'day', city: v.sky !== 'sunset' });
+      const slide = (((heading * 150) % wide) + wide) % wide;
+      for (let x = -slide; x < W; x += wide) ctx.drawImage(strip, Math.round(x), horizon - strip.height);
+      if (horizon > strip.height) rect(0, 0, W, horizon - strip.height, v.sky === 'hall' ? '#0a0824' : '#1458c8');
       if (horizon < H) rect(0, Math.max(0, horizon), W, H - Math.max(0, horizon), v.base);
     }
 

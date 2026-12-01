@@ -13,6 +13,8 @@
     const avatar = Avatar.createAvatar(Countries, Font, 4);
     let contest = null, finger = null, trail = [], nextArrow = 0, turn = 0, power = 0;
     let record = null;
+    const listen = Cues.create('shotPut');
+    let turns = 0; // whole turns of the thrower heard so far
     try { record = Number(localStorage.getItem('shotput.best')) || null; } catch (_) {}
 
     let inGreen = false; // the athlete is facing the sector, and the phone said so
@@ -122,6 +124,9 @@
     function update(dt) {
       if (contest.phase === 'spin') {
         spin.update(dt);
+        const full = Math.floor(spin.turned / (Math.PI * 2));
+        if (full > turns) shell.effect('whoosh'); // one more turn
+        turns = full;
         power = spin.power;
         // The thrower spins at his own pace while the circles go on.
         turn += (spin.angle - turn) * Math.min(1, dt * 30);
@@ -136,6 +141,7 @@
       }
       const before = contest.phase;
       ShotPut.step(contest, dt);
+      for (const name of listen(contest, dt, contest.pigeons)) shell.effect(name);
       if (before !== 'landed' && contest.phase === 'landed') {
         const { mark } = contest.result;
         if (mark !== null && (!record || mark > record)) {

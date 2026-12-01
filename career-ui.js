@@ -74,10 +74,7 @@
     const layout = () => boxes(view.layout);
     const { ACTIONS, STATS } = Career;
 
-    const background = () => {
-      rect(0, 0, view.W, view.H, '#14142a');
-      for (let y = 0; y < view.H; y += 6) rect(0, y, view.W, 1, '#1b1b38');
-    };
+    const background = () => Backdrops.menu(view);
     const button = (b, label, color, ink = '#14142a') => {
       rect(b.x, b.y, b.w, b.h, color);
       text(label, b.x + b.w / 2, b.y + Math.floor((b.h - 5) / 2), ink, 1, 'center');

@@ -15,23 +15,23 @@
     // Crowd, wall trim and floor over the whole screen; `ground` is the screen y of the trim.
     function hall(ground) {
       const { W, H } = view;
-      rect(0, 0, W, H, '#1b1830');
-      rect(0, 0, W, ground + 2, '#221e3d');
-      const shades = ['#3a3560', '#453d6e', '#32305a', '#514574', '#3d3a66'];
-      for (let row = 0, y = ground - 6; y > 30; row++, y -= 7) {
-        for (let x = (row % 2) * 4; x < W; x += 8) rect(x, y, 4, 4, shades[(x * 7 + y * 13) % 5]);
-      }
-      rect(0, ground, W, 4, '#c9a227');
-      rect(0, ground + 4, W, H - ground - 4, '#4a3a33');
+      const wall = Backdrops.arena(W, ground + 2);
+      rect(0, 0, W, H, '#0a0824');
+      ctx.drawImage(wall, 0, Math.round(ground + 2) - wall.height);
+      ctx.drawImage(Backdrops.floor(W, H - ground - 2, 'gym'), 0, Math.round(ground + 2));
     }
 
     function platform(width = 200) {
       const left = -width / 2, side = width * 0.17, top = FLOOR - 8;
-      rect(left, top, width, 22, '#a9743f');
-      rect(left, top, width, 3, '#c98f55');
+      rect(left - side - 1, top - 1, width + side * 2 + 2, 24, '#180a28');
+      rect(left, top, width, 22, '#d0803e');
+      rect(left, top, width, 3, '#ffd090');
+      for (let x = left + 12; x < left + width; x += 14) rect(x, top + 3, 1, 16, '#a85c30');
       rect(left, top + 19, width, 3, OUTLINE);
-      rect(left, top, side, 22, '#2b2733');
-      rect(-left - side, top, side, 22, '#2b2733');
+      for (const x of [left, -left - side]) {
+        rect(x, top, side, 22, '#4b3a80');
+        rect(x, top, side, 3, '#8a78c0');
+      }
     }
 
     return { hall, platform };

@@ -43,9 +43,9 @@
 
   // A canvas of W x H pixels showing the stage so that `frame` [x0, y0, x1, y1] fits in
   // it (never enlarged), centred.
-  function create(W, H, frame) {
+  function create(W, H, frame, most = 1) {
     const [x0, y0, x1, y1] = frame;
-    const k = Math.min(1, W / (x1 - x0), H / (y1 - y0));
+    const k = Math.min(most, W / (x1 - x0), H / (y1 - y0));
     const ox = W / 2 - (k * (x0 + x1)) / 2, oy = H / 2 - (k * (y0 + y1)) / 2;
     const sx = (x) => (x + 0.5 - ox) / k, sy = (y) => (y + 0.5 - oy) / k;
     const layer = () => new Array(W * H).fill(null);

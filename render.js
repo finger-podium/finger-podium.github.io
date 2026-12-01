@@ -39,9 +39,9 @@
       return (0xff000000 | ((v & 255) << 16) | (v & 0xff00) | (v >> 16)) >>> 0;
     };
     const C = {
-      track: rgb('#cf5a3c'), trackAlt: rgb('#bd4d33'), line: rgb('#f3e9dc'), dark: rgb('#222222'),
+      track: rgb('#ee6c3e'), trackAlt: rgb('#d8503e'), line: rgb('#fff4d8'), dark: rgb('#222222'),
       sand: rgb('#e8cf8a'), sandLine: rgb('#b99a55'), foul: rgb('#d52b1e'), target: rgb('#f9d71c'),
-      grass: rgb('#3f9e45'), grassAlt: rgb('#358a3c'), apron: rgb('#a9a9bd'), outer: rgb('#4b4b66'),
+      grass: rgb('#34b456'), grassAlt: rgb('#1f9450'), apron: rgb('#8a78c0'), outer: rgb('#4b2a6e'),
     };
 
     // The camera is rebuilt every frame from the player's position.
@@ -137,16 +137,19 @@
       x = Math.round(x);
       // Drop shadow first, except behind dark text on light buttons.
       const dark = /^#[01]/.test(color);
-      for (const [dx, c] of dark ? [[0, color]] : [[1, '#000'], [0, color]]) {
+      // Big lettering gets an ink outline to stand out over the crowd and the sky.
+      const ring = [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 2], [1, 2]].map(([a, b]) => [a, b, '#180a28']);
+      const passes = dark ? [[0, 0, color]] : size > 1 ? [...ring, [0, 0, color]] : [[1, 1, '#180a28'], [0, 0, color]];
+      for (const [dx, dy, c] of passes) {
         for (let i = 0; i < str.length; i++) {
           const g = Font.GLYPHS[str[i]];
           if (!g) continue;
           for (const [col, row] of Font.MARKS[str[i]] || []) {
-            rect(x + dx + i * 4 * size + col * size, y + dx + row * size, size, size, c);
+            rect(x + dx + i * 4 * size + col * size, y + dy + row * size, size, size, c);
           }
           for (let p = 0; p < 15; p++) {
             if (g[p] === '1') {
-              rect(x + dx + i * 4 * size + (p % 3) * size, y + dx + Math.floor(p / 3) * size, size, size, c);
+              rect(x + dx + i * 4 * size + (p % 3) * size, y + dy + Math.floor(p / 3) * size, size, size, c);
             }
           }
         }
@@ -155,30 +158,16 @@
 
     // ---------- Sky and ground ----------
 
+    // Sunset over the city, sliding as the camera turns.
     function drawSky() {
-      const dy = HORIZON - 62; // taller skies push the scenery down
-      rect(0, 0, W, 30 + dy, '#3b6fd4');
-      rect(0, 30 + dy, W, HORIZON - 30 - dy, '#6fa8ee');
-      // Scenery sits at fixed compass angles, so it slides as the camera turns.
-      const place = (angle) => {
-        let a = (cam.heading - angle) % (2 * Math.PI);
-        if (a > Math.PI) a -= 2 * Math.PI;
-        if (a < -Math.PI) a += 2 * Math.PI;
-        return W / 2 + a * FOCAL;
-      };
-      for (let i = 0; i < 22; i++) { // skyline
-        const tall = 6 + ((i * 37) % 13);
-        const x = place((i / 22) * 2 * Math.PI);
-        rect(x, HORIZON - tall, 22, tall, i % 2 ? '#51669c' : '#44588a');
-      }
-      for (let i = 0; i < 8; i++) {
-        const x = place((i / 8) * 2 * Math.PI + 0.3), y = 7 + ((i * 7) % 17) + Math.round(dy * 0.7);
-        rect(x, y, 30, 4, '#fff'); rect(x + 6, y - 3, 16, 3, '#fff');
-      }
-      for (let i = 0; i < 4; i++) { // floodlights
-        const x = place((i / 4) * 2 * Math.PI + 0.9);
-        rect(x, 24 + dy, 2, HORIZON - 24 - dy, '#222a44'); rect(x - 5, 18 + dy, 12, 7, '#222a44');
-        for (let j = 0; j < 3; j++) rect(x - 3 + j * 3, 20 + dy, 2, 2, '#fff6b0');
+      const tall = Math.max(40, HORIZON), round = Math.round(2 * Math.PI * FOCAL);
+      const strip = Backdrops.horizonStrip(480, tall);
+      // A whole number of copies fits in a full turn, stretched a little to do so.
+      const wide = round / Math.max(1, Math.round(round / strip.width));
+      const slide = (((cam.heading * FOCAL) % wide) + wide) % wide;
+      for (let x = -slide; x < W; x += wide) {
+        const from = Math.round(x);
+        ctx.drawImage(strip, from, HORIZON - strip.height, Math.round(x + wide) - from, strip.height);
       }
     }
 
@@ -236,7 +225,7 @@
 
     // ---------- Stands ----------
 
-    const CROWD_COLORS = ['#e8505b', '#f9d56e', '#4ac6d4', '#f4f4f4', '#8a5cc4', '#f39c4a'];
+    const CROWD_COLORS = ['#ffb070', '#74c4f4', '#ff6a90', '#ffe066', '#7a5ad8', '#5be37d'];
     const AD_COLORS = ['#e8505b', '#f4f4f4', '#2b62c9', '#f9d56e'];
     const noise = (a, b) => Math.abs(Math.sin(a * 12.9 + b * 78.2) * 43758.5) % 1;
     const SEG = 4;
@@ -280,7 +269,7 @@
             const behind = away * ((cam.x - foot.x) * Math.sin(foot.heading) - (cam.y - foot.y) * Math.cos(foot.heading)) > 0;
             if (behind) front();
             poly([view(a, st.front, st.low), view(b, st.front, st.low), view(b, st.back, st.high), view(a, st.back, st.high)],
-              st.k % 2 ? '#2b2b45' : '#33334f');
+              st.k % 2 ? '#2a1650' : '#331c60');
             if (!behind) front();
             const skip = mid.d > 90 ? 2 : 1;
             for (let i = 0; i < st.fans.length; i += skip) {
@@ -290,6 +279,7 @@
               const p = screen(v);
               const size = Math.max(1, 0.45 * p.s);
               const bob = excited && Math.sin(now / 130 + f.p) > 0.6 ? size * 0.4 : 0;
+              if (size >= 2) rect(p.x - size * 0.35, p.y - size * 1.7 - bob, size * 0.7, size * 0.7, ['#e8a672', '#c07a50', '#8a5236'][Math.floor(f.p) % 3]);
               rect(p.x - size / 2, p.y - size - bob, size, size, f.c);
             }
           },

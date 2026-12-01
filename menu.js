@@ -104,8 +104,7 @@
 
     function draw(model, now, touch, event) {
       const b = boxes(), W = view.W, H = view.H;
-      rect(0, 0, W, H, '#14142a');
-      for (let y = 0; y < H; y += 6) rect(0, y, W, 1, '#1b1b38');
+      Backdrops.menu(view);
       text(event.name, b.title.x, b.title.y, '#f9d56e', 2, b.title.align);
       Layout.drawBack(view, b.back);
 
@@ -154,7 +153,8 @@
       let cue = null; // a sound the preview calls for
       if (Showcase.has(event.id)) cue = showcase.draw(event.id, t, p, look, below);
       else {
-        for (let i = 0; i < 4; i++) rect(cx - 40 + i * 4, feet - 4 + i * 2, 80 - i * 8, 2, '#bd4d33');
+        Backdrops.stage(ctx, p.x, p.y, p.w, p.h, Math.min(p.y + p.h - 4, feet - 4));
+        for (let i = 0; i < 4; i++) rect(cx - 40 + i * 4, feet - 4 + i * 2, 80 - i * 8, 2, '#d8503e');
         avatar.draw(ctx, cx, feet, scale, look, { move: Moves.pose(event.id, t) }, t * 1.1);
       }
       ctx.restore();

@@ -42,6 +42,7 @@
     const ui = FieldUi.create({ view, mobile, shell });
     const { buzz } = mobile;
     let contest = null, record = null;
+    const listen = Cues.create('weightlifting');
     let held, pressedAt, lastTapAt, buzzIn, shown;
     try { record = Number(localStorage.getItem('weightlifting.best')) || null; } catch (_) {}
 
@@ -208,6 +209,7 @@
     function update(dt) {
       Weightlifting.step(contest, dt);
       effort(dt);
+      for (const name of listen(contest, dt, contest.heights)) shell.effect(name); // before the events are taken
       const patterns = { catch: 90, jerk: 60, ok: 45, fail: 450, good: [60, 60, 60, 60, 180] };
       for (const event of contest.events.splice(0)) {
         if (patterns[event.type]) buzz(patterns[event.type]);

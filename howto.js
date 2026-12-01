@@ -458,9 +458,7 @@
       const guide = GUIDES[id];
       const { w: W, h: H, portrait } = view.layout;
       const b = boxes(view.layout, guide.steps.length);
-      ctx.globalAlpha = 0.96;
-      rect(0, 0, W, H, INK);
-      ctx.globalAlpha = 1;
+      Backdrops.menu(view);
       Layout.drawBack(view, b.back, back);
       if (portrait) {
         text('HOW TO PLAY', W / 2, b.title, GOLD, 3, 'center');

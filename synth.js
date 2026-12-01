@@ -214,12 +214,84 @@
       (t > 0.045 ? 0.8 * soft(noise()) * env(t - 0.045, 0.001, 0.014) : 0));
   }
 
-  // 'music', 'foul', an effect ('shot', 'bounce', 'net', 'rim', 'wheels', 'board'), or a recording ('voice', 'cheer', 'boo', 'marks', 'set', 'go')
-  // -> { rate, samples }
-  const MADE = { music, foul, shot, bounce, net, rim, wheels, board };
+  // ---------- The noises of the other events ----------
+
+  const wave = (f) => (t) => Math.sin(TAU * f * t);
+  // Noise between two filters: `top` lets the highs through, `low` takes the lows away
+  // (both 0..1, the share of each new sample that gets in).
+  function noisy(seed, top, low = 0) {
+    const noise = hiss(seed), a = lowpass(top), b = lowpass(low);
+    return () => { const x = a(noise()); return x - b(x); };
+  }
+  // Struck metal or wood: partials [pitch, gain, seconds to fade].
+  const struck = (parts) => (t) => parts.reduce((sum, [f, gain, long]) => sum + gain * Math.sin(TAU * f * t) * Math.exp(-t / long), 0);
+  // Something moving through air or water: noise that swells and goes.
+  function swell(seconds, seed, top, low) {
+    const n = noisy(seed, top, low);
+    return made(seconds, (t) => n() * Math.sin((Math.PI * t) / seconds) ** 2);
+  }
+  // A blow: a low body falling in pitch under a slap of noise.
+  function blow(seconds, seed, from, to, slap, soft, long = 0.05) {
+    const body = sweep(from, to, 0.025), n = noisy(seed, soft);
+    return made(seconds, (t) => body(t) * env(t, 0.001, long) + slap * n() * env(t, 0.001, long * 0.4));
+  }
+  // Notes one after the other, as [pitch, from].
+  const notes = (seconds, list, wave_ = 'square', long = 0.09) => made(seconds, (t) => list.reduce((sum, [f, from]) =>
+    sum + (t < from ? 0 : WAVES[wave_]((f * (t - from)) % 1) * env(t - from, 0.003, long)), 0));
+
+  const FX = {
+    step: () => blow(0.09, 21, 150, 70, 0.9, 0.2, 0.018),
+    stroke: () => swell(0.3, 22, 0.3, 0.03),
+    oar: () => { const a = noisy(23, 0.4, 0.05), b = sweep(210, 120, 0.05); return made(0.32, (t) => a() * env(t, 0.03, 0.08) + 0.15 * b(t) * env(t, 0.005, 0.04)); },
+    pedal: () => made(0.07, (t) => struck([[1250, 0.7, 0.008], [2300, 0.4, 0.006]])(t) + (t > 0.03 ? 0.5 * struck([[900, 1, 0.008]])(t - 0.03) : 0)),
+    grab: () => blow(0.12, 24, 330, 190, 0.8, 0.5, 0.025),
+    slip: () => { const s = sweep(620, 140, 0.12); return made(0.35, (t) => WAVES.triangle((Math.asin(s(t)) / TAU + 1) % 1) * env(t, 0.005, 0.18)); },
+    splash: () => { const a = noisy(25, 0.5, 0.04), b = noisy(26, 0.12); return made(0.8, (t) => a() * env(t, 0.012, 0.17) + b() * env(t, 0.06, 0.25)); },
+    wave: () => swell(1.8, 27, 0.14, 0.01),
+    chime: () => notes(0.34, [[880, 0], [1319, 0.07]], 'lead'),
+    wrong: () => notes(0.3, [[196, 0], [147, 0.1]], 'square', 0.1),
+    tick: () => made(0.07, struck([[1760, 1, 0.014]])),
+    jump: () => { const s = sweep(190, 520, 0.09), n = noisy(28, 0.35, 0.05); return made(0.22, (t) => s(t) * env(t, 0.01, 0.07) + 0.5 * n() * env(t, 0.04, 0.05)); },
+    thud: () => blow(0.3, 29, 130, 50, 0.7, 0.12, 0.07),
+    whoosh: () => swell(0.22, 30, 0.35, 0.1),
+    throw: () => swell(0.45, 31, 0.5, 0.12),
+    sand: () => { const n = noisy(32, 0.7, 0.2); return made(0.45, (t) => n() * env(t, 0.008, 0.11) * (0.7 + 0.3 * Math.sin(t * 190))); },
+    clank: () => { const a = struck([[520, 1, 0.12], [1130, 0.7, 0.09], [1870, 0.4, 0.06]]), n = noisy(33, 0.6, 0.1); return made(0.5, (t) => a(t) + n() * env(t, 0.001, 0.015) + (t > 0.16 ? 0.5 * a(t - 0.16) : 0)); },
+    drop: () => { const a = blow(0.6, 34, 95, 38, 0.6, 0.2, 0.13).samples, b = struck([[410, 0.5, 0.1], [980, 0.3, 0.07]]); return made(0.6, (t) => a[Math.min(a.length - 1, Math.round(t * RATE))] + 0.6 * b(t)); },
+    bump: () => blow(0.28, 35, 120, 55, 1.1, 0.18, 0.06),
+    punch: () => blow(0.18, 36, 200, 70, 1.3, 0.35, 0.035),
+    block: () => blow(0.14, 37, 150, 90, 0.8, 0.1, 0.03),
+    kick: () => blow(0.22, 38, 180, 60, 0.7, 0.3, 0.05),
+    crack: () => { const n = noisy(39, 0.9, 0.35); return made(0.25, (t) => n() * (env(t, 0.001, 0.03) + (t > 0.05 ? 0.5 * env(t - 0.05, 0.001, 0.03) : 0))); },
+    pock: () => made(0.09, struck([[1080, 1, 0.014], [2150, 0.4, 0.008]])),
+    tock: () => made(0.08, struck([[690, 1, 0.014], [1510, 0.3, 0.008]])),
+    // A pea whistle: a high tone that warbles.
+    whistle: () => made(0.4, (t) => Math.sin(TAU * 2350 * t + 5 * Math.sin(TAU * 31 * t)) * Math.min(1, t / 0.02, (0.4 - t) / 0.04)),
+    clash: () => { const a = struck([[2090, 1, 0.07], [3140, 0.7, 0.05], [4410, 0.4, 0.04]]), n = noisy(40, 0.9, 0.5); return made(0.28, (t) => a(t) + n() * env(t, 0.001, 0.012)); },
+    // The buzzer of the scoring box.
+    touch: () => made(0.4, (t) => (WAVES.square((988 * t) % 1) * 0.7 + 0.3 * wave(1480)(t)) * Math.max(0, Math.min(1, t / 0.005, (0.4 - t) / 0.03))),
+    stick: () => blow(0.2, 41, 260, 120, 0.6, 0.45, 0.04),
+    // A bow or a pole bending: slow clicks of wood under strain.
+    stretch: () => { const n = noisy(42, 0.25, 0.05); return made(0.45, (t) => n() * Math.sin((Math.PI * t) / 0.45) * (0.25 + (Math.sin(TAU * (28 * t + 30 * t * t)) > 0.6 ? 1 : 0))); },
+    bow: () => { const a = sweep(240, 190, 0.1), n = noisy(43, 0.5, 0.15); return made(0.4, (t) => (a(t) + 0.5 * a(2 * t)) * env(t, 0.002, 0.07) + 0.6 * n() * env(t, 0.05, 0.09)); },
+    thock: () => blow(0.18, 44, 310, 150, 0.9, 0.25, 0.03),
+    // Wings in a hurry.
+    flap: () => { const n = noisy(45, 0.4, 0.08); return made(0.5, (t) => n() * Math.max(0, Math.sin(TAU * 13 * t)) * env(t, 0.01, 0.22)); },
+    // The ring bell: two strikes.
+    bell: () => { const a = struck([[940, 1, 0.28], [2230, 0.5, 0.18], [3300, 0.25, 0.1]]); return made(0.8, (t) => a(t) + (t > 0.2 ? a(t - 0.2) : 0)); },
+    club: () => { const a = struck([[1900, 1, 0.02], [3100, 0.5, 0.012]]), n = noisy(46, 0.8, 0.2); return made(0.16, (t) => a(t) + n() * env(t, 0.001, 0.014)); },
+    putt: () => made(0.09, struck([[820, 1, 0.016], [1640, 0.35, 0.008]])),
+    // The ball rattling into the cup, and a little cheer of notes.
+    cup: () => { const a = struck([[610, 1, 0.025], [1440, 0.5, 0.015]]), n = notes(0.7, [[784, 0.22], [988, 0.3], [1319, 0.38]], 'lead').samples;
+      return made(0.7, (t) => a(t) + (t > 0.07 ? 0.7 * a(t - 0.07) : 0) + (t > 0.12 ? 0.4 * a(t - 0.12) : 0) + 0.7 * n[Math.min(n.length - 1, Math.round(t * RATE))]); },
+  };
+
+  // 'music', 'foul', an effect (those of FX and of MADE), or a recording ('voice', 'cheer',
+  // 'boo', 'marks', 'set', 'go') -> { rate, samples }
+  const MADE = { music, foul, shot, bounce, net, rim, wheels, board, ...FX };
   const render = (name) => (MADE[name] ? MADE[name]() : recording(name));
 
-  const api = { RATE, BPM, MELODY, CHORDS, render, frequency };
+  const api = { RATE, BPM, MELODY, CHORDS, EFFECTS: ['shot', 'bounce', 'net', 'rim', 'wheels', 'board', ...Object.keys(FX)], render, frequency };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Synth = api;
 })(this);

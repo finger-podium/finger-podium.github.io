@@ -18,6 +18,7 @@
     const ui = FieldUi.create({ view, mobile, shell });
     const { disc, line } = scene;
     let contest = null, finger = null, charging = false, record = null;
+    const listen = Cues.create('archery');
     let pulled = 0; // px the mouse has been dragged back
     const keys = new Set();
     try { record = Number(localStorage.getItem('archery.best')) || null; } catch (_) {}
@@ -146,6 +147,7 @@
       }
       const over = Archery.isOver(contest);
       Archery.step(contest, dt);
+      for (const name of listen(contest, dt, contest.wind)) shell.effect(name);
       if (!over && Archery.isOver(contest)) {
         const sum = Archery.total(contest.player);
         if (!record || sum > record) {

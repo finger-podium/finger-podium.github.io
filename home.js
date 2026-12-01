@@ -254,22 +254,40 @@
     };
 
     function background() {
-      const { W, H } = view;
-      rect(0, 0, W, H, '#14142a');
-      for (let y = 0; y < H; y += 6) rect(0, y, W, 1, '#1b1b38');
+      Backdrops.menu(view);
     }
 
     const middle = (b, size = 1) => b.y + Math.floor((b.h - 5 * size) / 2);
 
+    // A raised pixel button: ink outline, lit top, shaded foot.
+    function key(b, face, lit, dark) {
+      rect(b.x - 1, b.y, b.w + 2, b.h, '#180a28'); rect(b.x, b.y - 1, b.w, b.h + 3, '#180a28');
+      rect(b.x, b.y, b.w, b.h, face);
+      rect(b.x, b.y, b.w, 2, lit); rect(b.x, b.y + b.h - 3, b.w, 3, dark);
+    }
+
+    // The title: yellow letters, lit on top, over a thick ink shadow.
+    function lettering(lines) {
+      for (const line of lines) {
+        const s = line.size;
+        for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [-2, 2], [2, 2], [0, 3]]) text(line.text, line.x + dx, line.y + dy, '#180a28', s, 'center');
+        text(line.text, line.x, line.y + 1, '#ff6a4a', s, 'center');
+        text(line.text, line.x, line.y, '#ffd23f', s, 'center');
+        view.ctx.save(); view.ctx.beginPath(); view.ctx.rect(0, line.y, view.W, s * 2); view.ctx.clip();
+        text(line.text, line.x, line.y, '#fff2a8', s, 'center'); view.ctx.restore();
+      }
+    }
+
     function drawTitle(country, now, touch) {
       const boxes = titleBoxes(view.layout);
-      background();
-      for (const line of boxes.title) text(line.text, line.x, line.y, '#f9d56e', line.size, 'center');
+      Backdrops.stadium(view, boxes.podium.base + 4);
+      lettering(boxes.title);
       const { cx, base, ...size } = boxes.podium;
       art.podium(cx, base, size, country, now);
       MODES.forEach((mode, i) => {
         const b = boxes.modes[i];
-        rect(b.x, b.y, b.w, b.h, mode.available ? '#5be37d' : '#2b2b4a');
+        if (mode.available) key(b, '#42d878', '#a8ffc0', '#1c8a58');
+        else key(b, '#2a1c50', '#4b3a80', '#1a1038');
         if (mode.available) {
           text(mode.name, b.x + b.w / 2, middle(b), '#10300f', 1, 'center');
         } else {
@@ -279,17 +297,18 @@
       });
       EXTRAS.forEach((extra, i) => {
         const b = boxes.extras[i];
-        rect(b.x, b.y, b.w, b.h, '#f9d56e');
+        key(b, '#ffd23f', '#fff2a8', '#d8802a');
         text(extra.name, b.x + b.w / 2, middle(b), '#14142a', 1, 'center');
       });
       const t = boxes.tally;
+      if (!champion()) key({ x: t.x, y: t.y + 1, w: t.w, h: t.h - 2 }, '#1c1240', '#4b3a80', '#120a2a');
       if (champion()) {
         rect(t.x, t.y, t.w, t.h, Math.floor(now / 400) % 2 ? '#f9d56e' : '#ffffff');
         text('PLAY THE FINAL!', t.x + t.w / 2, middle(t), '#14142a', 1, 'center');
       } else {
         text(`GOLD ${golds()}/${playable()} - WIN ALL FOR THE FINAL`, t.x + t.w / 2, middle(t), '#f9d56e', 1, 'center');
       }
-      if (!touch) text('ENTER: PLAY - A: ATHLETE - T: TRAINING - O: OPTIONS', boxes.hint.x, boxes.hint.y, '#667', 1, 'center');
+      if (!touch) text('ENTER: PLAY - A: ATHLETE - T: TRAINING - O: OPTIONS', boxes.hint.x, boxes.hint.y, '#fff2d8', 1, 'center');
     }
 
     function drawEvents(touch) {
