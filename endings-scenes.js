@@ -76,7 +76,7 @@
       }
       lines.push(line);
       const w = Math.max(...lines.map((l) => l.length * 4)) + 8, h = lines.length * 8 + 6;
-      const bx = Math.round(Math.min(g.x + g.w - w - 2, Math.max(g.x + 2, x - w / 2))), by = Math.round(y - h - 6);
+      const bx = Math.round(Math.min(g.x + g.w - w - 2, Math.max(g.x + 2, x - w / 2))), by = Math.max(g.y + 1, Math.round(y - h - 6));
       rect(bx - 1, by - 1, w + 2, h + 2, INK); rect(bx, by, w, h, o.fill || '#fff');
       rect(Math.round(x) - 1, by + h, 5, 3, INK); rect(Math.round(x), by + h, 3, 2, o.fill || '#fff');
       lines.forEach((l, i) => text(l, bx + 4, by + 4 + i * 8, o.color || '#1a1030', 1));
@@ -178,50 +178,118 @@
     });
 
     // THE SCANDAL -----------------------------------------------------------
+    // Four panels: the knock, the positive test, the medals taken back, the chocolate one.
+    const chest = (cx, top, s) => ({ x: cx, y: Math.round(top + 62 * s * 0.5) });
+    // One gold medal, round, outlined, with a bright rim, a shaded side and a relief in the middle.
+    const coin = (x, y) => {
+      x = Math.round(x); y = Math.round(y);
+      for (let dy = -4; dy <= 4; dy++) { const w = Math.floor(Math.sqrt(4.4 * 4.4 - dy * dy)); rect(x - w, y + dy, w * 2 + 1, 1, INK); }
+      for (let dy = -3; dy <= 3; dy++) { const w = Math.floor(Math.sqrt(3.4 * 3.4 - dy * dy)); rect(x - w, y + dy, w * 2 + 1, 1, '#ffd23f'); }
+      rect(x - 2, y - 3, 3, 1, '#fff6c0'); rect(x - 3, y - 2, 1, 2, '#fff6c0');
+      rect(x + 1, y + 3, 2, 1, '#b8841a'); rect(x + 3, y + 1, 1, 2, '#b8841a');
+      rect(x - 1, y - 1, 3, 3, '#e8a818'); rect(x, y, 1, 1, '#fff6c0');
+    };
+    // A black ribbon and a cluster of big gold medals on the chest, n of them.
+    const medals = (c, n, t = 0) => {
+      rect(c.x - 6, c.y - 13, 2, 13, '#111'); rect(c.x + 5, c.y - 13, 2, 13, '#111');
+      for (let i = 0; i < n; i++) {
+        const row = i < 3 ? 0 : 1, col = row ? i - 3 : i, per = row ? n - 3 : Math.min(n, 3);
+        coin(c.x + (col - (per - 1) / 2) * 7, c.y + row * 7 + Math.sin(t * 5 + i) * 0.6);
+      }
+    };
     scenes.scandal = [
       {
-        bg: 'stadium', text: '26 GOLD MEDALS. THE WHOLE WORLD CHEERS.',
+        bg: 'gym', text: 'A KNOCK ON THE LOCKER ROOM DOOR.',
         draw(g, t) {
-          flashes(g, t, 16); confetti(g, t, 50);
-          plate(g.cx - 28, g.floor - 22, 56, 22, '#d8b640');
-          actor(g, 0, wave(t), { s: g.S * 0.85, up: 22 });
-          for (let i = 0; i < 9; i++) medal(g.cx - 16 + i * 4, g.floor - 62 * g.S * 0.85 * 0.62 - 22 + Math.round(Math.sin(t * 6 + i)), 1);
-        },
-      },
-      {
-        bg: 'press', text: 'THEN THE TEST COMES BACK POSITIVE.',
-        draw(g, t) {
-          flashes(g, t, 10);
-          const jitter = t > 3.2 ? Math.round(Math.sin(t * 40) * 1.5) : 0;
-          const h = actor(g, jitter, stand(), { s: g.S * 0.8 });
-          const dr = actor(g, lerp(g.w / 2 + 10, 52, ease(t, 0.2, 1.8)), t < 1.8 ? walk(t) : stand(), { who: coat(), yaw: LEFT, s: g.S * 0.55 });
-          rect(Math.round(dr.x - 10), Math.round(dr.top + 22), 5, 7, '#f4f4f4'); rect(Math.round(dr.x - 10), Math.round(dr.top + 24), 5, 3, '#f9d56e');
-          if (shows(t, 2, 3.2)) say(g, dr.x, dr.top, 'SMALL SAMPLE, PLEASE', { w: 70 });
-          if (t > 3.2) {
-            const slam = ease(t, 3.2, 3.4), sh = t < 3.6 ? Math.round(Math.sin(t * 60) * 2) : 0;
-            const w = 100, x = g.cx - w / 2 + sh, y = g.y + 20 + Math.round(lerp(-50, 0, slam));
-            rect(x - 2, y - 2, w + 4, 26, '#7a0a14'); rect(x, y, w, 22, '#e8303c');
-            text(tr('POSITIVE'), g.cx + sh, y + 5, '#fff', 2, 'center');
-            sweat(h.x, h.top + 20, t);
+          const lw = Math.floor((g.w - 50) / 5);
+          for (let i = 0; i < 5; i++) {
+            const x = g.x + 4 + i * lw;
+            rect(x, g.floor - 54, lw - 3, 54, '#4a5a80'); rect(x, g.floor - 54, lw - 3, 2, '#7a8ab0');
+            rect(x + 3, g.floor - 44, lw - 9, 2, '#2a3454'); rect(x + 3, g.floor - 40, lw - 9, 2, '#2a3454'); rect(x + lw - 8, g.floor - 28, 2, 4, '#c8c8d0');
+          }
+          const dx = g.x + g.w - 34, open = t > 1.3;
+          rect(dx - 1, g.floor - 58, 28, 58, INK); rect(dx, g.floor - 57, 26, 57, open ? '#1a1030' : '#8a5a30');
+          if (!open) { rect(dx + 19, g.floor - 28, 3, 3, '#f9d56e'); if (Math.floor(t * 8) % 2 && t > 0.2) { rect(dx - 5, g.floor - 40, 2, 5, '#fff'); rect(dx - 9, g.floor - 36, 2, 4, '#fff'); } }
+          const hero = actor(g, -26, stand(), { s: g.S * 0.8 });
+          const c = chest(hero.x, hero.top, g.S * 0.8);
+          medals(c, 5, t);
+          if (shows(t, 0.3, 1.3)) say(g, dx + 6, g.floor - 62, 'KNOCK KNOCK', { w: 50 });
+          if (open) {
+            const dr = actor(g, lerp(g.w / 2 - 22, 14, ease(t, 1.3, 2.4)), t < 2.4 ? walk(t) : stand(), { who: coat(), yaw: LEFT, s: g.S * 0.65 });
+            rect(Math.round(dr.x - 10), Math.round(dr.top + 24), 5, 7, '#f4f4f4'); rect(Math.round(dr.x - 10), Math.round(dr.top + 26), 5, 3, '#f9d56e');
+            if (shows(t, 2.5)) say(g, dr.x, dr.top, 'DOPING CONTROL.', { w: 60 });
+            if (t > 2.8) sweat(hero.x, hero.top + 18, t);
           }
         },
       },
       {
-        bg: 'night', text: 'THE MEDALS GO BACK. THE STORY STAYS.',
+        bg: 'stadium', text: 'THEN THE TEST COMES BACK POSITIVE.',
         draw(g, t) {
-          for (const [dx, hh] of [[-44, 16], [0, 24], [44, 12]]) plate(g.cx + dx - 18, g.floor - hh, 36, hh, '#6a6a7a');
-          const sx = g.cx + g.w / 2 + 20 - ease(t, 0, 4) * 0;
-          const off = actor(g, lerp(34, g.w / 2 + 30, ease(t, 0.6, 3.2)), walk(t), { who: suit(), yaw: RIGHT, s: g.S * 0.55 });
-          for (let i = 0; i < 6; i++) {
-            const k = ease(t, 0.3 + i * 0.25, 1.1 + i * 0.25);
-            const arc = Math.sin(k * Math.PI) * 24;
-            if (k < 1 || t < 3.2) medal(lerp(g.cx - 4, off.x, k), g.floor - 50 - arc + k * 20, 2);
+          flashes(g, t, 12);
+          plate(g.cx - 28, g.floor - 20, 56, 20, '#d8b640');
+          const raise = ease(t, 0.2, 0.9), arm = (sd) => ({
+            elbow: [sd * lerp(13.5, 19, raise), lerp(37, 54, raise), 0], hand: [sd * lerp(14, 23, raise), lerp(30, 71, raise), 0],
+          });
+          const hero = actor(g, 0, { move: root.Poses.make({ arms: [arm(-1), arm(1)] }) }, { s: g.S * 0.7, up: 20 });
+          const c = chest(hero.x, hero.top, g.S * 0.7);
+          medals(c, 5, t);
+          const dr = actor(g, lerp(g.w / 2 + 10, 52, ease(t, 1.2, 2.4)), t > 1.2 && t < 2.4 ? walk(t) : stand(), { who: coat(), yaw: LEFT, s: g.S * 0.55 });
+          if (t < 1.2) return;
+          if (shows(t, 2.4, 3.6)) say(g, dr.x, dr.top, 'WE NEED TO TALK.', { w: 60 });
+          if (t > 3.3) {
+            const slam = ease(t, 3.3, 3.5), sh = t < 3.7 ? Math.round(Math.sin(t * 60) * 2) : 0;
+            const sz = g.w < 200 ? 1 : 2, w = sz * 34 + 10, hh = sz * 8 + 8, x = g.x + 4 + sh, y = g.floor - hh - 6 + Math.round(lerp(-50, 0, slam));
+            rect(x - 2, y - 2, w + 4, hh + 4, '#7a0a14'); rect(x, y, w, hh, '#e8303c');
+            text(tr('POSITIVE'), x + w / 2, y + 4, '#fff', sz, 'center');
+            sweat(hero.x, hero.top + 18, t);
           }
-          const run = ease(t, 1.2, 2.6);
-          if (t < 2.6) actor(g, lerp(-10, 26, run), sprint(t), { yaw: RIGHT, s: g.S * 0.55 });
-          else { const k = ease(t, 2.6, 3.2); actor(g, 26, fallen(k), { s: g.S * 0.55 }); if (t > 3.3) stars(g.cx + 26, g.floor - 22, t); }
-          const kid = actor(g, -(g.w / 2 - 24), stand(), { who: who(2), yaw: RIGHT, s: g.S * 0.35 });
-          if (shows(t, 3.8)) say(g, kid.x + 4, kid.top, 'STILL MY HERO', { w: 54 });
+        },
+      },
+      {
+        bg: 'night', text: 'THE OFFICIAL TAKES EVERY MEDAL BACK.',
+        draw(g, t) {
+          plate(g.cx - 40, g.floor - 20, 56, 20, '#6a6a7a');
+          const hero = actor(g, -12, stand(), { s: g.S * 0.7, up: 20 });
+          const c = chest(hero.x, hero.top, g.S * 0.7);
+          const off = actor(g, 46, stand(), { who: suit(), yaw: LEFT, s: g.S * 0.62 });
+          const left = [0, 1, 2, 3, 4].filter((i) => t < 0.4 + i * 0.4).length;
+          medals(c, left, t);
+          for (let i = 0; i < 5; i++) {
+            const start = 0.4 + i * 0.4, k = ease(t, start, start + 0.8);
+            if (t >= start && k < 1) { const mx = c.x + ((i < 3 ? i - 1 : i - 3.5)) * 7; coin(lerp(mx, off.x - 4, k), lerp(c.y + (i < 3 ? 0 : 7), off.top + 24, k) - Math.sin(k * Math.PI) * 14); }
+          }
+          const bag = Math.min(5, Math.max(0, Math.floor((t - 0.8) / 0.4)));
+          rect(Math.round(off.x - 12), Math.round(off.top + 28), 9, 7, '#7a5a2a'); rect(Math.round(off.x - 12), Math.round(off.top + 28), 9, 1, '#f9d56e');
+          text(String(bag), Math.round(off.x - 8), Math.round(off.top + 36), '#fff', 1, 'center');
+          if (shows(t, 3.2)) { const jx = Math.round(Math.sin(t * 40) * 1); say(g, hero.x - 34 + jx, hero.top + 8, 'NOOOO!', { w: 36 }); }
+        },
+      },
+      {
+        bg: 'dawn', text: 'YOUR NEW PRIZE: A CHOCOLATE MEDAL.',
+        draw(g, t) {
+          rect(g.cx - 40, g.floor - 16, 80, 4, '#8a5a30'); rect(g.cx - 36, g.floor - 12, 4, 12, '#5a3a1a'); rect(g.cx + 32, g.floor - 12, 4, 12, '#5a3a1a');
+          // The head goes down to bite at 3 s, then comes up smiling.
+          // The medal is held up in one hand: beside the face, to the mouth for the bite, then back.
+          const toMouth = ease(t, 2.6, 3.1) * (1 - ease(t, 3.4, 3.9)), happy = t > 3.3, sc = g.S * 0.8;
+          const hand = [lerp(-11, -3, toMouth), lerp(50, 51, toMouth), lerp(8, 11, toMouth)], elbow = [-13, lerp(40, 44, toMouth), 4];
+          const pose = { move: root.Poses.make({ arms: [{ elbow, hand }, { elbow: [13.5, 37, 0], hand: [14, 30, 0] }] }) };
+          const hero = actor(g, 0, pose, { s: sc, up: 16, who: happy ? { ...look(), face: 'happy' } : look() });
+          const c = { x: Math.round(hero.x - hand[0] * sc + 1), y: Math.round(g.floor + 4 - 16 - hand[1] * sc - 2) };
+          // A big chocolate medal: dark disc, squares, a gold foil edge, and a bite out of it.
+          const R = 6;
+          for (let dy = -R; dy <= R; dy++) { const w = Math.floor(Math.sqrt(R * R - dy * dy)); rect(c.x - w, c.y + dy, w * 2 + 1, 1, INK); }
+          for (let dy = -R + 1; dy < R; dy++) { const w = Math.floor(Math.sqrt((R - 1) * (R - 1) - dy * dy)); rect(c.x - w, c.y + dy, w * 2 + 1, 1, '#6a3a1a'); }
+          rect(c.x - 3, c.y - 3, 2, 2, '#8a4a22'); rect(c.x, c.y - 3, 2, 2, '#7a4220'); rect(c.x - 3, c.y, 2, 2, '#7a4220'); rect(c.x, c.y, 2, 2, '#8a4a22');
+          rect(c.x - 4, c.y - 4, 6, 1, '#9a5a2a'); rect(c.x + 2, c.y + 3, 3, 2, '#d8b640');
+          if (t > 3.0) for (const [dx, dy, r] of [[R - 1, -R + 2, 2], [R - 2, -R, 1], [R, -R + 5, 1]]) {
+            for (let yy = -r; yy <= r; yy++) { const w = Math.floor(Math.sqrt(r * r - yy * yy)); rect(c.x + dx - w, c.y + dy + yy, w * 2 + 1, 1, '#2a1830'); }
+          }
+          if (shows(t, 1, 2.8)) say(g, hero.x + 56, hero.top + 10, 'AT LEAST IT IS TASTY.', { w: 76 });
+          if (shows(t, 3.6)) say(g, hero.x + 34, hero.top + 10, 'YUM.', { w: 20 });
+          for (let i = 0; i < 18; i++) {
+            const k = (t * 0.35 + hash(i)) % 1;
+            rect(Math.round(g.x + hash(i + 3) * g.w), Math.round(g.y + k * g.h), 2, 2, ['#8a8aa0', '#6a6a88'][i % 2]);
+          }
         },
       },
     ];

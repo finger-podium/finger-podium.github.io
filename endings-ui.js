@@ -17,7 +17,9 @@
     },
     scandal: {
       name: 'THE SCANDAL',
-      headline: '{} STRIPPED OF EVERY MEDAL',
+      headline: '{} DISQUALIFIED FOR POSITIVE DOPING',
+      article: 'THE {} CHAMPION WON 26 GOLDS BUT {} OF THEM WITH HELP. EVERY MEDAL RETURNED',
+      photo: 'ashamed', caption: '{} HIDING FROM THE PRESS', suspicious: true,
     },
     redemption: {
       name: 'THE REDEMPTION',
@@ -141,6 +143,7 @@
 
     // The numbers that go into the phrases of each ending.
     function values(ending) {
+      if (ending === 'scandal') return [facts.dopedGolds];
       if (ending === 'persistent') return [eventName(facts.hardest.event), facts.hardest.tries];
       if (ending === 'prodigy' || ending === 'veteran') return [facts.days];
       if (ending === 'master') return [facts.sessions];
@@ -171,22 +174,22 @@
       let y = 40 + hl.length * 17 + 1;
       rect(m, y, inner, 1, INKC); y += 5;
       // The photo of the athlete: a wave with the victory sign.
-      const pic = box(m, y, Math.round(inner * 0.5), portrait ? 74 : 56);
+      const pic = box(m, y, Math.round(inner * 0.5), portrait ? 74 : (hl.length > 1 ? 40 : 56));
       rect(pic.x - 1, pic.y - 1, pic.w + 2, pic.h + 2, INKC); rect(pic.x, pic.y, pic.w, pic.h, '#c9c0a0');
       ctx.save(); ctx.beginPath(); ctx.rect(pic.x, pic.y, pic.w, pic.h); ctx.clip();
       for (let i = 0; i < pic.h; i += 2) rect(pic.x, pic.y + i, pic.w, 1, '#bdb494');
       // A still photo: both arms up in the air, a winner's pose, from the waist up.
       const sc = pic.h / 56;
-      const cheering = root.Poses.make({
-        arms: [{ elbow: [-19, 54, 0], hand: [-23, 71, 0] }, { elbow: [19, 54, 0], hand: [23, 71, 0] }],
-      });
+      const cheering = story.photo === 'ashamed'
+        ? { ...root.Poses.make({ lean: 11, lift: -5, arms: [{ elbow: [-9, 41, 10], hand: [-2, 55, 13] }, { elbow: [9, 41, 10], hand: [2, 55, 13] }] }), dip: -3 }
+        : root.Poses.make({ arms: [{ elbow: [-19, 54, 0], hand: [-23, 71, 0] }, { elbow: [19, 54, 0], hand: [23, 71, 0] }] });
       avatar.draw(ctx, pic.x + pic.w / 2, pic.y + pic.h + Math.round(24 * sc), sc, id === 'veteran' ? older() : look(), { move: cheering }, Math.PI);
       ctx.restore();
-      wrap(fill('{} AFTER GOLD NUMBER 26', facts.name), pic.w).forEach((l, i) => ink(l, pic.x, pic.y + pic.h + 4 + i * 8, '#2e2618'));
+      wrap(fill(story.caption || '{} AFTER GOLD NUMBER 26', facts.name), pic.w).forEach((l, i) => ink(l, pic.x, pic.y + pic.h + 4 + i * 8, '#2e2618'));
       // The story, to the right of the photo.
       const bx = pic.x + pic.w + 7, bw = W - m - bx;
       if (story.article) {
-        wrap(fill(story.article, country), bw).forEach((l, i) => ink(l, bx, y + 1 + i * 9, INKC));
+        wrap(fill(story.article, country, ...values(id)), bw).forEach((l, i) => ink(l, bx, y + 1 + i * 9, INKC));
       } else {
         ink(tr('BY THE NUMBERS'), bx, y + 3, '#a01828');
         [['TRIES', facts.tries], ['FIRST TRY GOLDS', facts.firstTry], ['DAYS', facts.days]].forEach(([label, value], i) => {
@@ -327,8 +330,17 @@
       const ashamed = { ...root.Poses.make({ lean: 11, lift: -5 + tremble,
         arms: [{ elbow: [-9, 41, 10], hand: [-2, 55 + tremble, 13] }, { elbow: [9, 41, 10], hand: [2, 55 + tremble, 13] }] }), dip: -3 };
       const sulking = { ...root.Poses.make({ lean: 4 + 2 * d3, lift: -1 - d3, arms: [{ elbow: [-9, 36, 8], hand: [8, 39, 11] }, { elbow: [9, 36, 8], hand: [-8, 39, 11] }] }), dip: -5 * d3 };
-      avatar.draw(ctx, g.cx - sw + 1, g.floor + 3 - 22, S * 0.8, rival(0), { move: ashamed }, Math.PI);
-      avatar.draw(ctx, g.cx + sw + 1, g.floor + 3 - 14, S * 0.8, rival(1), { move: sulking }, Math.PI);
+      if (story.suspicious) {
+        // Both look sideways at the winner, arms crossed, and now and then whisper.
+        const doubt = root.Poses.make({ arms: [{ elbow: [-9, 36, 8], hand: [8, 39, 11] }, { elbow: [9, 36, 8], hand: [-8, 39, 11] }] });
+        avatar.draw(ctx, g.cx - sw + 1, g.floor + 3 - 22, S * 0.8, rival(0), { move: doubt }, Math.PI - 0.75);
+        avatar.draw(ctx, g.cx + sw + 1, g.floor + 3 - 14, S * 0.8, rival(1), { move: doubt }, Math.PI + 0.75);
+        if (t > 1.2 && Math.floor(t * 1.5) % 2) text('?', g.cx - sw + 1, g.floor - 22 - 62 * S * 0.8 - 8, '#fff', 2, 'center');
+        if (t > 1.9 && Math.floor(t * 1.5 + 0.5) % 2) text('?', g.cx + sw + 1, g.floor - 14 - 62 * S * 0.8 - 8, '#fff', 2, 'center');
+      } else {
+        avatar.draw(ctx, g.cx - sw + 1, g.floor + 3 - 22, S * 0.8, rival(0), { move: ashamed }, Math.PI);
+        avatar.draw(ctx, g.cx + sw + 1, g.floor + 3 - 14, S * 0.8, rival(1), { move: sulking }, Math.PI);
+      }
       // First: Chun-Li's victory hop. A squat with the fists beside the head, then a jump
       // with both arms up, over and over.
       const cyc = (t * 0.55) % 1, sq = cyc < 0.3 ? ease01(cyc / 0.3) : cyc < 0.42 ? 1 : cyc > 0.96 ? ease01((1 - cyc) / 0.04) : 0;
@@ -340,7 +352,18 @@
         legs: sides2((sd) => ({ knee: [sd * mix2(mix2(5, 11, sq), 7, up), mix2(mix2(12, 9, sq), 19, up), mix2(0, 5, sq)], foot: [sd * mix2(mix2(5, 12, sq), 9, up), mix2(2, 11, up), mix2(0, -2, up)] })),
         arms: sides2((sd) => ({ elbow: [sd * mix2(mix2(13.5, 17, sq), 10, up), mix2(mix2(37, 47, sq), 58, up), mix2(0, 2, sq)], hand: [sd * mix2(mix2(14, 9, sq), 5, up), mix2(mix2(30, 56, sq), 73, up), mix2(0, 5, sq)] })),
       });
-      avatar.draw(ctx, g.cx, g.floor + 3 - 34 - Math.round(Math.min(air * 40 * S, g.h * 0.2)), S, look(), { move: hop }, Math.PI);
+      if (story.suspicious) {
+        // Not a winner's hop: a nervous smile, scratching the head with one hand and
+        // waving a little with the other, glancing at the rivals and sweating.
+        const scratch = Math.sin(t * 9) * 1.6, glance = Math.sin(t * 1.6) * 0.55;
+        const uneasy = root.Poses.make({
+          lift: Math.sin(t * 30) * 0.3,
+          arms: [{ elbow: [-14, 38, 2], hand: [-19, 50 + Math.sin(t * 7) * 3, 4] }, { elbow: [14, 50, 2], hand: [6 + scratch, 63, 7] }],
+        });
+        avatar.draw(ctx, g.cx, g.floor + 3 - 34, S, look(), { move: uneasy }, Math.PI + glance);
+        const hy = g.floor + 3 - 34 - 56 * S;
+        for (let i = 0; i < 3; i++) rect(Math.round(g.cx + (i % 2 ? 1 : -1) * (8 + i * 2) * S * 0.6), Math.round(hy - 4 + ((t * 18 + i * 7) % 14)), 2, 3, '#7ad0ff');
+      } else avatar.draw(ctx, g.cx, g.floor + 3 - 34 - Math.round(Math.min(air * 40 * S, g.h * 0.2)), S, look(), { move: hop }, Math.PI);
       // The title: big, gold, with a dark outline so that it reads over the fireworks.
       const size = 3, bob = Math.round(Math.sin(t * 5) * 2);
       const title = tr('CONGRATULATIONS!'), ty = g.y + 8 + bob;
@@ -362,7 +385,7 @@
 
     // ---------- The comic ----------
 
-    const GUTTER = 4, GAP = 1.7; // seconds between one panel and the next
+    const GUTTER = 4, GAP = 3, SLIDE = 0.4; // seconds between one panel and the next, and for one to slide in
     function panelBoxes(n) {
       const { w: W, h: H, portrait, top, bottom } = view.layout;
       const y0 = (portrait ? top + 26 : 18) + 4, h = H - bottom - y0 - 4;
@@ -387,9 +410,11 @@
       const count = Math.min(list.length, Math.max(manual, Math.floor((now - since) / 1000 / GAP) + 1));
       for (let i = 0; i < count; i++) {
         if (panelAt[i] === undefined) panelAt[i] = now;
-        const p = boxes[i], s = list[i], t = (now - panelAt[i]) / 1000, pop = Math.min(1, t / 0.25);
-        const inset = Math.round((1 - pop) * 10);
-        const q = box(p.x + inset, p.y + inset, p.w - inset * 2, p.h - inset * 2);
+        const q = boxes[i], s = list[i], t = (now - panelAt[i]) / 1000;
+        // Each panel sweeps in from a side, one from the left and the next from the right.
+        const slide = 1 - ease01(t / SLIDE), off = Math.round(slide * (W + 8) * (i % 2 ? 1 : -1));
+        if (effect && !fired.has('p' + i)) { fired.add('p' + i); effect('whoosh'); }
+        ctx.save(); ctx.translate(off, 0);
         rect(q.x - 2, q.y - 2, q.w + 4, q.h + 4, '#f4ecd0'); rect(q.x - 1, q.y - 1, q.w + 2, q.h + 2, INK);
         const phrase = s.text.includes('{}') ? fill(s.text, ...values(id)) : tr(s.text);
         const lines = wrap(phrase, q.w - 12), capH = lines.length * 9 + 5;
@@ -397,14 +422,14 @@
         g.cx = Math.round(g.x + g.w / 2); g.floor = g.y + g.h - 3; g.S = Math.min(2.4, Math.max(0.5, (g.h - 12) / 62));
         background(s.bg, g, now);
         ctx.save(); ctx.beginPath(); ctx.rect(g.x, g.y, g.w, g.h); ctx.clip();
-        if (pop >= 1) s.draw(g, t);
+        s.draw(g, Math.max(0, t - SLIDE));
         ctx.restore();
         rect(q.x, q.y, q.w, capH, '#ffe27a'); rect(q.x, q.y + capH - 1, q.w, 1, INK);
-        let left = Math.floor(Math.max(0, t - 0.2) * 40);
+        let left = Math.floor(Math.max(0, t - SLIDE) * 40);
         lines.forEach((line, j) => { text(line.slice(0, Math.max(0, left)), q.x + 4, q.y + 3 + j * 9, INK, 1); left -= line.length + 1; });
-        if (pop < 1) rect(q.x, q.y, q.w, q.h, `rgba(255,255,255,${0.7 * (1 - pop)})`);
+        ctx.restore();
       }
-      return count >= list.length;
+      return count >= list.length && (now - panelAt[list.length - 1]) / 1000 > 3.5; // the last gag gets to finish
     }
 
     function draw(now) {
@@ -427,6 +452,7 @@
       if (phase === 1) {
         const n = shorts().length, shown = Math.min(n, Math.max(manual, Math.floor((now - since) / 1000 / GAP) + 1));
         if (shown < n) { manual = shown + 1; return null; }
+        if (panelAt[n - 1] === undefined || now - panelAt[n - 1] < 3500) return null;
         phase = 2; since = now; fired.clear(); return null;
       }
       // The newspaper stays on the table; a tap, once it has landed, goes back to the menu.
