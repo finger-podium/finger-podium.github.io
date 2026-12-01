@@ -74,10 +74,11 @@
     let shown = null; // pose of the last drone frame, null behind the player
 
     // Places the camera as a drone: `intro` is the seconds into the shots, or a pose.
-    function fly(player, intro) {
-      const chase = chasePose(player);
+    function fly(player, intro, field, detail) {
+      const behind = chasePose(player);
+      const chase = field ? field.chase : behind;
       const pose = typeof intro === 'number'
-        ? Flyover.pose(intro, chase, screenLayout.portrait, player.s) : intro;
+        ? Flyover.pose(intro, chase, screenLayout.portrait, player.s, !!field, detail) : intro;
       shown = pose;
       flying = true;
       FOCAL = pose.focal; CAM_H = pose.h;
@@ -498,6 +499,31 @@
       });
     }
 
+    // ---------- Infield ----------
+
+    // The pieces an athletics event adds in the middle of the stadium (see venues.js).
+    function fieldItems(items, race) {
+      const paint = Venues.painter({
+        ctx, rect, text, W, H, eye: { x: cam.x, y: cam.y, z: CAM_H },
+        long: (words) => I18n.t(words).length,
+        to: ([x, y, z = 0]) => {
+          const dx = x - cam.x, dy = y - cam.y;
+          return { d: dx * cam.fx + dy * cam.fy, r: dx * cam.fy - dy * cam.fx, h: z };
+        },
+        screen,
+        man(item, p) {
+          const look = Avatar.lookFor(race.athlete, Countries);
+          avatar.draw(ctx, p.x, p.y, p.s / SPRITE_PPM, look, item.pose, cam.heading - item.face);
+        },
+      });
+      const set = race.field.build();
+      for (const item of set.ground) paint.paint(item); // painted right over the grass
+      for (const item of set.things.filter(paint.facing)) {
+        const d = paint.depth(item) + (item.bias || 0);
+        if (d > 0) items.push({ d, draw: () => paint.paint(item) });
+      }
+    }
+
     // ---------- Speed cues ----------
 
     const POLE_GAP = 6;
@@ -576,7 +602,7 @@
     // intro: seconds into the drone shots or a drone pose; undefined during the competition.
     function scene(race, now, intro) {
       if (intro === undefined) { shown = null; aim(race.player); }
-      else fly(race.player, intro);
+      else fly(race.player, intro, race.field, race.detail);
       adverts = [];
       // Camera shake at high speed.
       const shake = rush > 0.6 && race.player.jumpT < 0 ? Math.round(Math.sin(now / 28)) : 0;
@@ -587,13 +613,15 @@
       const items = [];
       standItems(items, now, race.player.speed > 5);
       poleItems(items, race.player, !race.pit);
+      if (race.field) fieldItems(items, race);
       if (race.pit) pitItems(items, race);
-      else {
+      else if (!race.field) {
         gantryItem(items);
         hurdleItems(items, race);
-        boardItems(items);
-        archItems(items);
       }
+      // In the intros the advertising is up whatever the event.
+      if (!race.pit || race.showcase) boardItems(items);
+      if (!race.pit && !race.field) archItems(items);
       runnerItems(items, race, now);
       items.sort((a, b) => b.d - a.d); // painter's algorithm: far to near
       for (const item of items) item.draw();

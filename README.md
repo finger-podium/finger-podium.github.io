@@ -27,11 +27,9 @@ hurdles and, in the long jump, makes that attempt a foul.
 
 - One lap, six lanes, ten hurdles. On Easy they are regular (first at 45 m, then every 35 m);
   Normal and Hard place them anew in every race (27-43 m and 22-48 m apart).
-- Before the race, 7.6 s of drone shots (`flyover.js`): the stadium from above, a low pass by
-  the advertising boards and a descent to the runner's back. A tap, click or key skips them.
-- Then [How to play](#how-to-play): wait, run, jump.
+- It opens with its [intro](#intros) and then [How to play](#how-to-play): wait, run, jump.
 - Advertising boards beside the track and banners over it offer their space (`ads.js`). Tapping
-  one (during the drone shots, on the start line of a touch screen or around the results), or the
+  one (during the intros held in the stadium, on the start line of a touch screen or around the results), or the
   banner under the results, opens the picker (`adpicker.js`): the drone flies from space to space
   with the arrows (also swipes and arrow keys) and "Book this space" opens a form that asks for
   an email (`contact.js`). The race waits meanwhile.
@@ -358,9 +356,22 @@ second click to capture the pointer again right after `Esc`.
 The menu also offers **How to play** (`H`). Phones and tablets pause with the button across
 from **Menu** (below it on wide screens and in the 400 m hurdles).
 
+## Intros
+
+Every event opens with 7.6 s of drone shots: its venue from above, a low pass by what is
+special about it and a descent to the athlete's back. A tap, click or key skips them; retries
+do not show them again.
+
+- The athletics events happen in the stadium of the 400 m hurdles. The jumps and throws add
+  their equipment on the infield, with their own middle shot, and their advertising can be
+  booked from the intro too.
+- The other 19 events have a 3D venue of their own (pool, ring, golf hole, velodrome...).
+- `flyover.js` holds the shots; `venues.js` the venues, the infield pieces, their camera and a
+  small painter (floor first, then everything else from far to near).
+
 ## How to play
 
-Before the start of every event (after the drone shots in the hurdles), two or three numbered
+Before the start of every event, after its intro, two or three numbered
 cards say how to play it: one short word, the gesture or keys, and the game itself in a loop.
 The event waits for **I'm ready** (`Enter` or `Space`), and only then does it cost the athlete
 form. Retries go straight to the start; the cards can be read again from the pause.
@@ -427,6 +438,7 @@ Planned features are listed in [ROADMAP.md](ROADMAP.md).
 | `home.js` | Title and event selection screens |
 | `art.js` | Pixel illustrations: podium and events |
 | `menu.js` | Runner selection screen |
+| `venues.js` | Venues and cameras of the intros (data and cameras testable) |
 | `howto.js` | "How to play" cards (layout testable) |
 | `guides.js` / `demos.js` | Their words and gestures, and the robot that plays their pictures |
 | `mobile.js` | Touch gestures, system keyboard and screen changes |

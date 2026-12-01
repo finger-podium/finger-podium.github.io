@@ -29,8 +29,11 @@
     return null;
   }
 
-  // chase: the pose of the race camera behind the player, who stands at `s`.
-  function pose(t, chase, portrait, s = 0) {
+  // chase: the pose of the race camera behind the player, who stands at `s` on the track,
+  // or at the point of the chase pose itself when the event is on the infield.
+  // detail: the low pass of an event, {from: [x, y], to: [x, y], heading, dist, h}, in
+  // place of the run along the advertising.
+  function pose(t, chase, portrait, s = 0, infield = false, detail = null) {
     const { id, at, time } = shotAt(t);
     const k = at / time;
     if (id === 'aerial') {
@@ -41,6 +44,13 @@
         h: portrait ? lerp(95, 76, k) : lerp(62, 48, k), focal: 172, aim: portrait ? 0.55 : 0.6,
       };
     }
+    if (id === 'boards' && detail) {
+      return {
+        x: lerp(detail.from[0], detail.to[0], k), y: lerp(detail.from[1], detail.to[1], k),
+        heading: detail.heading + lerp(-0.08, 0.08, k), dist: detail.dist * (portrait ? 1.2 : 1),
+        h: lerp(detail.h * 1.15, detail.h, k), focal: portrait ? 175 : 160, aim: portrait ? 0.62 : 0.66,
+      };
+    }
     if (id === 'boards') {
       const p = Track.pointAt(lerp(8, 30, k), 4.7);
       return {
@@ -49,7 +59,7 @@
       };
     }
     const e = smooth(k);
-    const p = Track.pointAt(s, 0);
+    const p = infield ? chase : Track.pointAt(s, 0);
     return {
       x: lerp(p.x, chase.x, e), y: lerp(p.y, chase.y, e),
       heading: chase.heading - 1.1 * (1 - e),

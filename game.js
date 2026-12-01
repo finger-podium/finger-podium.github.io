@@ -47,7 +47,14 @@
   let awarded = null; // medal of the final table on screen: {medal, fresh}
 
   let state, race, starter, resultsAt, jumps, lastSource;
-  let introTime = 0; // seconds into the drone shots before a race
+  let introTime = 0; // seconds into the drone shots before an event
+  let stage = null; // what the stadium shows in them; null in the other venues
+  const venues = Venues.create({
+    view,
+    avatar: Avatar.createAvatar(Countries, Font, 4),
+    // Lane 2 is the player's; the others lend their colors to the people around.
+    athlete: (who) => Avatar.lookFor(race.runners[who ? [0, 1, 3, 4, 5][(who - 1) % 5] : race.player.lane], Countries),
+  });
   let howtoTime = 0; // seconds the "how to play" cards have been up
   const HOWTO_GUARD = 0.4; // a double tap that skips the intro does not press "ready"
   let eventId = 'hurdles400';
@@ -146,7 +153,7 @@
   });
   function openPicker(slot) {
     if (document.pointerLockElement) document.exitPointerLock();
-    picker.open(slot, view.poseNow(race.player));
+    picker.open(slot, view.poseNow((stage || race).player));
     canvas.style.cursor = '';
   }
   function closePicker() {
@@ -324,13 +331,10 @@
     if (active) {
       profile.edge = edgeFor(eventId);
       active.start(profile);
-      state = again ? 'event' : 'howto';
-      howtoTime = 0;
-      howto.forget();
-    } else {
-      state = again ? 'start' : 'intro';
-      introTime = 0;
     }
+    state = again ? (active ? 'event' : 'start') : 'intro';
+    introTime = 0;
+    setStage();
     if (again) spend(); // otherwise, once ready
     canvas.style.cursor = '';
     mobile.closeName();
@@ -353,6 +357,25 @@
         profile.name = name;
         saveProfile();
       });
+    }
+  }
+
+  // The athletics events play their intro in the stadium: the athlete waits on the track
+  // or on the infield. The other events have a venue of their own (see venues.js).
+  function setStage() {
+    const id = playing();
+    if (!Venues.inStadium(id)) { stage = null; return; }
+    if (id === 'hurdles400') { stage = race; return; }
+    const me = race.player;
+    stage = { ...race, hurdles: [], showcase: true, athlete: me, detail: Venues.TRACK_DETAILS[id] };
+    if (id === 'longJump') {
+      stage.pit = { board: LongJump.BOARD, target: null };
+      stage.splash = null;
+      stage.runners = [me];
+    } else if (Venues.FIELDS[id]) {
+      stage.field = Venues.FIELDS[id];
+      stage.detail = stage.field.detail;
+      stage.runners = [];
     }
   }
 
@@ -606,7 +629,7 @@
       const press = helping ? howto.click(playing(), ...at)
         : over(boxes.resume, ...at) || over(boxes.menu, ...at) || (boxes.help && over(boxes.help, ...at));
       canvas.style.cursor = press ? 'pointer' : 'default';
-    } else if (state === 'intro') canvas.style.cursor = view.advertAt(...point(e)) ? 'pointer' : 'default';
+    } else if (state === 'intro') canvas.style.cursor = introAdvert(...point(e)) ? 'pointer' : 'default';
     else if (state === 'howto') canvas.style.cursor = howto.click(playing(), ...point(e)) ? 'pointer' : 'default';
     else if (screen) canvas.style.cursor = screen.hovering(...point(e)) ? 'pointer' : 'default';
     else if (careerScreen()) canvas.style.cursor = careerUi.hovering(state, ...point(e)) ? 'pointer' : 'default';
@@ -646,7 +669,7 @@
       else active.click(x, y, e.pointerType);
     }
     else if (state === 'intro') {
-      const slot = view.advertAt(x, y);
+      const slot = introAdvert(x, y);
       if (slot) { openPicker(slot); return; } // the shots wait meanwhile
       skipIntro();
     }
@@ -848,6 +871,9 @@
     if (banner.note) text(banner.note, W / 2, y + 19, '#fff', 1, 'center');
   }
 
+  // Spaces can be booked from the intros held in the stadium.
+  const introAdvert = (x, y) => (stage ? view.advertAt(x, y) : null);
+
   // Over the drone shots: cinema bars, the name of the event and how to skip them.
   function drawIntro() {
     const { w: W, h: H, portrait, top, bottom } = view.layout;
@@ -866,13 +892,16 @@
       ctx.globalAlpha = 0.7;
       rect(0, upper + 4, W, portrait ? 38 : 46, '#10101c');
       ctx.globalAlpha = 1;
-      text('400M HURDLES', W / 2, upper + 10, '#f9d56e', portrait ? 3 : 4, 'center');
-      text('PODIUM STADIUM', W / 2, upper + (portrait ? 31 : 36), '#fff', 1, 'center');
+      const name = Home.EVENTS.find((ev) => ev.id === playing()).name;
+      // As large as the name fits.
+      const size = Math.max(1, Math.min(portrait ? 3 : 4, Math.floor((W - 4) / (I18n.t(name).length * 4))));
+      text(name, W / 2, upper + 10 + (portrait ? 3 - size : 4 - size) * 2, '#f9d56e', size, 'center');
+      text(Venues.place(playing()), W / 2, upper + (portrait ? 31 : 36), '#fff', 1, 'center');
     } else if (shot.id === 'descent') {
       text('GET READY', W / 2, upper + 10, '#fff', 2, 'center');
     }
     // Invites to take one of the spaces while they are on screen.
-    if (shot.id !== 'aerial' && Math.floor(introTime * 2.5) % 3 !== 2) {
+    if (stage && shot.id !== 'aerial' && Math.floor(introTime * 2.5) % 3 !== 2) {
       const invite = `${mobile.isTouch() ? 'TAP' : 'CLICK'} AN AD TO BOOK IT`;
       const wide = I18n.t(invite).length * 4 + 9, y = H - lower - 15;
       rect((W - wide) / 2, y, wide, 11, '#f9d56e');
@@ -961,7 +990,7 @@
     award();
     const shown = paused ? pausedAt : now; // animations stop too
     if (picker.isOpen()) {
-      picker.draw(race, now);
+      picker.draw(state === 'intro' && stage ? stage : race, now);
     } else if (state === 'title') {
       home.title.draw(profile.country, now, mobile.isTouch());
     } else if (state === 'events') {
@@ -983,7 +1012,8 @@
       active.draw(shown);
       if (mobile.isTouch() && inPlay()) drawPauseButton();
     } else if (state === 'intro') {
-      view.scene(race, shown, introTime);
+      if (stage) view.scene(stage, shown, introTime);
+      else venues.draw(playing(), introTime);
       drawIntro();
     } else if (state === 'howto') {
       if (active) active.draw(shown);
