@@ -11,9 +11,9 @@
   const ease = (t, a, b) => smooth((t - a) / (b - a));
   const lerp = (a, b, k) => a + (b - a) * k;
   const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-  const RIGHT = Math.PI / 2, LEFT = -Math.PI / 2, FRONT = Math.PI;
+  const RIGHT = Math.PI / 2, LEFT = -Math.PI / 2, FRONT = Math.PI, BACK = 0;
 
-  function create({ view, avatar, look, tr, fill, facts }) {
+  function create({ view, avatar, look, tr, fill, facts, eventName }) {
     const { ctx, rect, text } = view;
     const K = () => root.Poses.kinds;
     const SKIN = ['#e0a070', '#c88a5a', '#8a5a3a', '#f0c8a0'];
@@ -37,6 +37,12 @@
       const kit = Object.fromEntries(Object.entries(base.kit).map(([k, v]) => [k, typeof v === 'string' ? '#9aa0aa' : v]));
       return { ...base, kit, skin: '#9aa0aa', hair: '#767c88', name: '', number: '' };
     };
+    const coachLook = () => ({
+      ...look(), skin: '#d0a070', hair: '#eeeeee', name: '', number: '', headband: false,
+      kit: { shirt: '#3a6a4a', stripe: '#2a5a3a', short: '#2a3a4a', shoe: '#ddd', ink: '#10182c' },
+    });
+    const bare = (face) => { const l = look(); return { ...l, name: '', number: '', face: face || l.face, kit: { ...l.kit, shirt: l.skin, stripe: l.skin } }; };
+    const evName = () => (eventName && facts().hardest ? eventName(facts().hardest.event) : 'THE EVENT');
     const older = (k) => {
       const from = look().hair;
       return { ...look(), hair: mix(from, '#eeeeee', k) };
@@ -451,49 +457,181 @@
     ];
 
     // NEVER GIVE UP ---------------------------------------------------------
+    // A boxing ring whose floor line is at `fl`; `k` scales rope spacing; `grey` drains the colour.
+    const ring = (g, fl, k, grey, t = 0) => {
+      const C = grey ? ['#1a1a1a', '#2c2c2c', '#242424', '#6e6e6e', '#9a9a9a', '#b8b8b8', '#555', '#888']
+        : ['#2a1c4a', '#140c28', '#3a2a5a', '#4a6aa0', '#8aa8d8', '#e8505b', '#7a1830', '#c8c8d8'];
+      rect(g.x, g.y, g.w, g.h, C[0]);
+      const rowY = fl - 62 * k * 1.1;
+      for (let r = 0; r < 3; r++) for (let i = 0; i < 26; i++) {
+        const x = g.x + 2 + i * Math.floor((g.w - 4) / 25) + (r % 2) * 4, y = Math.round(rowY - 26 * k * r - 8 * k);
+        rect(x, y, Math.max(5, Math.round(5 * k * 0.7)), Math.max(5, Math.round(5 * k * 0.7)), r ? C[2] : C[1]);
+      }
+      rect(g.x, Math.round(fl - 7 * k), g.w, Math.round(40 * k), C[3]); rect(g.x, Math.round(fl - 7 * k), g.w, 1, C[4]);
+      for (const hgt of [18, 30, 42]) { const y = Math.round(fl - hgt * k - 7 * k); rect(g.x, y, g.w, Math.max(2, Math.round(k)), C[5]); rect(g.x, y + Math.max(2, Math.round(k)), g.w, 1, C[6]); }
+      rect(g.x + 2, Math.round(fl - 50 * k - 7 * k), Math.max(3, Math.round(3 * k * 0.8)), Math.round(50 * k), C[7]);
+      rect(g.x + g.w - 5, Math.round(fl - 50 * k - 7 * k), Math.max(3, Math.round(3 * k * 0.8)), Math.round(50 * k), C[7]);
+    };
     scenes.persistent = [
       {
-        bg: 'gym', text: 'THE {} TOOK {} TRIES.',
+        // A Rocky parody. First frame, all in grey: crying on the mat, the camera sliding down the body.
+        bg: 'night', text: 'YOU LOST SEVERAL TIMES IN THE SAME EVENT.',
+        values: () => [],
         draw(g, t) {
-          const total = Math.max(1, (facts().hardest && facts().hardest.tries) || 20);
-          const T = 1.1, n = Math.min(total, 1 + Math.floor(t / T + Math.pow(t / 6, 2) * 6)), u = (t % T) / T;
-          hurdle(g.cx + 18, g.floor + 4, 0);
-          if (u < 0.55) actor(g, lerp(-60, 8, u / 0.55), sprint(t), { yaw: RIGHT, s: g.S * 0.62 });
-          else if (u < 0.95) actor(g, 14 + (u - 0.55) * 16, fallen(ease(u, 0.55, 0.7)), { s: g.S * 0.62 });
-          else actor(g, 20, stand(), { yaw: RIGHT, s: g.S * 0.62 });
-          if (u > 0.6 && u < 0.9) stars(g.cx + 22, g.floor - 24, t);
-          text(fill('TRY {}', n), g.cx, g.y + 8, '#fff', 2, 'center');
-          for (let i = 0; i < Math.min(n, 14); i++) { rect(g.x + 6 + i * 5, g.y + 30, 4, 2, '#f4c8a0'); rect(g.x + 7 + i * 5, g.y + 29, 2, 4, '#f4c8a0'); }
-        },
-      },
-      {
-        bg: 'dawn', text: 'YOU NEVER QUIT. NOT ONCE.',
-        draw(g, t) {
-          hurdle(g.cx + 4, g.floor + 4, 0);
-          const jump = ease(t, 1.6, 2.6);
-          const air = jump > 0 && jump < 1;
-          if (t < 1.6) actor(g, lerp(-70, -24, ease(t, 0, 1.6)), sprint(t), { yaw: RIGHT, s: g.S * 0.62 });
-          else if (t < 2.6) actor(g, lerp(-24, 36, jump), { speed: 1, air: true, cycle: 0 }, { yaw: RIGHT, s: g.S * 0.62, up: Math.sin(jump * Math.PI) * 26 });
-          else if (t < 3.6) actor(g, 36, fallen(ease(t, 2.6, 3.1)), { s: g.S * 0.62 });
-          else actor(g, 36, cheer(), { s: g.S * 0.62, yaw: FRONT });
-          void air;
-          if (t > 2.6) confetti(g, t - 2.6, 40);
-          if (shows(t, 2.6, 3.6)) say(g, g.cx + 36, g.floor - 36, 'FINALLY!', { w: 40 });
-          if (t > 3.8) { const k = ease(t, 3.8, 4.4); medal(g.cx + 36, Math.round(lerp(g.y, g.floor - 40, k)), 4); if (t > 4.4) stars(g.cx + 36, g.floor - 46, t); }
-        },
-      },
-      {
-        bg: 'gym', text: 'NOW YOU COACH THE KIDS WHO LOVE IT.',
-        draw(g, t) {
-          const c = actor(g, -(g.w / 2 - 30), stand(), { yaw: RIGHT, s: g.S * 0.62 });
-          for (let i = 0; i < 3; i++) {
-            const T = 1.6, u = ((t + i * 0.35) % T) / T, x0 = -20 + i * 36;
-            hurdle(g.cx + x0 + 14, g.floor + 4, 0);
-            if (u < 0.5) actor(g, x0 - 8 + u * 12, stand(), { who: who(i + 1), s: g.S * 0.38, yaw: RIGHT });
-            else if (u < 0.9) actor(g, x0 + 8, fallen(ease(u, 0.5, 0.6)), { who: who(i + 1), s: g.S * 0.38 });
-            else actor(g, x0 + 8, stand(), { who: who(i + 1), s: g.S * 0.38, yaw: RIGHT });
+          const sc = g.h / 62 * 2.1, sob = Math.sin(t * 9) * 0.6;
+          const up = g.floor - 41 * sc - g.y - 8;
+          ring(g, g.floor + 4 - up, sc / 1.6, true, t);
+          const grey = { ...look(), skin: '#a8a8a8', hair: '#3a3a3a', name: '', number: '', face: 'oh', kit: { shirt: '#9c9c9c', stripe: '#8c8c8c', short: '#4a4a4a', shoe: '#c8c8c8', ink: '#222' } };
+          const kneel = { ...root.Poses.make({ lean: 9, lift: -21 + sob,
+            legs: [-1, 1].map((sd) => ({ knee: [sd * 5, 9, 12], foot: [sd * 5, 2, -5] })),
+            arms: [{ elbow: [-9, 41, 9], hand: [-2, 51 + sob, 13] }, { elbow: [9, 41, 9], hand: [2, 51 + sob, 13] }] }), bow: 0.3, dip: -1 };
+          const h = actor(g, 0, { move: kneel }, { s: sc, up, who: grey });
+          for (const sd of [-1, 1]) for (let i = 0; i < 5; i++) {
+            const k = (t * 1.3 + i * 0.2) % 1, x = h.x + sd * (6 + k * 16) * sc, y = h.top + (21 + 10) * sc + (k * 5 - k * k * 2 + k * k * 9) * sc;
+            rect(Math.round(x), Math.round(y), 2, 3, '#e8e8e8'); rect(Math.round(x), Math.round(y), 1, 1, '#fff');
           }
-          if (Math.floor(t * 1.2) % 2 === 0) say(g, c.x + 4, c.top, 'AGAIN!', { w: 30 }); else say(g, g.cx + 20, g.floor - 40, 'AGAIN?!', { w: 36 });
+        },
+      },
+      {
+        bg: 'dawn', text: "BUT THAT DIDN'T STOP YOU, YOU KEPT TRAINING.",
+        values: () => [],
+        draw(g, t) {
+          // The camera climbs the stairs with him; at the top both arms go up.
+          for (let i = 0; i < g.h; i++) rect(g.x, g.y + i, g.w, 1, i < g.h * 0.3 ? '#6aa8e8' : i < g.h * 0.55 ? '#f0a860' : '#ffcf7a');
+          const sunY = g.y + Math.round(g.h * 0.3 + ease(t, 0.2, 2.6) * g.h * 0.15), R0 = Math.round(g.h * 0.16);
+          for (let dy = -R0; dy <= R0; dy++) { const hw = Math.round(Math.sqrt(R0 * R0 - dy * dy)); rect(g.cx - hw, sunY + dy, hw * 2 + 1, 1, '#fff2b0'); }
+          for (const [cx, cy, w] of [[0.15, 0.1, 22], [0.78, 0.18, 28]]) { rect(Math.round(g.x + g.w * cx), Math.round(g.y + g.h * cy), w, 4, '#fff'); rect(Math.round(g.x + g.w * cx) + 4, Math.round(g.y + g.h * cy) - 3, w - 10, 3, '#fff'); }
+          const by = g.y + Math.round(g.h * 0.62 + ease(t, 0.2, 2.6) * g.h * 0.3);
+          for (let i = 0; i < 12; i++) { const bw = 12 + Math.round(hash(i) * 10), bh = 14 + Math.round(hash(i + 7) * 36), bx = g.x + i * Math.floor(g.w / 11) - 4; rect(bx, by - bh, bw, bh + g.h, '#5a4a78'); rect(bx, by - bh, bw, 1, '#8a78a8'); for (let w = 0; w < bh - 4; w += 6) rect(bx + 3, by - bh + 3 + w, 2, 2, '#ffd27a'); for (let w = 0; w < bh - 4; w += 6) rect(bx + bw - 5, by - bh + 6 + w, 2, 2, '#ffd27a'); }
+          const n = 9, sh = Math.max(8, Math.round(g.h * 0.16)), p = ease(t, 0.2, 2.6), top = t >= 2.7;
+          const hy = g.floor + 4;
+          for (let k = n; k >= 0; k--) {
+            const y = Math.round(hy - 2 + (n * p - k) * sh);
+            if (y > g.y + g.h || y < g.y - sh) continue;
+            const f = clamp((y - g.y) / g.h), w = Math.round(lerp(g.w * 0.34, g.w * 0.96, f));
+            if (k === n) { rect(Math.round(g.cx - g.w * 0.46), y, Math.round(g.w * 0.92), g.h, '#8a7a9a'); rect(Math.round(g.cx - g.w * 0.46), y, Math.round(g.w * 0.92), 2, '#cdbbd8'); continue; }
+            rect(Math.round(g.cx - w / 2), y, w, g.h, '#7a6a8a'); rect(Math.round(g.cx - w / 2), y, w, 2, '#bba8c8'); rect(Math.round(g.cx - w / 2), y + 2, w, 1, '#4a3a5a');
+          }
+          const sc = Math.min(g.S * 0.7, (g.h - 10) / 62);
+          const arms = root.Poses.make({ arms: [{ elbow: [-16, 53, 0], hand: [-19, 63, 0] }, { elbow: [16, 53, 0], hand: [19, 63, 0] }] });
+          actor(g, 0, top ? { move: arms } : walk(t, 3.4), { s: sc, yaw: BACK });
+          if (top) for (let i = 0; i < 6; i++) { const a = t * 3 + i; rect(Math.round(g.cx + Math.cos(a * 1.7) * 30), Math.round(g.y + 10 + Math.sin(a * 2.3) * 8), 2, 2, '#fff'); }
+        },
+      },
+      {
+        bg: 'dawn', text: 'TIRELESSLY AGAINST ADVERSITY.',
+        draw(g, t) {
+          // Running in the snow, mountains behind.
+          for (let i = 0; i < g.h; i++) rect(g.x, g.y + i, g.w, 1, i < g.h * 0.6 ? '#9ac8ee' : '#cfe4f6');
+          const tri = (x) => Math.abs((((x % 1) + 1) % 1) * 2 - 1);
+          const ridge = (sp, base, amp, p1, p2, seed, rock, rockSh, snow, snowSh, line) => {
+            const hAt = (xx) => amp * (0.35 + 0.65 * (0.62 * tri(xx / p1 + seed) + 0.38 * tri(xx / p2 + seed * 2.7)));
+            for (let px = 0; px < g.w; px++) {
+              const xx = px + t * sp, h = Math.round(hAt(xx)), sh = hAt(xx) < hAt(xx - 2), top = base - h, depth = Math.round(h * line);
+              rect(g.x + px, top, 1, depth, sh ? snowSh : snow); rect(g.x + px, top + depth, 1, base - top - depth, sh ? rockSh : rock);
+              if (!sh && (px + Math.round(t * sp)) % 7 === 0) rect(g.x + px, top + depth, 1, 2, snowSh);
+            }
+          };
+          rect(Math.round(g.x + g.w * 0.72), Math.round(g.y + g.h * 0.12), 12, 12, '#fff8d8'); rect(Math.round(g.x + g.w * 0.72) - 2, Math.round(g.y + g.h * 0.12) + 2, 16, 8, '#fff8d8');
+          for (const [cx, cy, w] of [[0.1, 0.18, 26], [0.45, 0.08, 20]]) { rect(Math.round(g.x + g.w * cx), Math.round(g.y + g.h * cy), w, 4, '#fff'); rect(Math.round(g.x + g.w * cx) + 5, Math.round(g.y + g.h * cy) - 3, w - 12, 3, '#fff'); }
+          const gl = g.floor - 10;
+          ridge(3, gl - 10, g.h * 0.5, 96, 41, 0.3, '#7890b4', '#5e7a9e', '#f4f8ff', '#cfdcf0', 0.26);
+          ridge(7, gl - 4, g.h * 0.3, 70, 29, 0.8, '#4a6890', '#385478', '#e8f0fa', '#b8cce4', 0.2);
+          // pine forest on the foothills
+          for (let i = -1; i < 14; i++) {
+            const tx = Math.round(g.x + (((i * 17 - t * 22) % (g.w + 34)) + g.w + 34) % (g.w + 34)) - 10, th = 12 + Math.round(hash(i + 3) * 9), tw = Math.round(th * 0.55);
+            rect(tx - 1, gl - 2, 2, 4, '#4a3020');
+            for (let r = 0; r < 4; r++) { const ry = gl - 3 - Math.round(th * (r + 1) / 4), rw = Math.round(tw * (1 - r * 0.2)); rect(tx - Math.round(rw / 2), ry, rw, Math.round(th / 4) + 1, '#1f5a46'); rect(tx - Math.round(rw / 2), ry, rw, 1, '#eaf4ff'); }
+          }
+          rect(g.x, g.floor - 10, g.w, 14, '#f4f8ff'); rect(g.x, g.floor - 10, g.w, 1, '#d8e6f4'); rect(g.x, g.floor - 9, g.w, 1, '#e4eefa');
+          for (let i = 0; i < 40; i++) rect(Math.round(g.x + ((i * 47 + t * 70) % g.w)), Math.round(g.y + ((i * 31 + t * 30) % (g.h - 8))), i % 3 ? 2 : 3, 1, '#fff');
+          const sc = Math.min(g.S * 0.75, (g.h - 12) / 62);
+          const hero = actor(g, 0, { move: K().run(t * 3.6, 2.0) }, { s: sc, yaw: RIGHT, who: { ...look(), face: 'strain' } });
+          for (let i = 0; i < 3; i++) { const k = (t * 3 + i * 0.33) % 1; rect(Math.round(hero.x - 14 * sc - k * 14), Math.round(g.floor - 6 - i * 2), 3, 2, '#fff'); }
+          const stuck = Math.min(20, Math.floor(t * 5));
+          for (let i = 0; i < stuck; i++) {
+            const r = hash(i + 50), q = hash(i + 80), yy = hero.top + (1 + q * 52) * sc, xx = hero.x + (r - 0.5) * (yy < hero.top + 16 * sc ? 9 : 11) * sc;
+            rect(Math.round(xx), Math.round(yy), 2, 2, '#fff');
+          }
+          for (let i = 0; i < 3; i++) { const k = (t * 1.4 + i * 0.33) % 1; rect(Math.round(hero.x + 6 * sc + k * 10), Math.round(hero.top + 8 * sc - k * 4), 2, 2, '#fff'); }
+        },
+      },
+      {
+        bg: 'stadium', text: 'UNTIL YOU GOT YOUR REMATCH.',
+        draw(g, t) {
+          // Punch-Out view: us from behind, a hand-drawn blond brute facing us. We land the punch, his face whips sideways, and he drops.
+          ring(g, g.floor + 4, g.h / 90, false, t);
+          const HIT = 1.8, turn = ease(t, HIT, HIT + 0.15), guard = 1 - turn, fall = ease(t, 2.7, 3.7), post = clamp((t - HIT) / 0.8);
+          const u = g.h / 62 * 1.3, hs = g.h / 62 * 0.95, bob = t < HIT ? Math.sin(t * 5) * 0.5 : 0;
+          const cx = Math.round(g.cx + g.w * 0.07 + fall * 5), top = g.floor + 4 - 62 * u + g.h * 0.3 + bob * u + fall * g.h * 1.1;
+          const SK = '#f0c0a0', SH = '#c88c68', DK = '#8a5a3c', HI = '#ffdcc0', RED = '#b01e2c', GL = '#e8303c', GH = '#ff8a8a', GD = '#8a1020';
+          const B = (x, y, w, h, c) => rect(cx + Math.round(x * u), Math.round(top + y * u), Math.max(1, Math.round(w * u)), Math.max(1, Math.round(h * u)), c);
+          const glove = (x, y, w, h) => { rect(x, y, w, h, GL); rect(x, y, w, 2, GH); rect(x, y + h - 2, w, 2, GD); rect(x, y, 1, h, GD); rect(x + w - 1, y, 1, h, GD); };
+          B(-6.5, 41, 6, 20, SK); B(0.5, 41, 6, 20, SK); B(-0.5, 41, 1, 20, SH); B(-6.5, 41, 0.8, 20, SH); B(5.7, 41, 0.8, 20, SH);
+          B(-7.5, 37, 15, 13, RED); B(-7.5, 37, 15, 2.2, '#f4f4f4'); B(-0.4, 39, 0.8, 11, '#8a1020'); B(-7.5, 48, 15, 1.2, '#f4f4f4');
+          B(-7, 28, 14, 10, SK); B(-7, 28, 1.2, 10, SH); B(5.8, 28, 1.2, 10, SH);
+          B(-0.3, 25, 0.6, 12, SH); for (const y of [27, 30, 33]) { B(-5, y, 4.4, 0.6, SH); B(0.6, y, 4.4, 0.6, SH); }
+          B(-9.5, 19, 19, 7, SK); B(-9.5, 25.5, 19, 0.9, SH); B(-0.3, 19.5, 0.6, 6, SH); B(-8, 20, 7, 1, HI); B(1, 20, 7, 1, HI);
+          B(-7, 16, 14, 3.5, SK); B(-3.6, 14, 7.2, 3, SH); B(-3, 14, 6, 2, SK);
+          B(-16, 18, 7, 8, SK); B(9, 18, 7, 8, SK); B(-16, 18, 7, 1, HI); B(9, 18, 7, 1, HI); B(-16, 25, 7, 0.8, SH); B(9, 25, 7, 0.8, SH);
+          // arms: guard up before the hit, hanging after it
+          const gy0 = 33 - 12 * guard;
+          for (const sx of [-17, 11.2]) { B(sx + 0.5, 26, 5.5, gy0 - 26 + 1, SK); B(sx + 0.5, 26, 0.8, gy0 - 26 + 1, SH); const gxp = cx + Math.round(sx * u), gyp = Math.round(top + gy0 * u); glove(gxp, gyp, Math.round(6 * u), Math.round(6.5 * u)); }
+          // head: it snaps sideways at the hit (face features slide to the right, the quiff lags behind)
+          const hx = 4.6 * turn, hh = hx * 0.4;
+          B(hh - 5.4, 2, 0.8, 5, SH); B(hh + 4.6, 2, 0.8, 5, SH);
+          B(hx - 5, 1.5, 10, 14, SK); B(hx - 5, 1.5, 10, 1, HI); B(hx + 3.6, 3, 1.4, 12, SH); B(hx - 5, 14.5, 10, 1, SH); B(hx - 0.3, 13.5, 0.6, 1.6, DK);
+          B(hx - 5.6, 11, 0.7, 4.5, DK); B(hx + 4.9, 11, 0.7, 4.5, DK); B(hx - 5, 15.4, 10, 0.7, DK);
+          B(hh - 5.4, -1.8, 10.8, 4.2, '#f0d060'); B(hh - 4, -2.6, 8, 1.2, '#fff0a0'); B(hh - 5.4, 1, 2, 2.5, '#d8b040'); B(hh + 3.4, 1, 2, 2.5, '#d8b040');
+          const sq = turn * 0.8; // eyes squeeze shut as the head turns
+          B(hx - 4.6, 5.4 + sq * 0.5, 4, 1.1, '#8a6a20'); B(hx + 0.6, 5.4 + sq * 0.5, 4, 1.1, '#8a6a20');
+          B(hx - 4, 7.2, 2.6, 1.4 - sq, '#fff'); B(hx + 1.4, 7.2, 2.6, 1.4 - sq, '#fff'); B(hx - 3, 7.2, 1.2, 1.4 - sq, '#2a6ab0'); B(hx + 2.4, 7.2, 1.2, 1.4 - sq, '#2a6ab0');
+          B(hx - 0.6, 8.6, 1.2, 3.4, SH); B(hx - 1.6, 12, 3.2, 0.6, SH);
+          if (turn > 0.3) { B(hx - 2.6, 13, 5.2, 1.4, '#8a3a3a'); } else { B(hx - 2.2, 13.2, 4.4, 0.8, '#8a3a3a'); }
+          // our side: from guard to the punch
+          const gx = cx + Math.round((2.8 - 6) * u) - Math.round(1.5 * u), gy = Math.round(g.cx * 0 + (g.floor + 4 - 62 * u + g.h * 0.3) + 9 * u);
+          const p = ease(t, HIT - 0.35, HIT);
+          const hxp = lerp(10, 19, p), hyp = lerp(46, 63, p);
+          const hxFix = Math.round(g.cx + g.w * 0.07 + (2.8 - 6) * u - 1.5 * u) - Math.round(19 * hs);
+          const H = actor(g, hxFix - g.cx, { move: root.Poses.make({ lean: 4, arms: [{ elbow: [-12, 38, 0], hand: [-9, 46, 4] }, { elbow: [lerp(11, 16, p), lerp(40, 53, p), 0], hand: [hxp, hyp, 0] }] }) }, { yaw: BACK, s: hs, up: g.floor - 63 * hs - gy, who: bare() });
+          rect(Math.round(H.x - 5 * hs), Math.round(H.top + 24 * hs), Math.round(10 * hs), Math.round(9 * hs), look().skin);
+          for (const [x, y, w, h] of [[-6, 20, 5, 1], [-3, 21, 1, 6], [2, 24, 6, 1], [3, 25, 1, 5], [-7, 30, 4, 1], [-1, 14, 3, 1]]) rect(Math.round(H.x + x * hs), Math.round(H.top + y * hs), Math.max(1, Math.round(w * hs)), Math.max(1, Math.round(h * hs)), '#c01818');
+          for (const [x, y] of [[-5, 25], [5, 18], [4, 32]]) { rect(Math.round(H.x + x * hs), Math.round(H.top + y * hs), Math.round(3 * hs), Math.round(2.5 * hs), '#a0484c'); }
+          const hxs = H.x + hxp * hs, hys = H.top + (62 - hyp) * hs;
+          glove(Math.round(hxs) - 5, Math.round(hys) - 5, 10, 10);
+          glove(Math.round(H.x - 9 * hs) - 4, Math.round(H.top + 16 * hs) - 4, 8, 8);
+          if (t >= HIT && t < 3.4) {
+            const k = t - HIT, tg = Math.round(hxs), tgy = Math.round(hys);
+            for (let i = 0; i < 12; i++) { const f = i / 11, x = cx + Math.round((hx + 6 + (f * 10 + k * 8)) * u), y = Math.round(top + (5 + Math.sin(i * 2.1) * 3 - f * 3 + (f + k) * (f + k) * 6) * u); if (k < 1.4) rect(x, y, i % 3 ? 2 : 3, i % 3 ? 3 : 2, i % 2 ? '#bfe8ff' : '#fff'); }
+            if (k < 1.2) { stars(tg + 3, tgy - 8, t); stars(tg - 3, tgy + 10, t + 1.4); }
+            if (k < 0.5) for (const [dx, dy] of [[-12, -4], [14, -8], [-10, 10], [12, 10]]) { rect(tg + dx, tgy + dy, 4, 1, '#ffd23f'); rect(tg + dx + 1, tgy + dy - 1, 1, 3, '#ffd23f'); }
+            rect(cx + Math.round((hx + 2 + k * 14) * u), Math.round(top + (13 - k * 4 + k * k * 9) * u), 4, 2, '#fff'); // the mouthguard
+          }
+          if (t > 3.0) text(tr('K.O.!'), Math.round(g.x + g.w * 0.62), g.y + Math.round(g.h * 0.3), '#ffd23f', 2, 'center');
+        },
+      },
+      {
+        bg: 'stadium', text: 'AND YOU ACHIEVED VICTORY.',
+        draw(g, t) {
+          // In the ring, the referee lifts the winner's arm; the winner cries blood.
+          ring(g, g.floor + 4, g.h / 90, false, t);
+          flashes(g, t, 12);
+          const sc = g.h / 62 * 1.5, upv = -g.h * 0.5;
+          const win = root.Poses.make({ arms: [{ elbow: [-10, 33, 0], hand: [-10, 22, 0] }, { elbow: [16, 53, 0], hand: [19, 63, 0] }] });
+          const hdx = g.w * 0.08;
+          const hero = actor(g, hdx, { move: win }, { s: sc, up: upv, who: bare('happy') });
+          const ref = actor(g, hdx - 38 * sc, { move: root.Poses.make({ arms: [{ elbow: [-16, 53, 0], hand: [-19, 63, 0] }, { elbow: [10, 33, 0], hand: [10, 22, 0] }] }) }, { who: suit('#f4f4f4', '#222'), s: sc, up: upv });
+          rect(Math.round(ref.x - 5 * sc), Math.round(ref.top + 22 * sc), Math.round(10 * sc), Math.round(14 * sc), '#f4f4f4');
+          const hx = hero.x, hy = hero.top, u = sc, Rr = (x, y, w, h, c) => rect(Math.round(hx + x * u), Math.round(hy + y * u), Math.max(1, Math.round(w * u)), Math.max(1, Math.round(h * u)), c);
+          const RED = '#c01818', DRK = '#7a0c0c', SH = '#c88c68';
+          Rr(-6, 22, 12, 14, hero.skin || '#f0c0a0');
+          Rr(-6, 22, 12, 14, look().skin); Rr(-0.3, 23, 0.6, 12, SH); Rr(-5.5, 29, 11, 0.5, SH); Rr(-4.5, 32, 9, 0.5, SH); Rr(-5.5, 27, 11, 0.5, SH);
+          Rr(-3.8, 13.4, 7.6, 3.4, look().skin); // a fresh smile: dark mouth, three teeth, two gaps
+          Rr(-3.4, 13.8, 0.9, 0.9, '#3a0a0a'); Rr(2.5, 13.8, 0.9, 0.9, '#3a0a0a'); Rr(-2.8, 14.4, 5.6, 1.9, '#3a0a0a');
+          for (const x of [-2.5, -0.5, 1.5]) Rr(x, 14.4, 1, 1, '#f4f4f4');
+          Rr(-1.8, 15.6, 3.6, 0.6, '#c04a4a');
+          for (let i = 0; i < 3; i++) { const k = (t * 1.1 + i * 0.33) % 1; Rr(1.8, 16.5 + k * 10, 0.7, 1.6, RED); } // a thin thread of drops from the face
+
         },
       },
     ];

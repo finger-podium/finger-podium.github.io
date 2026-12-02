@@ -35,7 +35,9 @@
     },
     persistent: {
       name: 'NEVER GIVE UP',
-      headline: '{} NEVER GAVE UP',
+      headline: '{} WINS GOLD IN {} ON TRY {}',
+      article: 'AGAINST ALL ODDS, THE {} CHAMPION SHOWED THAT TALENT IS TRAINED',
+      photo: 'coach', caption: '{} AND HIS COACH', persistent: true,
     },
     prodigy: {
       name: 'THE PRODIGY',
@@ -79,7 +81,7 @@
     const ease01 = (k) => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
     const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
     let story = null, facts = null, id = null, scene = 0, since = 0;
-    scenes = root.EndingScenes.create({ view, avatar, look, tr, fill, facts: () => facts });
+    scenes = root.EndingScenes.create({ view, avatar, look, tr, fill, facts: () => facts, eventName: (e) => eventName(e) });
     const eventName = (e) => {
       const found = root.Home && root.Home.EVENTS.find((x) => x.id === e);
       return tr(found ? found.name : e.toUpperCase());
@@ -176,7 +178,7 @@
       rect(m, 31, inner, 2, INKC); rect(m, 34, inner, 1, INKC);
       // The headline.
       const country = tr(DEMONYM[facts.country] || 'ATHLETE');
-      const head = story.headline.includes('{}') ? fill(story.headline, facts.name, tr(root.Countries.byId(facts.country).name), ...(id === 'prodigy' ? [facts.days] : [])) : tr(story.headline);
+      const head = story.headline.includes('{}') ? (id === 'persistent' ? fill(story.headline, facts.name, ...values(id)) : fill(story.headline, facts.name, tr(root.Countries.byId(facts.country).name), ...(id === 'prodigy' ? [facts.days] : []))) : tr(story.headline);
       const hl = wrap(head, inner / 2);
       const step = hl.length > 2 ? 15 : 17;
       hl.forEach((l, i) => bold(l, W / 2, 40 + i * step, INKC, 2, 'center'));
@@ -209,21 +211,28 @@
       }
       const cheering = story.photo === 'guilty' ? guilty : story.photo === 'ashamed'
         ? { ...root.Poses.make({ lean: 11, lift: -5, arms: [{ elbow: [-9, 41, 10], hand: [-2, 55, 13] }, { elbow: [9, 41, 10], hand: [2, 55, 13] }] }), dip: -3 }
+        : story.photo === 'coach' ? root.Poses.make({ arms: [{ elbow: [-16, 53, 0], hand: [-19, 63, 0] }, { elbow: [16, 53, 0], hand: [19, 63, 0] }] })
         : root.Poses.make({ arms: [{ elbow: [-19, 54, 0], hand: [-23, 71, 0] }, { elbow: [19, 54, 0], hand: [23, 71, 0] }] });
-      if (!carried) avatar.draw(ctx, pic.x + pic.w / 2, pic.y + pic.h + Math.round(24 * sc), sc, id === 'veteran' ? older() : look(), { move: cheering }, Math.PI);
-      if (story.photo === 'medals') {
+      const coach = story.photo === 'coach', hxp = pic.x + (coach ? Math.round(pic.w * 0.4) : pic.w / 2);
+      if (coach) {
+        // The old coach beside the winner, arms up too.
+        const old = { ...look(), skin: '#d0a070', hair: '#eeeeee', name: '', number: '', headband: false, kit: { shirt: '#3a6a4a', stripe: '#2a5a3a', short: '#2a3a4a', shoe: '#ddd', ink: '#10182c' } };
+        avatar.draw(ctx, pic.x + Math.round(pic.w * 0.74), pic.y + pic.h + Math.round(24 * sc), sc * 0.92, old, { move: cheering }, Math.PI);
+      }
+      if (!carried) avatar.draw(ctx, hxp, pic.y + pic.h + Math.round(24 * sc), sc, id === 'veteran' ? older() : look(), { move: cheering }, Math.PI);
+      if (story.photo === 'medals' || coach) {
         // Five gold medals, each on its own black ribbon, all hanging from the same neck:
         // the ribbons fan out from the collar and the medals sit in an arc on the chest.
-        const mx = pic.x + Math.round(pic.w / 2), fy = pic.y + pic.h + Math.round(24 * sc);
+        const mx = hxp, fy = pic.y + pic.h + Math.round(24 * sc);
         const ny = fy - Math.round(49 * sc), r = Math.max(2, Math.round(2.4 * sc)), wd = Math.round(3 * sc), sp = Math.round(r * 1.9);
-        const medals = [[-2, 3.8], [-1, 4.9], [0, 5.6], [1, 4.9], [2, 3.8]].map(([k, d]) => [mx + k * sp, ny + Math.round(d * r)]);
+        const medals = (coach ? [[0, 5.2]] : [[-2, 3.8], [-1, 4.9], [0, 5.6], [1, 4.9], [2, 3.8]]).map(([k, d]) => [mx + k * sp, ny + Math.round(d * r)]);
         const line = (x0, y0, x1, y1) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) rect(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), 1, 1, '#111'); };
         for (const [x, y] of medals) { line(mx - wd, ny, x, y - r); line(mx + wd, ny, x, y - r); }
         const coin = (x, y) => {
           for (let dy = -r; dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r + r * 0.6 - dy * dy)); rect(x - w - 1, y + dy, (w + 1) * 2 + 1, 1, '#2a2418'); }
           for (let dy = -r + 1; dy <= r - 1; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); rect(x - w, y + dy, w * 2 + 1, 1, GOLD); }
         };
-        for (const i of [0, 4, 1, 3, 2]) coin(medals[i][0], medals[i][1]);
+        for (const i of [0, 4, 1, 3, 2].filter((j) => medals[j])) coin(medals[i][0], medals[i][1]);
       }
       ctx.restore();
       wrap(fill(story.caption || '{} AFTER GOLD NUMBER 26', facts.name), pic.w).forEach((l, i) => ink(l, pic.x, pic.y + pic.h + 4 + i * 8, '#2e2618'));
@@ -371,7 +380,13 @@
       const ashamed = { ...root.Poses.make({ lean: 11, lift: -5 + tremble,
         arms: [{ elbow: [-9, 41, 10], hand: [-2, 55 + tremble, 13] }, { elbow: [9, 41, 10], hand: [2, 55 + tremble, 13] }] }), dip: -3 };
       const sulking = { ...root.Poses.make({ lean: 4 + 2 * d3, lift: -1 - d3, arms: [{ elbow: [-9, 36, 8], hand: [8, 39, 11] }, { elbow: [9, 36, 8], hand: [-8, 39, 11] }] }), dip: -5 * d3 };
-      if (story.clean) {
+      if (story.persistent) {
+        // The first rival applauds over the head, the second waves to the winner.
+        const clap = (off) => { const c = (Math.sin(t * 10 + off) + 1) / 2; return root.Poses.make({ arms: [{ elbow: [-13, 52, 3], hand: [-5 + 3.5 * c, 61, 6] }, { elbow: [13, 52, 3], hand: [5 - 3.5 * c, 61, 6] }] }); };
+        const hiw = root.Poses.make({ arms: [{ elbow: [-15, 52, 0], hand: [-18 - Math.sin(t * 6) * 3, 62, 0] }, { elbow: [10, 33, 0], hand: [10, 22, 0] }] });
+        avatar.draw(ctx, g.cx - sw + 1, g.floor + 3 - 22, S * 0.8, rival(0), { move: clap(0) }, Math.PI);
+        avatar.draw(ctx, g.cx + sw + 1, g.floor + 3 - 14, S * 0.8, rival(1), { move: hiw }, Math.PI);
+      } else if (story.clean) {
         // Friendly respect: each rival waves with one hand, the other arm hanging.
         const hi = (off, sd) => root.Poses.make({ arms: [{ elbow: [-sd * 15, 52, 0], hand: [-sd * (18 + Math.sin(t * 6 + off) * 3), 62, 0] }, { elbow: [sd * 10, 33, 0], hand: [sd * 10, 22, 0] }] });
         ctx.save(); ctx.translate(g.cx - sw + 1, 0); ctx.scale(-1, 1);
@@ -411,11 +426,12 @@
         legs: sides2((sd) => ({ knee: [sd * mix2(mix2(5, 11, sq), 7, up), mix2(mix2(12, 9, sq), 19, up), mix2(0, 5, sq)], foot: [sd * mix2(mix2(5, 12, sq), 9, up), mix2(2, 11, up), mix2(0, -2, up)] })),
         arms: sides2((sd) => ({ elbow: [sd * mix2(mix2(13.5, 17, sq), 10, up), mix2(mix2(37, 47, sq), 58, up), mix2(0, 2, sq)], hand: [sd * mix2(mix2(14, 9, sq), 5, up), mix2(mix2(30, 56, sq), 73, up), mix2(0, 5, sq)] })),
       });
-      if (story.expert || story.clean) {
+      if (story.expert || story.clean || story.persistent) {
         // Both arms up in the air, a big smile, a small pump of the fists.
         const pump = Math.sin(t * 6) * 2;
         const cheer = root.Poses.make({ arms: [{ elbow: [-16, 53 + pump * 0.4, 0], hand: [-19, 63 + pump * 0.8, 0] }, { elbow: [16, 53 + pump * 0.4, 0], hand: [19, 63 + pump * 0.8, 0] }] });
         avatar.draw(ctx, g.cx, g.floor + 3 - 34, S, { ...look(), face: 'happy' }, { move: cheer }, Math.PI);
+        if (story.persistent) { const hy = g.floor + 3 - 34 - 56 * S; for (let i = 0; i < 3; i++) rect(Math.round(g.cx + (i % 2 ? 1 : -1) * (8 + i * 2) * S * 0.6), Math.round(hy - 4 + ((t * 18 + i * 7) % 14)), 2, 3, '#7ad0ff'); }
       } else if (story.guilty) {
         // Hands on the hips, the eyes on the floor and a sigh now and then: no jumping.
         const k = t % 5, lifted = k < 1.2 ? 0 : k < 2 ? ease01((k - 1.2) / 0.8) : k < 3 ? 1 : k < 3.8 ? 1 - ease01((k - 3) / 0.8) : 0;
@@ -468,6 +484,10 @@
       } else if (n === 3) {
         const ph = Math.floor((h - GUTTER) / 2), pw = Math.floor((W - 8 - GUTTER) / 2);
         boxes.push(box(4, y0, W - 8, ph), box(4, y0 + ph + GUTTER, pw, ph), box(4 + pw + GUTTER, y0 + ph + GUTTER, pw, ph));
+      } else if (n === 5) {
+        const yy = y0 + 6, ph = Math.floor((h - 6 - GUTTER) / 2), p3 = Math.floor((W - 8 - 2 * GUTTER) / 3), p2 = Math.floor((W - 8 - GUTTER) / 2); // a bit lower, clear of the back button
+        for (let i = 0; i < 3; i++) boxes.push(box(4 + i * (p3 + GUTTER), yy, p3, ph));
+        for (let i = 0; i < 2; i++) boxes.push(box(4 + i * (p2 + GUTTER), yy + ph + GUTTER, p2, ph));
       } else {
         const ph = Math.floor((h - GUTTER) / 2), pw = Math.floor((W - 8 - GUTTER) / 2);
         for (let i = 0; i < n; i++) boxes.push(box(4 + (i % 2) * (pw + GUTTER), y0 + Math.floor(i / 2) * (ph + GUTTER), pw, ph));
