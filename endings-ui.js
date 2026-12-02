@@ -50,8 +50,10 @@
       headline: '{} OPENS THE ACADEMY',
     },
     legend: {
-      name: 'THE CLEAN LEGEND',
-      headline: '{}, THE CLEAN LEGEND',
+      name: 'CLEAN',
+      headline: '{}, MORE THAN AN ATHLETE, A ROLE MODEL',
+      article: 'THE {} CHAMPION WON 26 MEDALS PROVING THAT THOSE WHO ARE RESILIENT ALWAYS ACHIEVE THEIR DREAMS',
+      photo: 'medals', clean: true,
     },
   };
 
@@ -152,6 +154,7 @@
       if (ending === 'persistent') return [eventName(facts.hardest.event), facts.hardest.tries];
       if (ending === 'prodigy' || ending === 'veteran') return [facts.days];
       if (ending === 'master') return [facts.sessions];
+      if (ending === 'legend') return [Math.max(1, facts.tries - facts.golds)];
       return [];
     }
 
@@ -208,6 +211,20 @@
         ? { ...root.Poses.make({ lean: 11, lift: -5, arms: [{ elbow: [-9, 41, 10], hand: [-2, 55, 13] }, { elbow: [9, 41, 10], hand: [2, 55, 13] }] }), dip: -3 }
         : root.Poses.make({ arms: [{ elbow: [-19, 54, 0], hand: [-23, 71, 0] }, { elbow: [19, 54, 0], hand: [23, 71, 0] }] });
       if (!carried) avatar.draw(ctx, pic.x + pic.w / 2, pic.y + pic.h + Math.round(24 * sc), sc, id === 'veteran' ? older() : look(), { move: cheering }, Math.PI);
+      if (story.photo === 'medals') {
+        // Five gold medals, each on its own black ribbon, all hanging from the same neck:
+        // the ribbons fan out from the collar and the medals sit in an arc on the chest.
+        const mx = pic.x + Math.round(pic.w / 2), fy = pic.y + pic.h + Math.round(24 * sc);
+        const ny = fy - Math.round(49 * sc), r = Math.max(2, Math.round(2.4 * sc)), wd = Math.round(3 * sc), sp = Math.round(r * 1.9);
+        const medals = [[-2, 3.8], [-1, 4.9], [0, 5.6], [1, 4.9], [2, 3.8]].map(([k, d]) => [mx + k * sp, ny + Math.round(d * r)]);
+        const line = (x0, y0, x1, y1) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) rect(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), 1, 1, '#111'); };
+        for (const [x, y] of medals) { line(mx - wd, ny, x, y - r); line(mx + wd, ny, x, y - r); }
+        const coin = (x, y) => {
+          for (let dy = -r; dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r + r * 0.6 - dy * dy)); rect(x - w - 1, y + dy, (w + 1) * 2 + 1, 1, '#2a2418'); }
+          for (let dy = -r + 1; dy <= r - 1; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); rect(x - w, y + dy, w * 2 + 1, 1, GOLD); }
+        };
+        for (const i of [0, 4, 1, 3, 2]) coin(medals[i][0], medals[i][1]);
+      }
       ctx.restore();
       wrap(fill(story.caption || '{} AFTER GOLD NUMBER 26', facts.name), pic.w).forEach((l, i) => ink(l, pic.x, pic.y + pic.h + 4 + i * 8, '#2e2618'));
       // The story, to the right of the photo.
@@ -354,7 +371,15 @@
       const ashamed = { ...root.Poses.make({ lean: 11, lift: -5 + tremble,
         arms: [{ elbow: [-9, 41, 10], hand: [-2, 55 + tremble, 13] }, { elbow: [9, 41, 10], hand: [2, 55 + tremble, 13] }] }), dip: -3 };
       const sulking = { ...root.Poses.make({ lean: 4 + 2 * d3, lift: -1 - d3, arms: [{ elbow: [-9, 36, 8], hand: [8, 39, 11] }, { elbow: [9, 36, 8], hand: [-8, 39, 11] }] }), dip: -5 * d3 };
-      if (story.expert) {
+      if (story.clean) {
+        // Friendly respect: each rival waves with one hand, the other arm hanging.
+        const hi = (off, sd) => root.Poses.make({ arms: [{ elbow: [-sd * 15, 52, 0], hand: [-sd * (18 + Math.sin(t * 6 + off) * 3), 62, 0] }, { elbow: [sd * 10, 33, 0], hand: [sd * 10, 22, 0] }] });
+        ctx.save(); ctx.translate(g.cx - sw + 1, 0); ctx.scale(-1, 1);
+        avatar.draw(ctx, 0, g.floor + 3 - 22, S * 0.8, rival(0), { move: hi(0, 1) }, Math.PI);
+        ctx.restore();
+        // The second one is flipped horizontally.
+        avatar.draw(ctx, g.cx + sw + 1, g.floor + 3 - 14, S * 0.8, rival(1), { move: hi(1.3, 1) }, Math.PI);
+      } else if (story.expert) {
         // The rivals applaud over their heads, impressed: clear of the shoulders.
         const clap = (off) => { const c = (Math.sin(t * 10 + off) + 1) / 2; return root.Poses.make({ arms: [{ elbow: [-13, 52, 3], hand: [-5 + 3.5 * c, 61, 6] }, { elbow: [13, 52, 3], hand: [5 - 3.5 * c, 61, 6] }] }); };
         avatar.draw(ctx, g.cx - sw + 1, g.floor + 3 - 22, S * 0.8, rival(0), { move: clap(0) }, Math.PI);
@@ -386,7 +411,7 @@
         legs: sides2((sd) => ({ knee: [sd * mix2(mix2(5, 11, sq), 7, up), mix2(mix2(12, 9, sq), 19, up), mix2(0, 5, sq)], foot: [sd * mix2(mix2(5, 12, sq), 9, up), mix2(2, 11, up), mix2(0, -2, up)] })),
         arms: sides2((sd) => ({ elbow: [sd * mix2(mix2(13.5, 17, sq), 10, up), mix2(mix2(37, 47, sq), 58, up), mix2(0, 2, sq)], hand: [sd * mix2(mix2(14, 9, sq), 5, up), mix2(mix2(30, 56, sq), 73, up), mix2(0, 5, sq)] })),
       });
-      if (story.expert) {
+      if (story.expert || story.clean) {
         // Both arms up in the air, a big smile, a small pump of the fists.
         const pump = Math.sin(t * 6) * 2;
         const cheer = root.Poses.make({ arms: [{ elbow: [-16, 53 + pump * 0.4, 0], hand: [-19, 63 + pump * 0.8, 0] }, { elbow: [16, 53 + pump * 0.4, 0], hand: [19, 63 + pump * 0.8, 0] }] });
@@ -398,12 +423,11 @@
         const humble = { ...root.Poses.make({ arms: [{ elbow: [-17, 34, -2], hand: [-9, 27, 3] }, { elbow: [17, 34, -2], hand: [9, 27, 3] }] }), bow: bowAt, dip: -2 };
         avatar.draw(ctx, g.cx, g.floor + 3 - 34, S, look(), { move: humble }, Math.PI);
       } else if (story.suspicious) {
-        // Not a winner's hop: a nervous smile, scratching the head with one hand and
-        // waving a little with the other, glancing at the rivals and sweating.
-        const scratch = Math.sin(t * 9) * 1.6, glance = Math.sin(t * 1.6) * 0.55;
+        // Not a winner's hop: a nervous smile and a small wave with one hand, the other
+        // arm hanging down, glancing at the rivals and sweating.
+        const wv = Math.sin(t * 7) * 3.5, glance = Math.sin(t * 1.6) * 0.55;
         const uneasy = root.Poses.make({
-          lift: Math.sin(t * 30) * 0.3,
-          arms: [{ elbow: [-14, 38, 2], hand: [-19, 50 + Math.sin(t * 7) * 3, 4] }, { elbow: [14, 50, 2], hand: [6 + scratch, 63, 7] }],
+          arms: [{ elbow: [-17, 52, 0], hand: [-20 + wv, 63, 0] }, { elbow: [10, 33, 0], hand: [10, 22, 0] }],
         });
         avatar.draw(ctx, g.cx, g.floor + 3 - 34, S, look(), { move: uneasy }, Math.PI + glance);
         const hy = g.floor + 3 - 34 - 56 * S;
@@ -464,7 +488,7 @@
         if (effect && !fired.has('p' + i)) { fired.add('p' + i); effect('whoosh'); }
         ctx.save(); ctx.translate(off, 0);
         rect(q.x - 2, q.y - 2, q.w + 4, q.h + 4, '#f4ecd0'); rect(q.x - 1, q.y - 1, q.w + 2, q.h + 2, INK);
-        const phrase = s.text.includes('{}') ? fill(s.text, ...values(id)) : tr(s.text);
+        const phrase = s.text.includes('{}') ? fill(s.text, ...(s.values ? s.values() : values(id))) : tr(s.text);
         const lines = wrap(phrase, q.w - 12), capH = lines.length * 9 + 5;
         const g = { x: q.x, y: q.y + capH, w: q.w, h: q.h - capH };
         g.cx = Math.round(g.x + g.w / 2); g.floor = g.y + g.h - 3; g.S = Math.min(2.4, Math.max(0.5, (g.h - 12) / 62));

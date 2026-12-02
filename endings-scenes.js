@@ -635,50 +635,116 @@
       },
     ];
 
-    // THE CLEAN LEGEND ------------------------------------------------------
+    // CLEAN: never any help, always back up after a loss -------------------------
+    const armsUp = () => root.Poses.make({ arms: [{ elbow: [-16, 53, 0], hand: [-19, 63, 0] }, { elbow: [16, 53, 0], hand: [19, 63, 0] }] });
+    const losses = () => Math.max(1, (facts().tries || 0) - (facts().golds || 0));
     scenes.legend = [
       {
-        bg: 'stadium', text: '26 GOLD MEDALS. NOT A SINGLE SHORTCUT.',
+        bg: 'gym', text: 'YOU NEVER USED ANY HELP.',
         draw(g, t) {
-          flashes(g, t, 16); confetti(g, t, 40);
-          for (let b = 0; b < 4; b++) { const u = ((t + b * 0.9) % 3.6) / 3.6, bx = g.x + g.w * (0.15 + 0.23 * b), by = g.y + 30 + (b % 2) * 14; if (u < 0.5) for (let i = 0; i < 12; i++) { const a = i * 0.5236, r = u * 40; rect(Math.round(bx + Math.cos(a) * r), Math.round(by + Math.sin(a) * r + u * 10), 2, 2, ['#ffd23f', '#e8505b', '#7ad0ff'][b % 3]); } }
-          plate(g.cx - 26, g.floor - 20, 52, 20, '#d8b640');
-          actor(g, 0, wave(t), { s: g.S * 0.8, up: 20 });
-          for (let i = 0; i < 26; i++) medal(g.x + 6 + ((i * (g.w - 12)) / 25), g.floor - 6 - Math.round(Math.abs(Math.sin(t * 4 + i * 0.5)) * 5), 1);
+          const tick = (x, y, k, col) => { for (let i = 0; i < 4 * k; i++) rect(x + i, y + i, k, k, col); for (let i = 0; i < 9 * k; i++) rect(x + 4 * k + i, y + 4 * k - i, k, k, col); };
+          if (t < 3.2) {
+            // The locker room, and the doping control coming in to test the athlete.
+            const lw = Math.floor((g.w - 8) / 6);
+            for (let i = 0; i < 6; i++) {
+              const x = g.x + 4 + i * lw;
+              rect(x, g.floor - 54, lw - 3, 54, '#4a5a80'); rect(x, g.floor - 54, lw - 3, 2, '#7a8ab0');
+              rect(x + 3, g.floor - 44, lw - 9, 2, '#2a3454'); rect(x + 3, g.floor - 40, lw - 9, 2, '#2a3454'); rect(x + lw - 8, g.floor - 28, 2, 4, '#c8c8d0');
+            }
+            const sc = Math.min(g.S * 0.8, (g.h - 12) / 62);
+            const hero = actor(g, -g.w * 0.2, stand(), { s: sc });
+            const dr = actor(g, lerp(g.w / 2 + 10, g.w * 0.2, ease(t, 0.2, 1.8)), t < 1.8 ? walk(t) : stand(), { who: coat(), yaw: LEFT, s: sc * 0.9 });
+            rect(Math.round(dr.x - 11), Math.round(dr.top + 24 * sc / 1), 5, 7, '#f4f4f4'); rect(Math.round(dr.x - 11), Math.round(dr.top + 28 * sc), 5, 3, '#f9d56e');
+            if (shows(t, 1.9)) say(g, dr.x, dr.top, 'DOPING CONTROL.', { w: 60 });
+          } else {
+            // Only the form: a tall, narrow spiral notepad with the athlete and the verdict CLEAN.
+            const compact = g.h < 90, ph = g.h - 10, pw = compact ? Math.min(g.w - 40, 120) : Math.min(g.w - 40, 84), px = g.cx - Math.round(pw / 2), py = g.y + 6;
+            rect(px - 1, py - 1, pw + 2, ph + 2, INK); rect(px, py, pw, ph, '#f8f4e6');
+            for (let yy = py + 16; yy < py + ph - 3; yy += 8) rect(px + 1, yy, pw - 2, 1, '#bcd4ec');
+            rect(px + 11, py + 8, 1, ph - 8, '#e8505b');
+            for (let xx = px + 5; xx < px + pw - 5; xx += 9) { rect(xx, py - 4, 3, 8, '#8a8a98'); rect(xx + 1, py - 4, 1, 8, '#d8d8e4'); rect(xx, py + 1, 3, 2, '#2a2418'); }
+            const note = (str, x, y, size, col) => {
+              const w = str.length * 4 * size;
+              rect(x - 1, y - 1, w + 2, 6 * size + 1, '#f8f4e6'); text(str, x, y, col + '!', size);
+            };
+            if (compact) {
+              // A short panel (wide screens): the same notepad, written in fewer lines.
+              note(tr('DOPING CONTROL'), px + 15, py + 6, 1, '#111');
+              note(`${tr('ATHLETE')}: ${names()}`, px + 15, py + 16, 1, '#111');
+              note(tr('RESULT'), px + 15, py + 27, 1, '#3a3226');
+              if (ease(t, 3.5, 4.0) > 0) { note(tr('CLEAN'), px + 15, py + 36, 2, '#1e7a38'); tick(px + pw - 22, py + 37, 1, '#2f9a4a'); }
+            } else {
+              const head = tr('DOPING CONTROL').split(' ');
+              head.forEach((wd, i) => note(wd, px + 15, py + 7 + i * 8, 1, '#111'));
+              const hy = py + 7 + head.length * 8;
+              note(tr('ATHLETE'), px + 15, hy + 5, 1, '#3a3226');
+              const nm = names(), nsz = nm.length * 8 <= pw - 18 ? 2 : 1;
+              note(nm, px + 15, hy + 14, nsz, '#111');
+              const ry = hy + 14 + 6 * nsz + 7;
+              note(tr('RESULT'), px + 15, ry, 1, '#3a3226');
+              if (ease(t, 3.5, 4.0) > 0) {
+                const vy = ry + 9, k = Math.max(1, Math.min(2, Math.floor((py + ph - vy - 18) / 10)));
+                note(tr('CLEAN'), px + 15, vy, 2, '#1e7a38');
+                tick(px + Math.round(pw / 2) - 7 * k + 4, vy + 18 + 5 * k, k, '#2f9a4a');
+              }
+            }
+          }
         },
       },
       {
-        bg: 'night', text: 'THE CITY BUILDS A STATUE OUTSIDE THE STADIUM.',
+        bg: 'stadium', text: 'YOU LOST {} TIMES AND CAME BACK EVERY TIME.',
+        values: () => [losses()],
         draw(g, t) {
-          plate(g.cx - 22, g.floor - 14, 44, 14, '#6a6a7a');
-          const arm = t > 2.6 ? 0.5 : 0;
-          avatar.draw(ctx, g.cx, g.floor - 12, g.S * 0.7, statueLook(), { move: K().balance(arm) }, FRONT);
-          const s = actor(g, 54, t % 1 < 0.5 ? { move: K().balance(0.3) } : stand(), { who: suit('#6a2a6a', '#222'), yaw: LEFT, s: g.S * 0.5 });
-          rect(Math.round(s.x - 8), Math.round(s.top + 12), 3, 8, '#bbb'); if (t % 1 < 0.5) { rect(Math.round(g.cx + 14), Math.round(g.floor - 40 + (t % 1) * 6), 2, 1, '#fff'); rect(Math.round(g.cx + 20), Math.round(g.floor - 36), 1, 1, '#fff'); }
-          const h = actor(g, -58, stand(), { yaw: RIGHT, s: g.S * 0.5 });
-          if (shows(t, 3.2, 5)) say(g, h.x + 4, h.top, 'MY ARM!', { w: 36 });
-          if (shows(t, 4.2)) say(g, s.x, s.top, 'IT IS ART!', { w: 44 });
-        },
-      },
-      {
-        bg: 'night', text: 'KIDS TOUCH IT FOR LUCK BEFORE EVERY RACE.',
-        draw(g, t) {
-          plate(g.cx - 22, g.floor - 14, 44, 14, '#6a6a7a');
-          avatar.draw(ctx, g.cx, g.floor - 12, g.S * 0.7, statueLook(), { move: K().balance(0) }, FRONT);
-          const kidT = [0.6, 2.2, 3.8];
-          kidT.forEach((at, i) => {
-            const k = ease(t, at - 0.6, at), out = ease(t, at + 0.4, at + 1.2);
-            const x = lerp(-g.w / 2 - 10, -34, k) + out * (g.w / 2 + 40);
-            const touching = t > at && t < at + 0.4;
-            actor(g, x, touching ? cheer() : k < 1 || out > 0 ? walk(t + i, 2.4) : stand(), { who: who(i + 1), s: g.S * 0.36, yaw: RIGHT });
-            if (touching) { rect(g.cx - 16, g.floor - 12, 4, 4, '#ffd23f'); stars(g.cx - 14, g.floor - 20, t); }
+          // Three hurdles knocked down, one try after another; the fourth goes over.
+          const len = 2.0, n = Math.min(3, Math.floor(t / len)), u = t - n * len, win = t >= 3 * len;
+          const hx = g.cx + 10, startX = g.x + 16, sc = g.S * 0.65;
+          // Every try is a real jump; the first three clip the bar on the way down.
+          const x = win ? lerp(hx - 14, hx + 34, ease(u, 0.8, 1.6)) : u < 0.8 ? lerp(startX, hx - 14, ease(u, 0, 0.8)) : lerp(hx - 14, hx - 3, ease(u, 0.8, 1.35));
+          const knocked = !win && u > 1.3;
+          const H = Math.round(24 * sc);
+          const jump = win ? Math.sin(Math.PI * Math.min(1, Math.max(0, (u - 0.7) / 0.7))) * (H + 12) : u > 0.7 && u < 1.3 ? Math.sin(Math.PI * (u - 0.7) / 0.6) * (H * 0.85) : 0;
+          // A hurdle about hip high: two legs with feet and a white bar with a red top.
+          const bw = Math.round(H * 1.1), by0 = g.floor + 2;
+          if (knocked) { rect(hx - bw / 2, by0 - 4, bw, 4, '#f4f4f4'); rect(hx - bw / 2, by0 - 4, bw, 1, '#e8505b'); rect(hx - bw / 2 - 2, by0 - 3, 2, 3, '#aab'); rect(hx + bw / 2, by0 - 3, 2, 3, '#aab'); }
+          else {
+            rect(hx - bw / 2, by0 - H, 2, H, '#aab'); rect(hx + bw / 2 - 2, by0 - H, 2, H, '#aab');
+            rect(hx - bw / 2 - 3, by0 - 2, 8, 2, '#8a8a98'); rect(hx + bw / 2 - 5, by0 - 2, 8, 2, '#8a8a98');
+            rect(hx - bw / 2, by0 - H, bw, 5, '#f4f4f4'); rect(hx - bw / 2, by0 - H, bw, 2, '#e8505b');
+          }
+          let pose;
+          // Hurdler in profile: the lead leg straight out in front, the trailing leg tucked back.
+          const straddle = root.Poses.make({
+            lean: 4,
+            legs: [{ knee: [0, 17, 9], foot: [0, 10, 22] }, { knee: [0, 15, -5], foot: [0, 5, -13] }],
+            arms: [{ elbow: [0, 46, 7], hand: [0, 55, 15] }, { elbow: [0, 44, -6], hand: [0, 38, -12] }],
           });
-          const by = lerp(g.y, g.floor - 14 - 62 * g.S * 0.7 - 2, ease(t, 1.4, 2.4));
-          pigeon(Math.round(g.cx - 4), Math.round(by), Math.floor(t * 8) % 2 && t < 2.4);
-          if (t > 3.0 && t < 4.1) rect(g.cx - 33, Math.round(lerp(by + 4, g.floor - 36, ease(t, 3.0, 3.8))), 2, 3, '#fff');
-          if (shows(t, 3.8, 5.6)) say(g, g.cx - 33, g.floor - 36, 'EW!', { w: 16 });
-          const hero = actor(g, g.w / 2 - 22, shows(t, 4.4, 5.4) ? wave(t) : stand(), { yaw: LEFT, s: g.S * 0.42 });
-          rect(Math.round(hero.x - 8), Math.round(hero.top + 4), 16, 2, '#222'); rect(Math.round(hero.x - 7), Math.round(hero.top + 6), 6, 3, '#111'); rect(Math.round(hero.x + 1), Math.round(hero.top + 6), 6, 3, '#111');
+          if (jump > 1.5) pose = { move: straddle };
+          else if (!win && u > 1.3) pose = fallen(ease(u, 1.3, 1.7));
+          else if (win && u > 1.6) pose = { move: armsUp() };
+          else pose = walk(t, 3.2);
+          const hero = actor(g, x - g.cx, pose, { s: sc, up: jump, yaw: win && u > 1.6 ? FRONT : RIGHT, who: { ...look(), face: win && u > 1.6 ? 'happy' : undefined } });
+          const total = losses(), count = win ? total : Math.max(1, Math.round(lerp(1, total, ease(t, 0, 3 * len))));
+          board(g.x + 4, g.y + 3, 44, [tr('LOST'), String(count)], win ? '#5be37d' : '#e8505b');
+          if (!win && n > 0 && u < 0.9) say(g, hero.x + 4, hero.top, 'AGAIN!', { w: 30 });
+          if (win && u > 1.6) say(g, hero.x, hero.top, 'YES!', { w: 24 });
+        },
+      },
+      {
+        bg: 'night', text: 'YOU TRAINED {} SESSIONS, DAY AND NIGHT.',
+        values: () => [facts().sessions || 60],
+        draw(g, t) {
+          const half = Math.round(g.w / 2), top = g.y, h = g.floor - g.y;
+          rect(g.x, top, half, h, '#6fb8e8'); rect(g.x, g.floor - 10, half, 10, '#5a8a48');
+          rect(g.x + 6, top + 6, 11, 11, '#ffd23f'); rect(g.x + 4, top + 9, 15, 5, '#ffd23f'); rect(g.x + 9, top + 4, 5, 15, '#ffd23f');
+          rect(g.x + half, top, 1, h, '#fff');
+          for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+            if (dx * dx + dy * dy > 40) continue;
+            if ((dx - 3) * (dx - 3) + (dy + 1) * (dy + 1) <= 31) continue;
+            rect(g.x + g.w - 18 + dx, top + 12 + dy, 1, 1, '#f4f4f0');
+          }
+          for (let i = 0; i < 6; i++) if ((Math.floor(t * 2) + i) % 3) rect(g.x + half + 8 + i * 12, top + 4 + (i % 3) * 7, 1, 1, '#fff');
+          const k = (Math.sin(t * 3) + 1) / 2;
+          for (const dx of [-half / 2, half / 2]) { actor(g, dx, lift(k > 0.5 ? 0.4 : 0, k), { s: g.S * 0.6 }); sweat(g.cx + dx, g.floor - 62 * g.S * 0.6 + 4, t); }
         },
       },
     ];

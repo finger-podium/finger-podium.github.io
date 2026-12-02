@@ -16,6 +16,13 @@ test('doping outweighs speed and persistence', () => {
   assert.strictEqual(Endings.pick(f), 'scandal');
 });
 
+test('a single doped gold is guilt, no matter how it ends; none at all is a legend', () => {
+  const base = Endings.sample('legend');
+  assert.strictEqual(Endings.pick({ ...base, dopedGolds: 1, hardest: { event: 'golf', tries: 40 }, days: 1 }), 'redemption');
+  assert.strictEqual(Endings.pick({ ...base, dopedGolds: 3, days: 30 }), 'redemption');
+  assert.strictEqual(Endings.pick({ ...base, dopedGolds: 0 }), 'legend');
+});
+
 test('reads the facts out of a real history', () => {
   const storage = { data: {}, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { this.data[k] = v; }, removeItem() {} };
   let t = new Date(2026, 0, 1, 15).getTime();
