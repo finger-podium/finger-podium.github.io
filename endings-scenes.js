@@ -274,7 +274,7 @@
           // The medal is held up in one hand: beside the face, to the mouth for the bite, then back.
           const toMouth = ease(t, 2.6, 3.1) * (1 - ease(t, 3.4, 3.9)), happy = t > 3.3, sc = g.S * 0.8;
           const hand = [lerp(-11, -3, toMouth), lerp(50, 51, toMouth), lerp(8, 11, toMouth)], elbow = [-13, lerp(40, 44, toMouth), 4];
-          const pose = { move: root.Poses.make({ arms: [{ elbow, hand }, { elbow: [13.5, 37, 0], hand: [14, 30, 0] }] }) };
+          const pose = { move: root.Poses.make({ arms: [{ elbow, hand }, { elbow: [-10, 33, 0], hand: [-10, 22, 0] }] }) };
           const hero = actor(g, 0, pose, { s: sc, up: 16, who: happy ? { ...look(), face: 'happy' } : look() });
           const c = { x: Math.round(hero.x - hand[0] * sc + 1), y: Math.round(g.floor + 4 - 16 - hand[1] * sc - 2) };
           // A big chocolate medal: dark disc, squares, a gold foil edge, and a bite out of it.
@@ -355,43 +355,97 @@
       },
     ];
 
-    // THE IMMORTAL ----------------------------------------------------------
+    // THE EXPERT ------------------------------------------------------------
+    // Four panels: the hard sign, the record, the class, the statue.
+    const crossed = (extra = {}) => root.Poses.make({ ...extra, arms: [{ elbow: [-9, 36, 8], hand: [8, 39, 11] }, { elbow: [9, 36, 8], hand: [-8, 39, 11] }] });
+    const skull = (x, y) => {
+      rect(x - 4, y - 5, 9, 7, '#f4f4f4'); rect(x - 3, y + 2, 7, 3, '#f4f4f4'); rect(x - 3, y - 3, 2, 3, INK); rect(x + 1, y - 3, 2, 3, INK);
+      rect(x, y, 1, 1, INK); rect(x - 2, y + 3, 1, 2, INK); rect(x, y + 3, 1, 2, INK); rect(x + 2, y + 3, 1, 2, INK);
+    };
     scenes.immortal = [
       {
-        bg: 'stadium', text: 'EVERY EVENT ON HARD. NOT ONE SHORTCUT.',
+        bg: 'night', text: 'YOU WON 26 EVENTS ON HARD. A HISTORIC FEAT.',
         draw(g, t) {
           flashes(g, t, 8);
-          board(g.cx - 48, g.y + 4, 96, [tr('26 x HARD')], '#ff6a4a');
-          const n = Math.floor(ease(t, 0.4, 4.4) * 26);
-          for (let i = 0; i < 26; i++) rect(g.cx - 46 + (i % 13) * 7 + 1, g.y + 18 + Math.floor(i / 13) * 6 + 5, 5, 4, i < n ? '#5be37d' : '#3a2a68');
-          actor(g, 0, t > 4.4 ? wave(t) : { move: K().press(0.3 + Math.sin(t * 3) * 0.2, 0.5) }, { s: g.S * 0.8 });
-          if (t < 4.4) sweat(g.cx, g.floor - 62 * g.S * 0.8 + 6, t);
-        },
-      },
-      {
-        bg: 'night', text: 'A BRAND NEW SPORT IS NAMED AFTER YOU.',
-        draw(g, t) {
-          const drop = ease(t, 0.4, 2.2), swing = Math.sin(t * 5) * (1 - ease(t, 2, 4)) * 0.25;
-          ctx.save(); ctx.translate(g.cx, g.y + 4); ctx.rotate(swing);
-          const y = Math.round(lerp(-50, 22, drop));
-          rect(-1, -20, 1, 20 + y, '#bbb'); board(-52, y, 104, [fill('THE {} RULE', names()), tr('WORLD SPORT')]);
-          ctx.restore();
-          const w1 = actor(g, -66, t > 3 ? fallen(ease(t, 3, 3.5)) : stand(), { who: suit('#c8801a', '#222'), yaw: RIGHT, s: g.S * 0.5 });
-          actor(g, 66, stand(), { who: suit('#c8801a', '#222'), yaw: LEFT, s: g.S * 0.5 });
-          actor(g, 0, t > 3 ? { move: K().balance(0) } : stand(), { s: g.S * 0.55, yaw: FRONT, up: 0 });
-          if (shows(t, 3.1, 5)) { say(g, w1.x + 4, g.floor - 24, 'OOF.', { w: 20 }); stars(w1.x, g.floor - 20, t); }
-        },
-      },
-      {
-        bg: 'stadium', text: 'SCHOOLS AROUND THE WORLD PLAY IT TODAY.',
-        draw(g, t) {
-          const bubbles = [4, 3, 2, 1];
-          for (let i = 0; i < 4; i++) {
-            const dx = -66 + i * 44, jump = Math.abs(Math.sin(t * 5 + i * 1.3)) * 6;
-            const a = actor(g, dx, i === 2 && t > 3.2 ? fallen(ease(t, 3.2, 3.6)) : cheer(), { who: who(i, { headband: i === 1 }), s: g.S * 0.4, up: i === 2 && t > 3.2 ? 0 : jump });
-            if (Math.floor(t / 1.2) % 4 === i) say(g, a.x + 2, a.top, fill('I AM {}!', names()), { w: 64, raw: true });
-            void bubbles;
+          // The sign: HARD, with skulls and a little flicker.
+          const w = Math.min(g.w - 16, 112), x = g.cx - w / 2, y = g.y + 4, hh = Math.max(22, Math.min(30, Math.round(g.h * 0.3)));
+          rect(x - 2, y - 2, w + 4, hh + 4, '#4a0a14'); rect(x, y, w, hh, Math.floor(t * 6) % 9 ? '#d02a38' : '#e8505b');
+          skull(x + 12, y + hh / 2); skull(x + w - 13, y + hh / 2);
+          text(tr('HARD'), g.cx, y + Math.round(hh / 2) - 7, '#fff', 2, 'center');
+          const hero = actor(g, 0, { move: crossed() }, { s: g.S * 0.7, who: { ...look(), face: 'happy' } });
+          for (const [dx, i] of [[-g.w * 0.32, 1], [g.w * 0.32, 2]]) {
+            const j = Math.round(Math.sin(t * 40 + i) * 1);
+            const r = actor(g, dx + j, { move: root.Poses.make({ lean: 3, arms: [{ elbow: [-8, 34, 6], hand: [-3, 40, 10] }, { elbow: [8, 34, 6], hand: [3, 40, 10] }] }) }, { who: { ...who(i), face: 'oh' }, s: g.S * 0.5 });
+            sweat(r.x, r.top + 14, t + i);
+            if (i === 1 && shows(t, 0.8)) say(g, r.x + 2, r.top, 'HOW DID HE DO IT?', { w: 56 });
+            if (i === 2 && shows(t, 1.8)) say(g, r.x - 2, r.top, 'HE IS FROM ANOTHER PLANET.', { w: 56 });
           }
+        },
+      },
+      {
+        bg: 'dawn', text: 'THE PEOPLE TAKE TO THE STREETS TO CONGRATULATE YOU.',
+        draw(g, t) {
+          // Bunting across the street, confetti, and a crowd jumping around the athlete.
+          const cols = ['#e8505b', '#ffd23f', '#5be37d', '#7ad0ff', '#fff'];
+          rect(g.x, g.y + 6, g.w, 1, '#c8c8d0');
+          for (let x = g.x + 4, i = 0; x < g.x + g.w - 6; x += 9, i++) { const sag = Math.round(Math.sin((x - g.x) / g.w * Math.PI) * 3); rect(x, g.y + 7 + sag, 5, 3, cols[i % 5]); rect(x + 1, g.y + 10 + sag, 3, 1, cols[i % 5]); }
+          confetti(g, t, 46);
+          // A crowd in everyday clothes, two rows deep, all with their arms up.
+          const shirts = ['#e8505b', '#4a7ad0', '#5bb878', '#f0c040', '#9a5ac8', '#f4f4f4', '#e8803a', '#3a3a50'];
+          const civ = (i) => ({ ...look(), skin: SKIN[i % 4], hair: HAIR[(i + 2) % 4], name: '', number: '', headband: false, face: i % 3 ? 'happy' : undefined,
+            kit: { shirt: shirts[i % 8], stripe: shirts[i % 8], short: i % 2 ? '#34507a' : '#3a3a48', shoe: '#222', ink: '#10182c' } });
+          const armsUp = root.Poses.make({ arms: [{ elbow: [-16, 53, 0], hand: [-19, 63, 0] }, { elbow: [16, 53, 0], hand: [19, 63, 0] }] });
+          const row = (n, sc, base, upBase) => { for (let i = 0; i < n; i++) {
+            const dx = (i - (n - 1) / 2) * (g.w / n) * 0.98 + Math.sin(i * 7.3) * 4;
+            actor(g, dx, { move: armsUp }, { who: civ(i * 3 + n), s: g.S * sc, up: upBase + Math.abs(Math.sin(t * 5 + i * 1.7)) * 5 });
+          } };
+          row(9, 0.42, 0, 10);
+          row(7, 0.5, 0, 0);
+          actor(g, 0, { move: armsUp }, { s: g.S * 0.7, who: { ...look(), face: 'happy' }, up: Math.abs(Math.sin(t * 4)) * 5 });
+        },
+      },
+      {
+        bg: 'gym', text: 'EVERYONE WANTS TO LEARN FROM YOU.',
+        draw(g, t) {
+          // A blackboard, the athlete right next to it with a pointer touching it, and a few students.
+          const bx = g.x + 6, bw = Math.round(g.w * 0.5), by = g.y + 4, bh = Math.round(g.h * 0.56);
+          rect(bx - 2, by - 2, bw + 4, bh + 4, '#5a3a1a'); rect(bx, by, bw, bh, '#1c4a34');
+          text(tr('PRACTICE'), bx + bw / 2, by + 4, '#f4f4f4', 1, 'center');
+          rect(bx + 8, by + 16, 1, bh - 24, '#f4f4f4'); rect(bx + 8, by + bh - 8, bw - 18, 1, '#f4f4f4');
+          for (let i = 0; i < 5; i++) rect(bx + 14 + i * Math.floor((bw - 34) / 5), by + bh - 12 - i * Math.floor((bh - 26) / 5), 4, 1, '#ffd23f'); // a rising line
+          const sc = g.S * 0.8, tipX = bx + bw - 6, tipY = by + Math.round(bh * 0.5);
+          const hx = tipX + 26 * sc + 6, dxh = hx - g.cx;
+          const hero = actor(g, dxh, { move: root.Poses.make({ arms: [{ elbow: [-10, 33, 0], hand: [-10, 22, 0] }, { elbow: [17, 47.5, 2], hand: [26, 50 + Math.sin(t * 3) * 0.6, 2] }] }) }, { s: sc, who: { ...look(), face: 'happy' } });
+          const hx0 = hero.x - 26 * sc, hy0 = g.floor + 4 - 49 * sc - 3;
+          for (let i = 0; i < 28; i++) rect(Math.round(lerp(hx0, tipX, i / 27)), Math.round(lerp(hy0, tipY, i / 27)), 1, 1, '#d8b47a');
+          rect(tipX - 1, tipY - 1, 3, 3, '#f4f4f4');
+          for (const [dx, i] of [[-g.w / 2 + 16, 1], [-g.w / 2 + 40, 2], [-g.w / 2 + 64, 3]]) {
+            const hand = i === 2 && Math.floor(t * 1.5) % 2;
+            actor(g, dx, { move: root.Poses.make({ arms: [{ elbow: [-12, 34, 6], hand: [-6, 40, 11] }, hand ? { elbow: [13, 54, 0], hand: [15, 70, 0] } : { elbow: [12, 33, 7], hand: [6, 36, 11 + Math.sin(t * 8 + i)] }] }) }, { who: who(i + 1), s: g.S * 0.42 });
+          }
+          if (shows(t, 1.2, 3.2)) say(g, g.cx - g.w / 2 + 40, g.floor - 62 * g.S * 0.42 - 2, 'HOW?!', { w: 28 });
+          if (shows(t, 3.4)) say(g, hero.x + 4, hero.top + 2, 'PRACTICE.', { w: 40 });
+        },
+      },
+      {
+        bg: 'dawn', text: 'THE STADIUM IS RENAMED {} STADIUM AND A STATUE IS ERECTED IN YOUR HONOR.',
+        draw(g, t) {
+          // The stadium sign at the top, the statue on its pedestal, the athlete and a kid below.
+          board(g.x + 4, g.y + 3, 80, [fill('STADIUM {}', names())], '#ffd23f');
+          const ps = Math.min(g.S * 0.9, (g.h - 22) / 62);
+          const sx = g.w * 0.16;
+          plate(g.cx + sx - 20, g.floor - 20, 40, 20, '#8a8e9c');
+          const st = actor(g, sx, stand(), { s: ps, who: statueLook(), up: 24 });
+          // The statue wears a gold medal on the chest.
+          const mx = Math.round(st.x), my = Math.round(st.top + ps * 27);
+          for (let i = 0; i < 5; i++) { rect(mx - 4 + i, my - 6 + i, 2, 1, '#111'); rect(mx + 3 - i, my - 6 + i, 2, 1, '#111'); }
+          for (let dy = -3; dy <= 3; dy++) { const w = Math.floor(Math.sqrt(3.6 * 3.6 - dy * dy)); rect(mx - w, my + dy, w * 2 + 1, 1, INK); }
+          for (let dy = -2; dy <= 2; dy++) { const w = Math.floor(Math.sqrt(2.6 * 2.6 - dy * dy)); rect(mx - w, my + dy, w * 2 + 1, 1, '#ffd23f'); }
+          text(names(), g.cx + sx, g.floor - 9, INK, 1, 'center');
+          const up = root.Poses.make({ arms: [{ elbow: [-16, 53, 0], hand: [-19, 63, 0] }, { elbow: [16, 53, 0], hand: [19, 63, 0] }] });
+          actor(g, -g.w * 0.3, { move: up }, { s: Math.min(ps * 0.8, (g.h - 40) / 62), who: { ...look(), face: 'happy' } });
+          const kid = actor(g, g.w * 0.42, stand(), { who: who(2), s: ps * 0.5 });
+          if (shows(t, 2)) say(g, kid.x, kid.top, 'HERO', { w: 24 });
         },
       },
     ];

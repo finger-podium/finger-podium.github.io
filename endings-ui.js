@@ -29,7 +29,9 @@
     },
     immortal: {
       name: 'EXPERT',
-      headline: '{} HAS A SPORT NAMED AFTER THEM',
+      headline: '{}, THE EXPERT NOBODY COULD MATCH',
+      article: 'THE {} CHAMPION WON 26 GOLDS ON HARD WITH NO HELP. THE MOST COMPLETE EXPERT',
+      photo: 'carried', expert: true,
     },
     persistent: {
       name: 'NEVER GIVE UP',
@@ -146,6 +148,7 @@
     // The numbers that go into the phrases of each ending.
     function values(ending) {
       if (ending === 'scandal' || ending === 'redemption') return [facts.dopedGolds];
+      if (ending === 'immortal') return [facts.name];
       if (ending === 'persistent') return [eventName(facts.hardest.event), facts.hardest.tries];
       if (ending === 'prodigy' || ending === 'veteran') return [facts.days];
       if (ending === 'master') return [facts.sessions];
@@ -184,10 +187,27 @@
       // A still photo: both arms up in the air, a winner's pose, from the waist up.
       const sc = pic.h / 56;
       const guilty = { ...root.Poses.make({ arms: [{ elbow: [-17, 34, -2], hand: [-9, 27, 3] }, { elbow: [17, 34, -2], hand: [9, 27, 3] }] }), bow: 0.8, dip: -2 };
+      const carried = story.photo === 'carried';
+      if (carried) {
+        // Lifted on the hands of the crowd: three fans below with their arms up, the winner
+        // on top with both arms in the air.
+        const up = root.Poses.make({ arms: [{ elbow: [-16, 53, 0], hand: [-19, 63, 0] }, { elbow: [16, 53, 0], hand: [19, 63, 0] }] });
+        // The winner is sat up on their hands, legs hanging, arms in the air.
+        const seated = root.Poses.make({
+          lift: -12,
+          legs: [-1, 1].map((sd) => ({ knee: [sd * 8, 12, 9], foot: [sd * 9, 3, 7] })),
+          arms: [{ elbow: [-16, 53, 0], hand: [-19, 63, 0] }, { elbow: [16, 53, 0], hand: [19, 63, 0] }],
+        });
+        const sc = pic.h / 70, hy = pic.y + Math.round(pic.h * 0.58), cs = sc * 0.8;
+        const civil = (skin, hair, shirt) => ({ ...look(), skin, hair, name: '', number: '', headband: false, kit: { shirt, stripe: shirt, short: '#34507a', shoe: '#222', ink: '#10182c' } });
+        const fans = [[-26, civil('#c88a5a', '#111', '#e8505b')], [26, civil('#f0c8a0', '#8a5a2a', '#5bb878')], [0, civil('#8a5a3a', '#111', '#f0c040')], [-13, civil('#e0a070', '#3a2418', '#4a7ad0')], [13, civil('#f0c8a0', '#d8b060', '#9a5ac8')]];
+        for (const [dx, lk] of fans) avatar.draw(ctx, pic.x + pic.w / 2 + Math.round(dx * sc), hy + Math.round(71 * cs) + (dx % 26 ? 2 : 0), cs, lk, { move: up }, Math.PI);
+        avatar.draw(ctx, pic.x + pic.w / 2, hy + Math.round(9 * sc), sc, look(), { move: seated }, Math.PI);
+      }
       const cheering = story.photo === 'guilty' ? guilty : story.photo === 'ashamed'
         ? { ...root.Poses.make({ lean: 11, lift: -5, arms: [{ elbow: [-9, 41, 10], hand: [-2, 55, 13] }, { elbow: [9, 41, 10], hand: [2, 55, 13] }] }), dip: -3 }
         : root.Poses.make({ arms: [{ elbow: [-19, 54, 0], hand: [-23, 71, 0] }, { elbow: [19, 54, 0], hand: [23, 71, 0] }] });
-      avatar.draw(ctx, pic.x + pic.w / 2, pic.y + pic.h + Math.round(24 * sc), sc, id === 'veteran' ? older() : look(), { move: cheering }, Math.PI);
+      if (!carried) avatar.draw(ctx, pic.x + pic.w / 2, pic.y + pic.h + Math.round(24 * sc), sc, id === 'veteran' ? older() : look(), { move: cheering }, Math.PI);
       ctx.restore();
       wrap(fill(story.caption || '{} AFTER GOLD NUMBER 26', facts.name), pic.w).forEach((l, i) => ink(l, pic.x, pic.y + pic.h + 4 + i * 8, '#2e2618'));
       // The story, to the right of the photo.
@@ -334,7 +354,12 @@
       const ashamed = { ...root.Poses.make({ lean: 11, lift: -5 + tremble,
         arms: [{ elbow: [-9, 41, 10], hand: [-2, 55 + tremble, 13] }, { elbow: [9, 41, 10], hand: [2, 55 + tremble, 13] }] }), dip: -3 };
       const sulking = { ...root.Poses.make({ lean: 4 + 2 * d3, lift: -1 - d3, arms: [{ elbow: [-9, 36, 8], hand: [8, 39, 11] }, { elbow: [9, 36, 8], hand: [-8, 39, 11] }] }), dip: -5 * d3 };
-      if (story.guilty) {
+      if (story.expert) {
+        // The rivals applaud over their heads, impressed: clear of the shoulders.
+        const clap = (off) => { const c = (Math.sin(t * 10 + off) + 1) / 2; return root.Poses.make({ arms: [{ elbow: [-13, 52, 3], hand: [-5 + 3.5 * c, 61, 6] }, { elbow: [13, 52, 3], hand: [5 - 3.5 * c, 61, 6] }] }); };
+        avatar.draw(ctx, g.cx - sw + 1, g.floor + 3 - 22, S * 0.8, rival(0), { move: clap(0) }, Math.PI);
+        avatar.draw(ctx, g.cx + sw + 1, g.floor + 3 - 14, S * 0.8, rival(1), { move: clap(1.3) }, Math.PI);
+      } else if (story.guilty) {
         // Respect, held back: both stand still with a slow nod.
         const calm = (off) => ({ ...root.Poses.make({}), dip: -2 * nodDown(off) });
         avatar.draw(ctx, g.cx - sw + 1, g.floor + 3 - 22, S * 0.8, rival(0), { move: calm(0.2) }, Math.PI - 0.3);
@@ -361,7 +386,12 @@
         legs: sides2((sd) => ({ knee: [sd * mix2(mix2(5, 11, sq), 7, up), mix2(mix2(12, 9, sq), 19, up), mix2(0, 5, sq)], foot: [sd * mix2(mix2(5, 12, sq), 9, up), mix2(2, 11, up), mix2(0, -2, up)] })),
         arms: sides2((sd) => ({ elbow: [sd * mix2(mix2(13.5, 17, sq), 10, up), mix2(mix2(37, 47, sq), 58, up), mix2(0, 2, sq)], hand: [sd * mix2(mix2(14, 9, sq), 5, up), mix2(mix2(30, 56, sq), 73, up), mix2(0, 5, sq)] })),
       });
-      if (story.guilty) {
+      if (story.expert) {
+        // Both arms up in the air, a big smile, a small pump of the fists.
+        const pump = Math.sin(t * 6) * 2;
+        const cheer = root.Poses.make({ arms: [{ elbow: [-16, 53 + pump * 0.4, 0], hand: [-19, 63 + pump * 0.8, 0] }, { elbow: [16, 53 + pump * 0.4, 0], hand: [19, 63 + pump * 0.8, 0] }] });
+        avatar.draw(ctx, g.cx, g.floor + 3 - 34, S, { ...look(), face: 'happy' }, { move: cheer }, Math.PI);
+      } else if (story.guilty) {
         // Hands on the hips, the eyes on the floor and a sigh now and then: no jumping.
         const k = t % 5, lifted = k < 1.2 ? 0 : k < 2 ? ease01((k - 1.2) / 0.8) : k < 3 ? 1 : k < 3.8 ? 1 - ease01((k - 3) / 0.8) : 0;
         const bowAt = 0.85 - 0.85 * lifted;
